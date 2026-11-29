@@ -641,9 +641,11 @@ export default function POSModal({ open, onClose, isSuperAdminOrOwner, adminName
       result = result.filter((p) => kondisiProduk(p) === activeKondisi && getSubCategory(p) === activeJualanSub);
     }
     
-    // Sort alphabetically by name
-    return result.sort((a, b) => a.name.localeCompare(b.name));
-  }, [products, games, activeSub, activeJualanSub, activeKondisi, activeIsiGameSub, searchQuery]);
+    // Barang ready di atas, stok habis di bawah; masing-masing urut nama
+    const habis = (p: Product) => (stokBadge(p)?.tone === "habis" ? 1 : 0);
+    return result.sort((a, b) => habis(a) - habis(b) || a.name.localeCompare(b.name));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [products, games, activeSub, activeJualanSub, activeKondisi, activeIsiGameSub, searchQuery, stokData, stokCats, dipesan]);
 
   const totalCartQty = cart.reduce((sum, item) => sum + item.quantity, 0);
 

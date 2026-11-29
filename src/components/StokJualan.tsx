@@ -21,7 +21,8 @@ import { buildStokReport } from "../lib/stokReport";
  * dan (owner) pindah barang ke kategori lain / ganti nama kategori.
  */
 type Filter = "semua" | StokStatus | "cek";
-const STATUS_RANK: Record<StokStatus, number> = { habis: 0, menipis: 1, aman: 2 };
+// Urutan daftar: barang ready di atas (menipis dulu, lalu aman), stok habis paling bawah
+const STATUS_RANK: Record<StokStatus, number> = { menipis: 0, aman: 1, habis: 2 };
 const ALASAN_COLOR: Record<string, string> = {
   masuk: "text-positive",
   terjual: "text-tint",

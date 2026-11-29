@@ -200,9 +200,11 @@ export default function InputStokJualan() {
     if (filter === "tanpaModal") l = tanpaModal;
     else if (filter !== "semua" && filter !== "yatim" && filter !== "konfirmasi") l = products.filter((p) => subOf(p) === filter);
     if (q) l = l.filter((p) => p.name.toLowerCase().includes(q));
-    return [...l].sort((a, b) => a.name.localeCompare(b.name, "id"));
+    // Barang ready di atas, stok habis di bawah; masing-masing urut nama
+    const habis = (p: (typeof l)[number]) => (stokView(p.stokRef, cats, data, minMap).tone === "habis" ? 1 : 0);
+    return [...l].sort((a, b) => habis(a) - habis(b) || a.name.localeCompare(b.name, "id"));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [products, filter, q, modalMap]);
+  }, [products, filter, q, modalMap, cats, data, minMap]);
   const grouped = useMemo(() => {
     if (filter !== "semua") return [{ key: "", items: list }];
     return SUBS.map((s) => ({ key: s.label, items: list.filter((p) => subOf(p) === s.key) })).filter((g) => g.items.length);
