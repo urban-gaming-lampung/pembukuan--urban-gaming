@@ -710,3 +710,103 @@ export function pulihkanStokJualanDariRiwayat(
   });
   return _recoveryRun;
 }
+
+let _catRecoveryRun: Promise<{ restoredItems: number; totalUnits: number }> | null = null;
+
+/**
+ * Memulihkan kategori aktif di Master Inventaris (`master_stok_categories.jualan`) yang seluruh
+ * petanya sempat hilang dari `data/stok.jualan`, berdasarkan catatan terakhir di `stok_log`.
+ * Bersifat idempoten & transaksional: hanya mengisi kategori yang benar-benar kosong di server
+ * dan memiliki riwayat log untuk item aktifnya (kategori baru tanpa log dibiarkan tetap "Stok ?").
+ */
+export function pulihkanKategoriStokHilangDariRiwayat(
+  masterJualan: StokKategori[]
+): Promise<{ restoredItems: number; totalUnits: number }> {
+  if (_catRecoveryRun) return _catRecoveryRun;
+  _catRecoveryRun = (async () => {
+    const stokDocRef = doc(db, "data", "stok");
+    const curSnap = await getDocFromServer(stokDocRef);
+    const existingJualan = (curSnap.data()?.jualan || {}) as Record<string, Record<string, StokItemValue>>;
+    const missingCats = (masterJualan || []).filter(
+      (c) => Array.isArray(c.items) && c.items.length > 0 && Object.keys(existingJualan[c.kategori] || {}).length === 0
+    );
+    if (!missingCats.length) return { restoredItems: 0, totalUnits: 0 };
+
+    const patch: Record<string, Record<string, StokItemValue>> = {};
+    let restoredItems = 0;
+    let totalUnits = 0;
+
+    await Promise.all(
+      missingCats.map(async (cat) => {
+        const snap = await getDocsFromServer(query(collection(db, "stok_log"), where("kategori", "==", cat.kategori)));
+        if (snap.empty) return;
+        const activeSet = new Set(cat.items);
+        const logs = snap.docs
+          .map((d) => d.data() as StokLog & { tipe?: string })
+          .filter((l) => (!l.tipe || l.tipe === "jualan") && activeSet.has(String(l.item || "").trim()))
+          .sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0));
+        if (!logs.length) return;
+
+        const latestByItem = new Map<string, StokLog>();
+        logs.forEach((l) => {
+          const it = String(l.item || "").trim();
+          if (it && !latestByItem.has(it)) latestByItem.set(it, l);
+        });
+
+        const catMap: Record<string, StokItemValue> = {};
+        const nowTs = Date.now();
+        const nowStr = new Date(nowTs)
+          .toLocaleString("id-ID", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
+          .replace(/\./g, ":");
+
+        cat.items.forEach((it) => {
+          const l = latestByItem.get(it);
+          if (l) {
+            const jumlah = Math.max(0, Math.round(Number(l.sesudah) || 0));
+            const ts = Number(l.ts) || nowTs;
+            const dateStr = new Date(ts)
+              .toLocaleString("id-ID", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
+              .replace(/\./g, ":");
+            catMap[it] = {
+              jumlah,
+              lastEditTs: ts,
+              lastEditDate: dateStr,
+              lastEditDelta: Number(l.delta) || 0,
+              lastEditBy: String(l.oleh || "sistem"),
+            };
+            totalUnits += jumlah;
+          } else {
+            catMap[it] = {
+              jumlah: 0,
+              lastEditTs: nowTs,
+              lastEditDate: nowStr,
+              lastEditBy: "sistem",
+            };
+          }
+          restoredItems++;
+        });
+        patch[cat.kategori] = catMap;
+      })
+    );
+
+    if (!Object.keys(patch).length) return { restoredItems: 0, totalUnits: 0 };
+
+    let applied = false;
+    await runTransaction(db, async (tx) => {
+      const sSnap = await tx.get(stokDocRef);
+      const curServer = (sSnap.data()?.jualan || {}) as Record<string, Record<string, StokItemValue>>;
+      const safePatch: Record<string, Record<string, StokItemValue>> = {};
+      Object.entries(patch).forEach(([kat, itemsMap]) => {
+        if (Object.keys(curServer[kat] || {}).length === 0) safePatch[kat] = itemsMap;
+      });
+      if (!Object.keys(safePatch).length) return;
+      tx.set(stokDocRef, { jualan: safePatch }, { merge: true });
+      applied = true;
+    });
+
+    return applied ? { restoredItems, totalUnits } : { restoredItems: 0, totalUnits: 0 };
+  })().finally(() => {
+    _catRecoveryRun = null;
+  });
+  return _catRecoveryRun;
+}

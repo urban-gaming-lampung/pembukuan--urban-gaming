@@ -18,7 +18,7 @@ import { RowHarian, RowJajanan, RowJasaAks, RowSewa, HistoryItem } from "../lib/
 import { DEFAULT_HARGA_HARIAN, DEFAULT_HARGA_JAJANAN, DEFAULT_HARGA_JASA_AKS, DEFAULT_HARGA_SEWA } from "../constants/prices";
 import { checkCatalogBaselineAndLogUpdates, isVersionLower, SavedCatalogState } from "../lib/catalog";
 import useStokData from "./useStokData";
-import { pulihkanStokJualanDariRiwayat } from "../lib/stokJualan";
+import { pulihkanKategoriStokHilangDariRiwayat, pulihkanStokJualanDariRiwayat } from "../lib/stokJualan";
 import { isBarisNota, sinkronNotaKePembukuan, useNotaHariKerja } from "../lib/posPembukuan";
 import { CatatanPengingat, hitungDendaTelat, wajibWaPenyewa } from "../lib/pengingatSewa";
 import { waValid } from "../lib/wa";
@@ -416,11 +416,14 @@ export default function useAppController() {
   const [userProfileLoaded, setUserProfileLoaded] = useState(false);
   const [isDeactivated, setIsDeactivated] = useState(false);
   const autoStokRecoveredRef = useRef(false);
+  const autoCatRecoveredRef = useRef(false);
 
   // Pulihkan stok jualan dari riwayat log jika dokumen data/stok.jualan di server sempat kosong
+  // atau ada kategori aktif di Master Inventaris yang petanya sempat hilang.
   useEffect(() => {
     if (!user) {
       autoStokRecoveredRef.current = false;
+      autoCatRecoveredRef.current = false;
       return;
     }
     if (
@@ -428,15 +431,28 @@ export default function useAppController() {
       isDeactivated ||
       !isSuperAdminOrOwner ||
       !appStokData.stokLoaded ||
-      !appStokData.masterLoaded ||
-      autoStokRecoveredRef.current ||
-      Object.keys(appStokData.stokState?.jualan || {}).length > 0
+      !appStokData.masterLoaded
     ) {
       return;
     }
-    autoStokRecoveredRef.current = true;
-    pulihkanStokJualanDariRiwayat().catch((e) => console.warn("Pemulihan otomatis stok jualan gagal:", e));
-  }, [user, userProfileLoaded, isDeactivated, isSuperAdminOrOwner, appStokData.stokLoaded, appStokData.masterLoaded, appStokData.stokState]);
+    const jualanStok = (appStokData.stokState?.jualan || {}) as Record<string, Record<string, unknown>>;
+    const masterJualan = Array.isArray(appStokData.masterCategories?.jualan) ? appStokData.masterCategories.jualan : [];
+    if (Object.keys(jualanStok).length === 0) {
+      if (autoStokRecoveredRef.current) return;
+      autoStokRecoveredRef.current = true;
+      pulihkanStokJualanDariRiwayat().catch((e) => console.warn("Pemulihan otomatis stok jualan gagal:", e));
+      return;
+    }
+    const adaKategoriHilang = masterJualan.some(
+      (c) => Array.isArray(c.items) && c.items.length > 0 && Object.keys(jualanStok[c.kategori] || {}).length === 0
+    );
+    if (adaKategoriHilang && !autoCatRecoveredRef.current) {
+      autoCatRecoveredRef.current = true;
+      pulihkanKategoriStokHilangDariRiwayat(masterJualan).catch((e) =>
+        console.warn("Pemulihan kategori stok hilang gagal:", e)
+      );
+    }
+  }, [user, userProfileLoaded, isDeactivated, isSuperAdminOrOwner, appStokData.stokLoaded, appStokData.masterLoaded, appStokData.stokState, appStokData.masterCategories]);
 
 
   useEffect(() => {

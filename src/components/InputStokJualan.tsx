@@ -11,7 +11,6 @@ import {
   simpanBarangJualan, sinkronBackfillPsBonusFifo, StokMasuk, uploadFotoProduk, useModalProduk, useProdukJualan, usePsBonusFifo, useSemuaStokMasuk, useStokMasuk,
 } from "../lib/barangJualan";
 import { hitungEstimasiLabaStok, ringkasanModalAktifProduk } from "../lib/akuntansiUsaha";
-import { bisnisOf, isBelanjaStok, useTransaksiOwner } from "../lib/keuangan";
 import { inferPakaiBoxBonus, isUnitPsBaruRef } from "../lib/psBonusFifo";
 import StokMasukSheet, { BonusStikPicker, buildBonusStikByBox, digits, fmtDigits } from "./StokMasukSheet";
 import { refAda, StokRefSelect } from "./StokRefSelect";
@@ -176,17 +175,7 @@ export default function InputStokJualan() {
     [yatimSemua, semuaProduk, kondisi]
   );
 
-  // Biaya operasional usaha bulan ini (non-belanja-stok) untuk hitung estimasi laba bersih
-  const ownerExpensesBulanIni = useTransaksiOwner("PENGELUARAN", "Bulan Ini", new Date().getMonth() + 1, "", "");
-  const biayaOpsUsahaBulanIni = useMemo(
-    () =>
-      ownerExpensesBulanIni
-        .filter((o) => bisnisOf(o) === "USAHA" && !isBelanjaStok(o))
-        .reduce((s, o) => s + Math.max(0, Number(o.harga) || 0), 0),
-    [ownerExpensesBulanIni]
-  );
-
-  // Nilai stok + estimasi laba kotor & laba bersih SELURUH barang jualan (baru + seken)
+  // Nilai stok + estimasi laba kotor & laba bersih murni dari stok (tanpa potongan biaya operasional bulanan)
   const estimasiLaba = useMemo(
     () =>
       hitungEstimasiLabaStok({
@@ -196,9 +185,8 @@ export default function InputStokJualan() {
         modalMap,
         stokMasukList,
         psBonusBatches,
-        biayaOperasional: biayaOpsUsahaBulanIni,
       }),
-    [semuaProduk, cats, data, modalMap, stokMasukList, psBonusBatches, biayaOpsUsahaBulanIni]
+    [semuaProduk, cats, data, modalMap, stokMasukList, psBonusBatches]
   );
   const nilaiStok = estimasiLaba.nilaiModalStok;
   const [bukaRincianLaba, setBukaRincianLaba] = useState(false);
@@ -373,9 +361,9 @@ export default function InputStokJualan() {
             label="Estimasi laba bersih"
             value={<Amount value={estimasiLaba.estimasiLabaBersih} size="title3" tone="auto" fitAt={13} />}
             sub={
-              estimasiLaba.bebanBonusStik + estimasiLaba.biayaOperasional > 0
-                ? `Margin ${persen(estimasiLaba.marginBersih)} · dikurangi bonus & ops ${rpShort(estimasiLaba.bebanBonusStik + estimasiLaba.biayaOperasional)}`
-                : `Margin ${persen(estimasiLaba.marginBersih)} · belum ada beban bonus/ops`
+              estimasiLaba.bebanBonusStik > 0
+                ? `Margin ${persen(estimasiLaba.marginBersih)} · sesudah stik bonus −${rpShort(estimasiLaba.bebanBonusStik)}`
+                : `Margin ${persen(estimasiLaba.marginBersih)} · tanpa beban stik bonus`
             }
             onClick={() => setBukaRincianLaba(true)}
             ariaLabel="Lihat rincian estimasi laba bersih stok"
@@ -465,17 +453,6 @@ export default function InputStokJualan() {
                     value={estimasiLaba.bebanBonusStik > 0 ? -estimasiLaba.bebanBonusStik : 0}
                     signed={estimasiLaba.bebanBonusStik > 0}
                     tone={estimasiLaba.bebanBonusStik > 0 ? "warning" : "neutral"}
-                  />
-                }
-              />
-              <LineItem
-                label="Biaya operasional usaha (bulan ini)"
-                note="Pengeluaran Usaha non-belanja-stok dari Lainnya › Transaksi"
-                value={
-                  <Amount
-                    value={estimasiLaba.biayaOperasional > 0 ? -estimasiLaba.biayaOperasional : 0}
-                    signed={estimasiLaba.biayaOperasional > 0}
-                    tone={estimasiLaba.biayaOperasional > 0 ? "negative" : "neutral"}
                   />
                 }
               />
@@ -593,7 +570,7 @@ export default function InputStokJualan() {
           )}
 
           <Footnote>
-            Estimasi hanya menghitung barang aktif di Master Inventaris (seragam dengan menu Stok &amp; Laporan Usaha). Estimasi laba bersih memperhitungkan stik bonus PS Baru pada unit fisik ready serta biaya operasional usaha berjalan bulan ini.
+            Estimasi laba kotor = potensi nilai jual − nilai modal stok aktif (hanya barang di Master Inventaris). Estimasi laba bersih dikurangi nilai jual stik bonus PS Baru aktif yang keluar gratis saat unit terjual — tidak dipotong biaya operasional bulanan karena beban rutin toko ditanggung Rental &amp; pengeluaran Usaha tercatat terpisah di Analitik › Usaha.
           </Footnote>
         </div>
       </Sheet>
