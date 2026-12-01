@@ -12,7 +12,7 @@ import InputTransaksi from "./InputTransaksi";
 import AnalitikKeseluruhan from "./AnalitikKeseluruhan";
 import AnalitikRental, { type RekomendasiRental } from "./AnalitikRental";
 import { bisnisOf, catatLogPembukuan, JenisTransaksi, pemasukanRental, pengeluaranAdminRental, periodRange, ringkasPembukuan, saringPeriode, useTransaksiOwner } from "../lib/keuangan";
-import { fmtWaktu, mulaiBooking, simpanBooking, ubahBooking } from "../lib/bookingSewa";
+import { fmtWaktu, isLamaPilihSendiri, labelLamaBooking, mulaiBooking, simpanBooking, ubahBooking } from "../lib/bookingSewa";
 import { formatWa } from "../lib/wa";
 import { kasUsahaHarian } from "../lib/pemasukanUsaha";
 import { dpBookingBaris, isDpBooking, isPelunasanSewa, jenisUnit, ongkirBaris, tanpaUnitKeluar } from "../lib/sewa";
@@ -1316,8 +1316,8 @@ const PageOwner: React.FC<PageOwnerProps> = ({
                             { label: "Penyewa", o: origB.nama || "-", p: propB.nama || "-" },
                             {
                               label: "Unit & durasi",
-                              o: `${origB.jenisPS || "-"} · ${String(origB.lamaSewa || "-").toLowerCase()}`,
-                              p: `${propB.jenisPS || "-"} · ${String(propB.lamaSewa || "-").toLowerCase()}`,
+                              o: `${origB.jenisPS || "-"} · ${labelLamaBooking(origB).toLowerCase() || "-"}`,
+                              p: `${propB.jenisPS || "-"} · ${labelLamaBooking(propB).toLowerCase() || "-"}`,
                             },
                             {
                               label: "Jadwal ambil",
@@ -1384,7 +1384,7 @@ const PageOwner: React.FC<PageOwnerProps> = ({
                                 <div className="space-y-0.5 rounded-control bg-surface p-3 ring-1 ring-edge">
                                   <Eyebrow>Unit & durasi</Eyebrow>
                                   <span className="block truncate text-subhead font-semibold text-label">
-                                    {origB.jenisPS || "-"} · {String(origB.lamaSewa || "-").toLowerCase()}
+                                    {origB.jenisPS || "-"} · {labelLamaBooking(origB).toLowerCase() || "-"}
                                   </span>
                                 </div>
                                 <div className="space-y-0.5 rounded-control bg-surface p-3 ring-1 ring-edge">
@@ -1534,7 +1534,16 @@ const PageOwner: React.FC<PageOwnerProps> = ({
             { label: "Nama penyewa", o: origB.nama || "-", p: propB.nama || "-" },
             { label: "No. WA", o: origB.wa ? formatWa(origB.wa) : "-", p: propB.wa ? formatWa(propB.wa) : "-" },
             { label: "Jenis PS", o: origB.jenisPS || "-", p: propB.jenisPS || "-" },
-            { label: "Lama sewa", o: origB.lamaSewa || "-", p: propB.lamaSewa || "-" },
+            { label: "Lama sewa", o: labelLamaBooking(origB) || "-", p: labelLamaBooking(propB) || "-" },
+            ...(isLamaPilihSendiri(origB.lamaSewa) || isLamaPilihSendiri(propB.lamaSewa)
+              ? [
+                  {
+                    label: "Harga sewa khusus",
+                    o: origB.customHarga ? rupiah(origB.customHarga) : "-",
+                    p: propB.customHarga ? rupiah(propB.customHarga) : "-",
+                  },
+                ]
+              : []),
             { label: "Tanggal ambil", o: origB.tanggal || "-", p: propB.tanggal || "-" },
             { label: "Jam ambil", o: origB.jam || "-", p: propB.jam || "-" },
             { label: "Cara ambil", o: fmtAntar(origB), p: fmtAntar(propB) },

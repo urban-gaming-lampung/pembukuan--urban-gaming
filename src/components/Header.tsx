@@ -409,7 +409,7 @@ export default function Header({
         description={
           <>
             Absen Pagi, Absen Siang, Ruko Buka, dan Ruko Tutup{" "}
-            <strong className="font-semibold text-label">wajib diisi</strong> sebelum menyimpan data.
+            <strong className="font-semibold text-label">wajib diisi</strong> sebelum menyimpan data (untuk shift Libur cukup isi Ruko Buka &amp; Ruko Tutup).
           </>
         }
         actions={[

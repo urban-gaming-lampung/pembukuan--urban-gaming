@@ -25,6 +25,7 @@ import type { SewaTable } from "../../lib/priceLists";
 import {
   fmtWaktu,
   hitungEstimasiBooking,
+  labelLamaBooking,
   mulaiBooking,
   type BookingSewa,
   type RentangEstimasiBooking,
@@ -258,7 +259,7 @@ const EstimasiBookingCard: React.FC<{
                           </Pill>
                         </div>
                         <div className="truncate text-caption text-label-2 tabular-nums">
-                          {it.booking.jenisPS} · {String(it.booking.lamaSewa || "").toLowerCase()}
+                          {it.booking.jenisPS} · {labelLamaBooking(it.booking).toLowerCase()}
                           {m !== null ? ` · ${fmtWaktu(m)}` : ""}
                         </div>
                       </div>

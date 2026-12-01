@@ -1,7 +1,7 @@
 /**
  * NAVIGASI UTAMA — satu lapis tab bar (HP: tab bar bawah, laptop: sidebar).
  *
- *  Admin           : Monitoring · Pembukuan · Stok
+ *  Admin           : Monitoring · Pembukuan · Analitik (kinerja, gaji & bonus pribadi)
  *  Owner / s.admin : Monitoring · Pembukuan · Stok · Analitik · Lainnya
  *
  * Di dalam halaman paling banyak SATU baris segmen (SubTabs). Halaman yang jarang

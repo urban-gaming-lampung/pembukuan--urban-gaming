@@ -3,7 +3,7 @@ import { collection, doc, getDoc, getDocs, limit, query, where } from "firebase/
 import { Image as ImageIcon, Receipt } from "lucide-react";
 import { db } from "../lib/firebase";
 import { rupiah } from "../lib/format";
-import { fmtJatuhTempo, fmtTanggalNota } from "../lib/posReceipt";
+import { fmtJatuhTempo, fmtTanggalNota, isNotaTandaJadi } from "../lib/posReceipt";
 import { adaTukarTambah, bayarNota, dpSudahDiSaldoNota, isDpTerbuka, nilaiTukarNota, pernahDp, PosSale, sisaBayar, totalDibayar } from "../lib/posSales";
 import { Amount, IconBadge, ImagePreviewModal, Notice, Pill, Sheet, Spinner } from "../ui";
 import { DpLamaEditor, NotaActionButtons, NotaPreview, useNotaActions } from "./PosCheckoutSheet";
@@ -57,6 +57,7 @@ function statusNota(sale: PosSale): { text: string; tone: "positive" | "warning"
   if (sale.status === "BATAL_PEMBELI") return { text: "Batal · DP hangus", tone: "negative" };
   if (sale.status === "BATAL_URBAN") return { text: "Batal · DP kembali", tone: "negative" };
   if (sale.batal) return { text: "Dibatalkan", tone: "negative" };
+  if (isNotaTandaJadi(sale)) return { text: "Tanda Jadi · Harga menyusul", tone: "tint" };
   if (isDpTerbuka(sale)) return { text: "DP · Belum lunas", tone: "warning" };
   if (adaTukarTambah(sale)) return { text: "Tukar tambah", tone: "tint" };
   if (sale.statusBayar === "BELUM DIBAYAR") return { text: "Belum dibayar", tone: "warning" };
@@ -156,7 +157,7 @@ export const NotaPosSheet: React.FC<Props> = ({ open, saleId, noNota, initialSal
         size="md"
         zClassName="z-[260]"
         headerLeft={
-          <IconBadge color={sale?.batal ? "gray" : sale?.metode === "TRANSFER" ? "blue" : "teal"} size="md">
+          <IconBadge color={sale?.batal ? "gray" : sale && isNotaTandaJadi(sale) ? "indigo" : sale?.metode === "TRANSFER" ? "blue" : "teal"} size="md">
             <Receipt size={18} />
           </IconBadge>
         }

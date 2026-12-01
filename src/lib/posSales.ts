@@ -76,10 +76,11 @@ export type PosSale = {
   /** Hanya di hasil commitPosSale (tidak disimpan): sisa stok sesudah transaksi per "kategori||item". */
   stokSesudah?: Record<string, number>;
   /**
-   * Nota SEWA dari Rincian Pemasukan SEWA PS (bukan penjualan POS, tidak disimpan di pos_transaksi):
-   * judul "NOTA SEWA", info unit / durasi / jam, dan ketentuan sewa menggantikan kotak garansi.
+   * Jenis nota khusus:
+   * - "SEWA"       : dari Rincian Pemasukan SEWA PS (tidak disimpan di pos_transaksi)
+   * - "TANDA_JADI" : nota tanda jadi / tanda terima tanpa harga terlebih dahulu (mis. servis PS)
    */
-  jenisNota?: "SEWA";
+  jenisNota?: "SEWA" | "TANDA_JADI";
   /** Baris info tambahan di bawah data pembeli (mis. Unit, Durasi, Jam ambil, Jam kembali). */
   infoNota?: { l: string; r: string }[];
   /** Kotak ketentuan pengganti kotak garansi. */
@@ -175,7 +176,7 @@ export const dpSudahDiSaldoNota = (s: Pick<PosSale, "dpSudahDiSaldo" | "total" |
   return Math.min(maxBayar, raw);
 };
 
-export type StatusNota = "DP" | "LUNAS" | "BATAL_PEMBELI" | "BATAL_URBAN";
+export type StatusNota = "DP" | "LUNAS" | "TANDA_JADI" | "BATAL_PEMBELI" | "BATAL_URBAN";
 export type PembayaranNota = {
   jenis: "DP" | "PELUNASAN";
   jumlah: number;
@@ -198,15 +199,25 @@ export const pembayaranSudahSetor = (s: Pick<PosSale, "tunaiSudahSetor">, p: Pic
 
 /** Nota DP yang masih menunggu pelunasan. */
 export const isDpTerbuka = (s: Pick<PosSale, "status" | "batal">) => s.status === "DP" && !s.batal;
+/** Nota Tanda Jadi (belum ada harga, mis. servis PS) yang masih aktif. */
+export const isTandaJadiTerbuka = (s: Pick<PosSale, "status" | "batal">) => s.status === "TANDA_JADI" && !s.batal;
 /** Nota yang memakai DP (masih DP, sudah lunas, atau dibatalkan). */
 export const pernahDp = (s: Pick<PosSale, "pembayaran" | "dp">) =>
   typeof s.dp === "number" || (s.pembayaran || []).some((p) => p.jenis === "DP");
 /** Jumlah uang yang sudah diterima untuk nota ini. */
 export const totalDibayar = (s: Pick<PosSale, "pembayaran" | "status" | "dp" | "total">) =>
-  s.pembayaran?.length ? s.pembayaran.reduce((a, p) => a + (Number(p.jumlah) || 0), 0) : s.status === "DP" ? Number(s.dp) || 0 : Number(s.total) || 0;
-export const sisaBayar = (s: Pick<PosSale, "pembayaran" | "status" | "dp" | "total">) => Math.max(0, (Number(s.total) || 0) - totalDibayar(s));
-/** Nota yang dihitung sebagai PENJUALAN (bukan batal, bukan DP yang belum lunas). */
-export const dihitungPenjualan = (s: Pick<PosSale, "batal" | "status">) => !s.batal && s.status !== "DP";
+  s.status === "TANDA_JADI"
+    ? 0
+    : s.pembayaran?.length
+      ? s.pembayaran.reduce((a, p) => a + (Number(p.jumlah) || 0), 0)
+      : s.status === "DP"
+        ? Number(s.dp) || 0
+        : Number(s.total) || 0;
+export const sisaBayar = (s: Pick<PosSale, "pembayaran" | "status" | "dp" | "total">) =>
+  s.status === "TANDA_JADI" ? 0 : Math.max(0, (Number(s.total) || 0) - totalDibayar(s));
+/** Nota yang dihitung sebagai PENJUALAN (bukan batal, bukan DP belum lunas, bukan Tanda Jadi tanpa harga). */
+export const dihitungPenjualan = (s: Pick<PosSale, "batal" | "status">) =>
+  !s.batal && s.status !== "DP" && s.status !== "TANDA_JADI";
 /** Waktu penjualan: nota DP dihitung saat lunas (barang diserahkan & stok berkurang). */
 export const waktuPenjualan = (s: Pick<PosSale, "lunasTs" | "ts">) => Number(s.lunasTs) || s.ts;
 /** DP yang hangus karena dibatalkan pembeli (pemasukan usaha). */
@@ -602,8 +613,8 @@ export const stokRefLabel = (r?: StokRef | null) =>
 
 export async function commitPosSale(
   input: Omit<PosSale, "noNota" | "ts" | "tanggal" | "kasir" | "stokKurang">,
-  /** Bayar DP: stok belum berkurang sampai pelunasan. */
-  opsi: { dp?: { jumlah: number; jatuhTempo: string }; tukarTambah?: TukarTambahInput[]; expectedBonusSlotKeys?: string[] } = {}
+  /** Bayar DP: stok belum berkurang sampai pelunasan. Tanda Jadi: belum ada harga & tidak memotong stok. */
+  opsi: { dp?: { jumlah: number; jatuhTempo: string }; tandaJadi?: boolean; tukarTambah?: TukarTambahInput[]; expectedBonusSlotKeys?: string[] } = {}
 ): Promise<PosSale> {
   const kasir = auth.currentUser?.email || "admin";
   const now = Date.now();
@@ -615,19 +626,24 @@ export async function commitPosSale(
   const stokRef = doc(db, "data", "stok");
   const fifoRef = doc(db, "data", "ps_bonus_fifo");
   const saleRef = doc(collection(db, "pos_transaksi"));
+  const isTandaJadi = Boolean(opsi.tandaJadi);
 
-  for (const it of input.items) {
-    if (it.stokRef?.item === PILIH_SAAT_CHECKOUT) throw new Error(`Pilih varian stok untuk "${it.nama}" dulu.`);
+  if (!isTandaJadi) {
+    for (const it of input.items) {
+      if (it.stokRef?.item === PILIH_SAAT_CHECKOUT) throw new Error(`Pilih varian stok untuk "${it.nama}" dulu.`);
+    }
   }
   // Tukar tambah: barang pembeli masuk antrean konfirmasi stok (dibuat dalam transaksi yang sama)
-  const tt = (opsi.tukarTambah || []).map((x) => ({
-    ...x,
-    nama: namaJualan(x.nama),
-    qty: Math.max(1, Math.round(Number(x.qty) || 1)),
-    nilai: Math.round(Number(x.nilai) || 0),
-    sn: String(x.sn || "").trim(),
-    catatan: String(x.catatan || "").trim(),
-  }));
+  const tt = isTandaJadi
+    ? []
+    : (opsi.tukarTambah || []).map((x) => ({
+        ...x,
+        nama: namaJualan(x.nama),
+        qty: Math.max(1, Math.round(Number(x.qty) || 1)),
+        nilai: Math.round(Number(x.nilai) || 0),
+        sn: String(x.sn || "").trim(),
+        catatan: String(x.catatan || "").trim(),
+      }));
   if (tt.length) {
     if (opsi.dp) throw new Error("Tukar tambah belum bisa digabung dengan DP.");
     if (!input.items.some((it) => it.kategori === "JUALAN")) throw new Error("Tukar tambah hanya untuk nota yang menjual barang.");
@@ -639,30 +655,35 @@ export async function commitPosSale(
     }
   }
   const nilaiTukar = tt.reduce((a, x) => a + x.nilai * x.qty, 0);
-  const bayar = input.total - nilaiTukar;
-  const dpSudahDiSaldo = opsi.dp
+  const bayar = isTandaJadi ? 0 : input.total - nilaiTukar;
+  const dpSudahDiSaldo = isTandaJadi || opsi.dp
     ? 0
     : Math.min(Math.max(0, bayar), Math.max(0, Math.round(Number(input.dpSudahDiSaldo) || 0)));
   const bayarHariIni = bayar - dpSudahDiSaldo;
-  if (input.metode === "TRANSFER" && bayarHariIni !== 0 && !input.buktiTransfer) throw new Error("Bukti transfer wajib diupload.");
+  if (!isTandaJadi && input.metode === "TRANSFER" && bayarHariIni !== 0 && !input.buktiTransfer) throw new Error("Bukti transfer wajib diupload.");
   const ttRefs = tt.map(() => doc(collection(db, "tukar_tambah")));
-  const dp = opsi.dp ? Math.round(Number(opsi.dp.jumlah) || 0) : null;
-  if (opsi.dp) {
+  const dp = !isTandaJadi && opsi.dp ? Math.round(Number(opsi.dp.jumlah) || 0) : null;
+  if (!isTandaJadi && opsi.dp) {
     if (!(dp! > 0) || dp! >= input.total) throw new Error("Nominal DP harus lebih dari 0 dan kurang dari total.");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(opsi.dp.jatuhTempo || ""))) throw new Error("Isi tanggal jatuh tempo pelunasan.");
   }
 
   const hasil = await runTransaction(db, async (tx) => {
-    const [cSnap, sSnap, fSnap] = await Promise.all([tx.get(counterRef), tx.get(stokRef), !dp ? tx.get(fifoRef) : Promise.resolve(null)]);
+    const perluPotongStok = !dp && !isTandaJadi;
+    const [cSnap, sSnap, fSnap] = await Promise.all([
+      tx.get(counterRef),
+      perluPotongStok ? tx.get(stokRef) : Promise.resolve(null),
+      perluPotongStok ? tx.get(fifoRef) : Promise.resolve(null),
+    ]);
     const c = cSnap.data() || {};
     const seq = c.day === dayKey ? (Number(c.seq) || 0) + 1 : 1;
     const noNota = `URB-${dayKey}-${pad(seq, 3)}`;
 
-    const jualan = (sSnap.data()?.jualan || {}) as Record<string, Record<string, StokItemValue>>;
-    const { stokKurang, changes } = potongStok(input.items, jualan);
+    const jualan = ((sSnap && sSnap.exists() ? sSnap.data()?.jualan : null) || {}) as Record<string, Record<string, StokItemValue>>;
+    const { stokKurang, changes } = perluPotongStok ? potongStok(input.items, jualan) : { stokKurang: [], changes: [] as StokChange[] };
 
     let psBatchUsed: PsBonusBatchUsed[] = [];
-    if (!dp) {
+    if (perluPotongStok) {
       const fifoData = fSnap && fSnap.exists() ? (fSnap.data() as PsBonusFifoDoc) : null;
       const fifoBatches = Array.isArray(fifoData?.batches) ? fifoData!.batches : [];
       const aloc = alokasiBonusPsFifo(input.items, fifoBatches);
@@ -679,23 +700,55 @@ export async function commitPosSale(
       }
     }
 
-    // Nota DP: stok baru dipotong saat pelunasan (barang berstatus "dipesan")
-    const w = dp ? { patch: {}, logs: [] as any[] } : prepareStokWrites(jualan, changes, "terjual", `Nota ${noNota}${input.pembeli ? ` · ${input.pembeli}` : ""}`, kasir, now);
-    if (!dp) writeStokInTx(tx, w as any, { noNota });
+    // Nota DP & Nota Tanda Jadi tidak memotong stok
+    const w = perluPotongStok ? prepareStokWrites(jualan, changes, "terjual", `Nota ${noNota}${input.pembeli ? ` · ${input.pembeli}` : ""}`, kasir, now) : { patch: {}, logs: [] as any[] };
+    if (perluPotongStok) writeStokInTx(tx, w as any, { noNota });
 
     const { dpSudahDiSaldo: _dropDp, ...restInput } = input;
-    const sale: PosSale = dp
+    const itemsBersih = isTandaJadi
+      ? (restInput.items || []).map((it) => ({
+          id: it.id,
+          nama: it.nama,
+          kategori: it.kategori || "SERVIS",
+          subkategori: it.subkategori ?? null,
+          platform: it.platform ?? null,
+          harga: 0,
+          qty: Math.max(1, Math.round(Number(it.qty) || 1)),
+          subtotal: 0,
+          stokRef: null,
+        }))
+      : restInput.items;
+
+    const sale: PosSale = isTandaJadi
       ? {
-          ...restInput, noNota, ts: now, tanggal, kasir, stokKurang: [],
-          status: "DP", dp, jatuhTempo: opsi.dp!.jatuhTempo,
-          pembayaran: [{ jenis: "DP", jumlah: dp, metode: input.metode, ...(input.buktiTransfer ? { buktiTransfer: input.buktiTransfer } : {}), ts: now, oleh: kasir, olehNama: input.kasirNama }],
+          ...restInput,
+          items: itemsBersih,
+          metode: "CASH",
+          buktiTransfer: undefined,
+          subtotal: 0,
+          diskonPersen: 0,
+          diskon: 0,
+          total: 0,
+          noNota,
+          ts: now,
+          tanggal,
+          kasir,
+          stokKurang: [],
+          status: "TANDA_JADI",
+          jenisNota: "TANDA_JADI",
         }
-      : {
-          ...restInput, noNota, ts: now, tanggal, kasir, stokKurang,
-          ...(dpSudahDiSaldo > 0 ? { dpSudahDiSaldo } : {}),
-          ...(tt.length ? { tukarTambah: tt.map((x, i) => ({ id: ttRefs[i].id, nama: x.nama, qty: x.qty, nilai: x.nilai, sn: x.sn })), nilaiTukar } : {}),
-          ...(psBatchUsed.length ? { psBatchUsed } : {}),
-        };
+      : dp
+        ? {
+            ...restInput, noNota, ts: now, tanggal, kasir, stokKurang: [],
+            status: "DP", dp, jatuhTempo: opsi.dp!.jatuhTempo,
+            pembayaran: [{ jenis: "DP", jumlah: dp, metode: input.metode, ...(input.buktiTransfer ? { buktiTransfer: input.buktiTransfer } : {}), ts: now, oleh: kasir, olehNama: input.kasirNama }],
+          }
+        : {
+            ...restInput, noNota, ts: now, tanggal, kasir, stokKurang,
+            ...(dpSudahDiSaldo > 0 ? { dpSudahDiSaldo } : {}),
+            ...(tt.length ? { tukarTambah: tt.map((x, i) => ({ id: ttRefs[i].id, nama: x.nama, qty: x.qty, nilai: x.nilai, sn: x.sn })), nilaiTukar } : {}),
+            ...(psBatchUsed.length ? { psBatchUsed } : {}),
+          };
     const stokSesudah = sisaSesudah(w.logs as any[]);
     tx.set(counterRef, { day: dayKey, seq }, { merge: true });
     tt.forEach((x, i) =>
@@ -710,8 +763,8 @@ export async function commitPosSale(
     tx.set(saleRef, { ...JSON.parse(JSON.stringify(sale)), waktu: serverTimestamp() });
     return { ...sale, id: saleRef.id, stokSesudah };
   });
-  // Jasa (isi game / HEN / servis) ikut rincian pembukuan hari itu bila sudah disimpan
-  sinkronNotaDiam(now);
+  // Jasa (isi game / HEN / servis) ikut rincian pembukuan hari itu bila sudah disimpan (tanda jadi belum ada harga)
+  if (!isTandaJadi) sinkronNotaDiam(now);
   return hasil;
 }
 
@@ -768,11 +821,11 @@ export async function deletePosSale(sale: PosSale): Promise<void> {
     const cur = sSnap.data() as PosSale;
     const tt = await bacaTukarTambahNota(tx, cur);
     const jualan = (stSnap.data()?.jualan || {}) as Record<string, Record<string, StokItemValue>>;
-    // Nota DP yang belum lunas tidak pernah memotong stok
-    const changes = !cur.batal && cur.status !== "DP" ? restoreChanges(cur) : [];
+    // Nota DP & Tanda Jadi tidak pernah memotong stok
+    const changes = !cur.batal && cur.status !== "DP" && cur.status !== "TANDA_JADI" ? restoreChanges(cur) : [];
     // Barang tukar tambah yang sudah masuk stok ikut ditarik
-    if (!cur.batal) changes.push(...tarikTukarTambah(tt, jualan));
-    if (!cur.batal && cur.status !== "DP" && fSnap.exists()) {
+    if (!cur.batal && cur.status !== "TANDA_JADI") changes.push(...tarikTukarTambah(tt, jualan));
+    if (!cur.batal && cur.status !== "DP" && cur.status !== "TANDA_JADI" && fSnap.exists()) {
       const fifoData = fSnap.data() as PsBonusFifoDoc;
       const usedList = cur.psBatchUsed || fifoData.usedBySale?.[sale.id!];
       if (usedList?.length || fifoData.usedBySale?.[sale.id!]) {
@@ -813,6 +866,10 @@ export async function cancelPosSale(sale: PosSale, alasan = ""): Promise<void> {
     const cur = sSnap.data() as PosSale;
     if (cur.batal) throw new Error("Nota ini sudah dibatalkan.");
     if (cur.status === "DP") throw new Error("Nota DP dibatalkan lewat pilihan Dibatalkan pembeli / Dibatalkan URBAN.");
+    if (cur.status === "TANDA_JADI") {
+      tx.update(saleRef, { batal: true, batalOleh: oleh, batalTs: now, batalAlasan: alasan.trim() || null });
+      return;
+    }
     const tt = await bacaTukarTambahNota(tx, cur);
     const jualan = (stSnap.data()?.jualan || {}) as Record<string, Record<string, StokItemValue>>;
     if (fSnap.exists()) {
@@ -859,6 +916,7 @@ export async function returBarangNota(sale: PosSale, pilih: PilihanRetur[], kemb
     const cur = { id: sale.id, ...(sSnap.data() as PosSale) };
     if (cur.batal) throw new Error("Nota ini sudah dibatalkan.");
     if (cur.status === "DP") throw new Error("Nota DP belum lunas: batalkan lewat pilihan nota DP.");
+    if (cur.status === "TANDA_JADI") throw new Error("Nota tanda jadi belum memiliki barang/harga final.");
     const asal = cur.items || [];
     const sisaQty = asal.map((it) => Number(it.qty) || 0);
     const returBaru: ReturNota[] = [];
@@ -1009,6 +1067,30 @@ export async function batalkanNotaDp(sale: PosSale, pihak: "PEMBELI" | "URBAN", 
     tx.update(saleRef, patch);
     return { ...cur, ...patch };
   });
+}
+
+/** Nota Tanda Jadi yang masih aktif (realtime), urut terbaru di atas. */
+export function useNotaTandaJadi(): { list: PosSale[]; loading: boolean } {
+  const [list, setList] = useState<PosSale[]>([]);
+  const [loading, setLoading] = useState(true);
+  useEffect(
+    () =>
+      onSnapshot(
+        query(collection(db, "pos_transaksi"), where("status", "==", "TANDA_JADI")),
+        (s) => {
+          setList(
+            s.docs
+              .map((d) => ({ id: d.id, ...(d.data() as PosSale) }))
+              .filter(isTandaJadiTerbuka)
+              .sort((a, b) => b.ts - a.ts)
+          );
+          setLoading(false);
+        },
+        (e) => { console.warn("nota tanda jadi:", e); setLoading(false); }
+      ),
+    []
+  );
+  return { list, loading };
 }
 
 /** Nota DP yang masih menunggu pelunasan (realtime), urut jatuh tempo terdekat. */

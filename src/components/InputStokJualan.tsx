@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Plus, Minus, X, ChevronRight, Camera, Package, Sparkles, Trash2, Loader2, AlertTriangle, Link2Off, History, ArrowLeftRight } from "lucide-react";
+import { Plus, Minus, X, ChevronRight, Camera, Package, Sparkles, Trash2, Loader2, AlertTriangle, Link2Off, History, ArrowLeftRight, TrendingUp, ShieldCheck, Wallet } from "lucide-react";
 import useStokData from "../hooks/useStokData";
 import type { StokItemValue, StokKategori } from "../hooks/useStokData";
 import { toLocalYmd } from "../lib/dateLocal";
@@ -10,14 +10,15 @@ import {
   bersihkanProdukBonusLama, hapusBarangJualan, KATEGORI_PENGELUARAN_STOK, koreksiJumlahStok, kurangiStokMasukSalahInput, ModalMap, pratinjauOtomatis, ProdukJualan, PsBonusBatch, rencanaKurangiStokMasuk,
   simpanBarangJualan, sinkronBackfillPsBonusFifo, StokMasuk, uploadFotoProduk, useModalProduk, useProdukJualan, usePsBonusFifo, useSemuaStokMasuk, useStokMasuk,
 } from "../lib/barangJualan";
-import { hitungNilaiStokBatch, ringkasanModalAktifProduk } from "../lib/akuntansiUsaha";
-import { isUnitPsBaruRef } from "../lib/psBonusFifo";
-import StokMasukSheet, { BonusStikPicker, buildStikOpsi, digits, fmtDigits, resolveBonusStikSpec } from "./StokMasukSheet";
+import { hitungEstimasiLabaStok, ringkasanModalAktifProduk } from "../lib/akuntansiUsaha";
+import { bisnisOf, isBelanjaStok, useTransaksiOwner } from "../lib/keuangan";
+import { inferPakaiBoxBonus, isUnitPsBaruRef } from "../lib/psBonusFifo";
+import StokMasukSheet, { BonusStikPicker, buildBonusStikByBox, digits, fmtDigits } from "./StokMasukSheet";
 import { refAda, StokRefSelect } from "./StokRefSelect";
-import { rupiah } from "../lib/format";
+import { persen, rupiah } from "../lib/format";
 import { TukarTambah, useTukarTambah } from "../lib/tukarTambah";
 import { DaftarKonfirmasiTukar, KonfirmasiTukarSheet } from "./KonfirmasiTukarSheet";
-import { AlertDialog, Button, Card, EmptyState, Eyebrow, Footnote, Notice, Pill, SearchField, Sheet, Toast, Toggle } from "../ui";
+import { AKSEN_TILE, AlertDialog, Amount, Button, Card, EmptyState, Eyebrow, Footnote, IconBadge, LineItem, LineList, ListGroup, MARK, Notice, Pill, SearchField, Sheet, SplitBar, StatTile, Toast, Toggle } from "../ui";
 
 const SUBS: { key: SubKategoriJualan; label: string }[] = [
   { key: "Unit PS", label: "Unit PS" },
@@ -171,11 +172,32 @@ export default function InputStokJualan() {
     return out;
   }, [loaded, masterLoaded, semuaProduk, cats, kondisi]);
 
-  // Nilai stok (modal) SELURUH barang jualan (baru + seken): dihitung dari batch pembelian terbaru per barang stok
-  const nilaiStok = useMemo(
-    () => hitungNilaiStokBatch(semuaProduk, cats, data, modalMap, stokMasukList),
-    [semuaProduk, cats, data, modalMap, stokMasukList]
+  // Biaya operasional usaha bulan ini (non-belanja-stok) untuk hitung estimasi laba bersih
+  const ownerExpensesBulanIni = useTransaksiOwner("PENGELUARAN", "Bulan Ini", new Date().getMonth() + 1, "", "");
+  const biayaOpsUsahaBulanIni = useMemo(
+    () =>
+      ownerExpensesBulanIni
+        .filter((o) => bisnisOf(o) === "USAHA" && !isBelanjaStok(o))
+        .reduce((s, o) => s + Math.max(0, Number(o.harga) || 0), 0),
+    [ownerExpensesBulanIni]
   );
+
+  // Nilai stok + estimasi laba kotor & laba bersih SELURUH barang jualan (baru + seken)
+  const estimasiLaba = useMemo(
+    () =>
+      hitungEstimasiLabaStok({
+        semuaProduk,
+        cats,
+        data,
+        modalMap,
+        stokMasukList,
+        psBonusBatches,
+        biayaOperasional: biayaOpsUsahaBulanIni,
+      }),
+    [semuaProduk, cats, data, modalMap, stokMasukList, psBonusBatches, biayaOpsUsahaBulanIni]
+  );
+  const nilaiStok = estimasiLaba.nilaiModalStok;
+  const [bukaRincianLaba, setBukaRincianLaba] = useState(false);
 
   const tanpaModal = products.filter((p) => modalOf(p.id) === null);
   const tanpaModalSemua = semuaProduk.filter((p) => modalOf(p.id) === null);
@@ -283,7 +305,7 @@ export default function InputStokJualan() {
       <div className="grid grid-cols-3 gap-2.5">
         {[
           { l: "Barang", v: String(semuaProduk.length), on: undefined },
-          { l: "Nilai stok", v: rpShort(nilaiStok), on: undefined },
+          { l: "Nilai stok", v: rpShort(nilaiStok), on: () => setBukaRincianLaba(true) },
           { l: "Tanpa modal", v: String(tanpaModalSemua.length), on: tanpaModalSemua.length ? lihatTanpaModal : undefined, warn: tanpaModalSemua.length > 0 },
         ].map((x) => (
           <button
@@ -300,6 +322,191 @@ export default function InputStokJualan() {
           </button>
         ))}
       </div>
+
+      {/* Estimasi Laba Kotor & Laba Bersih dari Nilai Stok (khusus Super Admin / Owner) */}
+      <Card variant="hero" accent="green">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <IconBadge color="green">
+              <TrendingUp />
+            </IconBadge>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <h2 className="truncate text-headline font-semibold text-label">Estimasi laba dari nilai stok</h2>
+                <Pill color="green" icon={<ShieldCheck />}>Super Admin</Pill>
+              </div>
+              <p className="text-footnote text-label-2 tabular-nums">
+                {estimasiLaba.totalUnitReady} unit ready · Potensi jual <span className="font-semibold text-label">{rpShort(estimasiLaba.potensiNilaiJual)}</span>
+              </p>
+            </div>
+          </div>
+          <Button
+            variant="plain"
+            size="sm"
+            className="shrink-0 text-tint -mr-2"
+            onClick={() => setBukaRincianLaba(true)}
+          >
+            Rincian
+            <ChevronRight className="h-3.5 w-3.5" aria-hidden />
+          </Button>
+        </div>
+
+        <div className="mt-3.5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <StatTile
+            accent="green"
+            dot={MARK.masuk}
+            label="Estimasi laba kotor"
+            value={<Amount value={estimasiLaba.estimasiLabaKotor} size="title3" tone="auto" fitAt={13} />}
+            sub={
+              estimasiLaba.potensiJualLengkap > 0
+                ? `Margin ${persen(estimasiLaba.marginKotor)} · modal ${rpShort(estimasiLaba.nilaiModalLengkap)}`
+                : "Lengkapi harga jual & modal stok"
+            }
+            onClick={() => setBukaRincianLaba(true)}
+            ariaLabel="Lihat rincian estimasi laba kotor stok"
+          />
+          <StatTile
+            accent="blue"
+            dot={MARK.transfer}
+            label="Estimasi laba bersih"
+            value={<Amount value={estimasiLaba.estimasiLabaBersih} size="title3" tone="auto" fitAt={13} />}
+            sub={
+              estimasiLaba.bebanBonusStik + estimasiLaba.biayaOperasional > 0
+                ? `Margin ${persen(estimasiLaba.marginBersih)} · dikurangi bonus & ops ${rpShort(estimasiLaba.bebanBonusStik + estimasiLaba.biayaOperasional)}`
+                : `Margin ${persen(estimasiLaba.marginBersih)} · belum ada beban bonus/ops`
+            }
+            onClick={() => setBukaRincianLaba(true)}
+            ariaLabel="Lihat rincian estimasi laba bersih stok"
+          />
+        </div>
+
+        {estimasiLaba.potensiJualLengkap > 0 && (
+          <div className="mt-3 rounded-tile apple-tile px-3.5 py-2.5 ring-1 ring-edge">
+            <SplitBar
+              ariaLabel="Proporsi modal stok terhadap estimasi laba kotor"
+              segments={[
+                {
+                  key: "modal",
+                  label: "Modal stok",
+                  value: estimasiLaba.nilaiModalLengkap,
+                  color: AKSEN_TILE.gray.bar,
+                  note: rpShort(estimasiLaba.nilaiModalLengkap),
+                },
+                {
+                  key: "laba",
+                  label: "Laba kotor",
+                  value: Math.max(0, estimasiLaba.estimasiLabaKotor),
+                  color: MARK.masuk,
+                  note: rpShort(Math.max(0, estimasiLaba.estimasiLabaKotor)),
+                },
+              ]}
+            />
+          </div>
+        )}
+
+        {(estimasiLaba.qtyTanpaModal > 0 || estimasiLaba.qtyTanpaHarga > 0) && (
+          <Footnote className="mt-2.5">
+            {estimasiLaba.qtyTanpaModal > 0 ? `${estimasiLaba.qtyTanpaModal} unit belum punya harga modal` : ""}
+            {estimasiLaba.qtyTanpaModal > 0 && estimasiLaba.qtyTanpaHarga > 0 ? " · " : ""}
+            {estimasiLaba.qtyTanpaHarga > 0 ? `${estimasiLaba.qtyTanpaHarga} unit belum terhubung ke produk harga jual` : ""}
+            {" — dikecualikan dari hitungan margin agar estimasi tetap akurat."}
+          </Footnote>
+        )}
+      </Card>
+
+      {/* Sheet Rincian Estimasi Laba Stok */}
+      <Sheet
+        open={bukaRincianLaba}
+        onClose={() => setBukaRincianLaba(false)}
+        title="Rincian estimasi laba stok"
+        subtitle={`Seluruh stok jualan ready (${estimasiLaba.totalUnitReady} unit)`}
+        icon={<Wallet />}
+        iconColor="green"
+        size="md"
+        zClassName="z-[260]"
+      >
+        <div className="space-y-4">
+          <ListGroup>
+            <LineList className="px-4">
+              <LineItem label="Potensi nilai jual (omzet stok)" value={rupiah(estimasiLaba.potensiNilaiJual)} />
+              <LineItem
+                label="Nilai modal stok (FIFO batch)"
+                value={rupiah(estimasiLaba.nilaiModalStok)}
+              />
+              <LineItem
+                dot={MARK.masuk}
+                label="Estimasi laba kotor"
+                note={estimasiLaba.potensiJualLengkap > 0 ? `Margin ${persen(estimasiLaba.marginKotor)}` : undefined}
+                total
+                value={<Amount value={estimasiLaba.estimasiLabaKotor} tone="auto" size="subhead" className="font-bold" />}
+              />
+              <LineItem
+                label="Beban stik bonus PS Baru terikat"
+                note={
+                  estimasiLaba.qtyBonusStikTerikat > 0
+                    ? `${estimasiLaba.qtyBonusStikTerikat} stik bonus pada batch PS Baru aktif`
+                    : "Tidak ada batch PS Baru dengan bonus stik aktif"
+                }
+                value={
+                  <Amount
+                    value={estimasiLaba.bebanBonusStik > 0 ? -estimasiLaba.bebanBonusStik : 0}
+                    signed={estimasiLaba.bebanBonusStik > 0}
+                    tone={estimasiLaba.bebanBonusStik > 0 ? "warning" : "neutral"}
+                  />
+                }
+              />
+              <LineItem
+                label="Biaya operasional usaha (bulan ini)"
+                note="Pengeluaran Usaha non-belanja-stok dari Lainnya › Transaksi"
+                value={
+                  <Amount
+                    value={estimasiLaba.biayaOperasional > 0 ? -estimasiLaba.biayaOperasional : 0}
+                    signed={estimasiLaba.biayaOperasional > 0}
+                    tone={estimasiLaba.biayaOperasional > 0 ? "negative" : "neutral"}
+                  />
+                }
+              />
+              <LineItem
+                dot={MARK.transfer}
+                label="Estimasi laba bersih"
+                note={estimasiLaba.potensiJualLengkap > 0 ? `Margin ${persen(estimasiLaba.marginBersih)}` : undefined}
+                total
+                value={<Amount value={estimasiLaba.estimasiLabaBersih} tone="auto" size="headline" />}
+              />
+            </LineList>
+          </ListGroup>
+
+          {estimasiLaba.perKategori.length > 0 && (
+            <div className="space-y-2">
+              <div className="px-1">
+                <Eyebrow>Per kategori stok</Eyebrow>
+              </div>
+              <div className="overflow-hidden rounded-tile apple-tile ring-1 ring-edge divide-y divide-sep">
+                {estimasiLaba.perKategori.map((c) => (
+                  <div key={c.kategori} className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <div className="text-subhead font-semibold text-label truncate">{c.kategori}</div>
+                      <div className="text-caption text-label-2 tabular-nums">
+                        {c.unitReady} unit · modal {rpShort(c.nilaiModal)} · jual {rpShort(c.potensiJual)}
+                      </div>
+                    </div>
+                    <div className="shrink-0 text-right tabular-nums">
+                      <Amount value={c.labaKotor} size="subhead" tone="auto" signed />
+                      <div className="text-caption2 text-label-3">
+                        {c.potensiJual > 0 ? `Margin ${persen(c.marginKotor)}` : "Tanpa harga"}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <Footnote>
+            Estimasi laba kotor = potensi nilai jual − nilai modal stok untuk unit yang memiliki harga jual dan modal. Estimasi laba bersih memperhitungkan stik bonus PS Baru yang diberikan gratis saat unit terjual serta biaya operasional usaha berjalan bulan ini.
+          </Footnote>
+        </div>
+      </Sheet>
 
       {/* Halaman Baru / Seken */}
       <KondisiSwitch value={kondisi} onChange={(k) => { setKondisi(k); setFilter("semua"); }} counts={kondisiCount} />
@@ -574,8 +781,8 @@ const BarangJualanSheet: React.FC<{
   const [tanggal, setTanggal] = useState(toLocalYmd());
   const [catat, setCatat] = useState(true);
   const [varian, setVarian] = useState("");
-  const [bonusQty, setBonusQty] = useState(0);
-  const [bonusStikId, setBonusStikId] = useState("");
+  const [bonusQty, setBonusQty] = useState(() => p?.defaultBonusStik?.qty || 0);
+  const [bonusPakaiBox, setBonusPakaiBox] = useState(() => inferPakaiBoxBonus(p?.defaultBonusStik));
   const [saving, setSaving] = useState(false);
   const [confirmHapusOpen, setConfirmHapusOpen] = useState(false);
   const [err, setErr] = useState("");
@@ -606,8 +813,7 @@ const BarangJualanSheet: React.FC<{
   const preview = useMemo(() => (ref === undefined ? pratinjauOtomatis(namaFinal, sub, kondisiB, cats, produkLain) : null), [ref, namaFinal, sub, kondisiB, cats, produkLain]);
   const efektif = ref === undefined ? preview?.ref || null : ref;
   const isPsBaru = sub === "Unit PS" && kondisiB === "BARU";
-  const stikList = useMemo(() => buildStikOpsi(products, cats, data), [products, cats, data]);
-  const bonusSpec = isPsBaru && qty > 0 ? resolveBonusStikSpec(bonusQty, bonusStikId, stikList) : null;
+  const bonusSpec = isPsBaru ? buildBonusStikByBox(bonusQty, bonusPakaiBox, namaFinal || p?.name || "", cats) : null;
   const sv = stokView(efektif, cats, data, minMap);
   const varianList = efektif?.item === PILIH_SAAT_CHECKOUT ? cats.find((c) => c.kategori === efektif.kategori)?.items || [] : [];
   // Produk lain yang menghitung barang stok yang sama (termasuk lewat "pilih varian saat checkout")
@@ -676,13 +882,22 @@ const BarangJualanSheet: React.FC<{
     if (jual === "" || !(jualN > 0)) return setErr("Harga jual wajib lebih dari Rp 0.");
     if (qty > 0 && varianList.length && !varian) return setErr("Pilih varian untuk stok masuk.");
     if (qty > 0 && ref === null) return setErr("Barang tidak dihubungkan ke stok, jadi stok masuk tidak bisa dicatat.");
-    if (qty > 0 && isPsBaru && bonusQty > 0 && !bonusSpec) return setErr("Pilih stik di etalase untuk bonus paket PS Baru.");
     setSaving(true);
     try {
       const imageUrl = foto ? await uploadFotoProduk(foto) : p?.imageUrl || "";
       const jumlah = (r: StokRef) => data?.[r.kategori]?.[r.item]?.jumlah;
       const r = await simpanBarangJualan(
-        { id: p?.id, nama: namaFinal, subkategori: sub, kondisi: kondisiB, hargaJual: jualN, hargaModal: modalN, imageUrl, stokRef: ref },
+        {
+          id: p?.id,
+          nama: namaFinal,
+          subkategori: sub,
+          kondisi: kondisiB,
+          hargaJual: jualN,
+          hargaModal: modalN,
+          imageUrl,
+          stokRef: ref,
+          defaultBonusStik: isPsBaru ? bonusSpec : null,
+        },
         p,
         products,
         modalAwal,
@@ -1015,17 +1230,20 @@ const BarangJualanSheet: React.FC<{
                       </div>
                       <Toggle on={catat} onChange={setCatat} label="Catat ke pengeluaran" />
                     </div>
-                    {isPsBaru && (
-                      <BonusStikPicker
-                        qty={bonusQty}
-                        onQtyChange={setBonusQty}
-                        stikId={bonusStikId}
-                        onStikChange={setBonusStikId}
-                        stikList={stikList}
-                        suggestion={riwayatMasuk.find((x) => x.bonusStik && x.bonusStik.qty > 0)?.bonusStik || null}
-                      />
-                    )}
                   </div>
+                )}
+                {isPsBaru && (
+                  <BonusStikPicker
+                    qty={bonusQty}
+                    onQtyChange={setBonusQty}
+                    pakaiBox={bonusPakaiBox}
+                    onPakaiBoxChange={setBonusPakaiBox}
+                    psNama={namaFinal || p?.name || ""}
+                    cats={cats}
+                    data={data}
+                    suggestion={riwayatMasuk.find((x) => x.bonusStik && x.bonusStik.qty > 0)?.bonusStik || null}
+                    noteTambahan={qty === 0 ? "Disimpan sebagai bawaan dan aktif otomatis saat stok masuk dicatat." : undefined}
+                  />
                 )}
               </div>
             </Card>

@@ -11,7 +11,7 @@ import { adaTukarTambah, bayarNota, cancelPosSale, deletePosSale, gabungNota, in
 import { BatalDp } from "./NotaDpSheet";
 import ReturNotaSheet from "./ReturNotaSheet";
 import { bisaDiretur } from "../lib/posSales";
-import { isNotaSewa } from "../lib/posReceipt";
+import { isNotaSewa, isNotaTandaJadi } from "../lib/posReceipt";
 import { fmtTanggalNota } from "../lib/posReceipt";
 import { NotaActionButtons, NotaPreview, useNotaActions, DpLamaEditor } from "./PosCheckoutSheet";
 import { useModalProduk, useProdukJualan, useSemuaStokMasuk } from "../lib/barangJualan";
@@ -584,12 +584,13 @@ export default function AnalitikUsaha(props: FilterProps) {
                 onClick={() => setSelected(s)}
                 className="group/row flex w-full items-center gap-3 pl-4 pr-3 text-left transition-colors active:bg-fill"
               >
-                <IconBadge color={s.batal ? "gray" : s.metode === "TRANSFER" ? "blue" : "teal"}>{s.batal ? <Ban /> : <Receipt />}</IconBadge>
+                <IconBadge color={s.batal ? "gray" : isNotaTandaJadi(s) ? "indigo" : s.metode === "TRANSFER" ? "blue" : "teal"}>{s.batal ? <Ban /> : <Receipt />}</IconBadge>
                 <div className="flex min-h-[58px] min-w-0 flex-1 items-center gap-3 border-b border-sep py-2.5 group-last/row:border-b-0">
                   <div className="min-w-0 flex-1">
                     <div className="flex min-w-0 items-center gap-1.5">
                       <span className={`truncate text-subhead font-semibold ${s.batal ? "text-label-3 line-through" : "text-label"}`}>{s.pembeli || "Pelanggan"}</span>
                       {s.batal && <Pill>{s.status === "BATAL_PEMBELI" ? "DP hangus" : s.status === "BATAL_URBAN" ? "DP kembali" : "Batal"}</Pill>}
+                      {!s.batal && isNotaTandaJadi(s) && <Pill tone="tint">Tanda jadi</Pill>}
                       {isDpTerbuka(s) && <Pill tone="warning">Belum lunas</Pill>}
                       {!s.batal && s.lunasTs && <Pill tone="positive">DP · lunas</Pill>}
                       {!s.batal && adaTukarTambah(s) && <Pill>Tukar tambah</Pill>}
@@ -599,7 +600,9 @@ export default function AnalitikUsaha(props: FilterProps) {
                       {s.noNota} · {new Date(s.ts).toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} · {(s.items || []).reduce((a, i) => a + i.qty, 0)} barang{adaTukarTambah(s) ? ` · bayar ${rpShort(bayarNota(s))}` : ""}
                     </div>
                   </div>
-                  <span className={`shrink-0 text-subhead font-semibold tabular-nums ${s.batal ? "text-label-3 line-through" : "text-label"}`}>{rpShort(s.total)}</span>
+                  <span className={`shrink-0 text-subhead font-semibold tabular-nums ${s.batal ? "text-label-3 line-through" : isNotaTandaJadi(s) ? "text-tint" : "text-label"}`}>
+                    {isNotaTandaJadi(s) ? "Menyusul" : rpShort(s.total)}
+                  </span>
                   <ChevronRight className="h-4 w-4 shrink-0 text-label-3" aria-hidden />
                 </div>
               </button>
@@ -641,11 +644,12 @@ const NotaDetailSheet: React.FC<{ sale: PosSale | null; live: PosSale | null; on
   useEffect(() => { setBatalDp(false); setZoomBukti(false); setBukaRetur(false); }, [sale?.id]);
   if (!sale || !live) return null;
   const notaDp = isDpTerbuka(live);
+  const notaTj = isNotaTandaJadi(live);
   const batalPakaiDp = live.status === "BATAL_PEMBELI" || live.status === "BATAL_URBAN";
 
   const hapus = async () => {
     const ok = await konfirmasi(
-      (live.batal || notaDp ? "" : "Stok barang yang terpotong akan dikembalikan. ") +
+      (live.batal || notaDp || notaTj ? "" : "Stok barang yang terpotong akan dikembalikan. ") +
         "Riwayat stok nota ini ikut dihapus. Tindakan ini tidak bisa dibatalkan.",
       { judul: `Hapus permanen nota ${live.noNota}?`, ya: "Hapus", bahaya: true }
     );
@@ -663,7 +667,7 @@ const NotaDetailSheet: React.FC<{ sale: PosSale | null; live: PosSale | null; on
   };
 
   const batalkan = async () => {
-    const alasan = await tanya("Stok barang yang terpotong akan dikembalikan.", {
+    const alasan = await tanya(notaTj ? "Nota tanda jadi ini akan ditandai dibatalkan." : "Stok barang yang terpotong akan dikembalikan.", {
       judul: `Batalkan nota ${live.noNota}?`,
       placeholder: "Alasan pembatalan (opsional)",
       ya: "Batalkan nota",
@@ -674,7 +678,7 @@ const NotaDetailSheet: React.FC<{ sale: PosSale | null; live: PosSale | null; on
     setBusy("batal");
     try {
       await cancelPosSale(live, alasan);
-      actions.setMsg("Nota dibatalkan & stok dikembalikan");
+      actions.setMsg(notaTj ? "Nota tanda jadi dibatalkan" : "Nota dibatalkan & stok dikembalikan");
     } catch (e: any) {
       actions.setMsg("Gagal membatalkan: " + (e?.message || e));
     } finally {
@@ -702,7 +706,7 @@ const NotaDetailSheet: React.FC<{ sale: PosSale | null; live: PosSale | null; on
               {!live.batal && (
                 <Button variant="destructive" size="md" disabled={!!busy || (notaDp && batalDp)} onClick={notaDp ? () => setBatalDp(true) : batalkan}
                   icon={busy === "batal" ? <Loader2 className="animate-spin" /> : <Ban />}>
-                  {notaDp ? "Batalkan nota DP" : "Batalkan & kembalikan stok"}
+                  {notaDp ? "Batalkan nota DP" : notaTj ? "Batalkan tanda jadi" : "Batalkan & kembalikan stok"}
                 </Button>
               )}
               <Button size="md" disabled={!!busy} onClick={hapus} className="!bg-negative text-white px-4"
@@ -746,7 +750,7 @@ const NotaDetailSheet: React.FC<{ sale: PosSale | null; live: PosSale | null; on
               Saat transaksi, stok tercatat kurang: {live.stokKurang!.map((k) => `${k.item} (terjual ${k.diminta}, tercatat ${k.tersedia})`).join(", ")}
             </Notice>
           )}
-          {!live.batal && live.status !== "DP" && !isNotaSewa(live) && (live.items || []).some(bisaDiretur) && (
+          {!live.batal && live.status !== "DP" && !notaTj && !isNotaSewa(live) && (live.items || []).some(bisaDiretur) && (
             <button type="button" onClick={() => setBukaRetur(true)}
               className="flex w-full items-center gap-3 rounded-card apple-card ring-1 ring-edge shadow-card px-3.5 py-3 text-left transition active:opacity-80">
               <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-warning/15 text-warning"><Undo2 className="h-4 w-4" /></span>

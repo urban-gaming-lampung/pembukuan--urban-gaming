@@ -3,10 +3,10 @@ import { X, CheckCircle2, Download, Printer, Share2, AlertTriangle, Package, Loa
 import logoBlack from "../assets/urban-logo-black.png";
 import { Button, Card, Eyebrow, konfirmasi, Notice, Pill, Sheet } from "../ui";
 import type { StokItemValue, StokKategori } from "../hooks/useStokData";
-import { adaTukarTambah, bayarNota, commitPosSale, dpSudahDiSaldoNota, infoNego, nilaiTukarNota, isBonus, Kondisi, kondisiProduk, negoSatuan, notaUrlValid, PILIH_SAAT_CHECKOUT, PosItem, PosSale, simpanNotaOnline, sisaBayar, StokRef, updateDpSudahDiSaldoPos } from "../lib/posSales";
-import { alokasiBonusPsFifo, type PsBonusBatch } from "../lib/psBonusFifo";
+import { adaTukarTambah, bayarNota, commitPosSale, dpSudahDiSaldoNota, infoNego, nilaiTukarNota, isBonus, Kondisi, kondisiProduk, negoSatuan, notaUrlValid, PILIH_SAAT_CHECKOUT, PosItem, PosSale, simpanNotaOnline, sisaBayar, stokBeririsan, StokRef, updateDpSudahDiSaldoPos } from "../lib/posSales";
+import { alokasiBonusPsFifo, inferPakaiBoxBonus, type PsBonusBatch } from "../lib/psBonusFifo";
 import { UploadTransferProof } from "./TableEditor";
-import { barangTukarTambah, barisPembayaran, belumDibayar, belumLunas, statusTegas, buildNotaPdf, fmtTanggalNota, isNotaSewa, judulNota, KETENTUAN_DP, kotakSyarat, labelPembeli, notaFileName, preloadNotaAssets, printNotaThermal, STORE, teksPembayaran, teksPenutup, teksStatusBayar } from "../lib/posReceipt";
+import { barangTukarTambah, barisPembayaran, belumDibayar, belumLunas, statusTegas, buildNotaPdf, fmtTanggalNota, isNotaSewa, isNotaTandaJadi, judulNota, KETENTUAN_DP, KETENTUAN_TANDA_JADI, kotakSyarat, labelPembeli, notaFileName, preloadNotaAssets, printNotaThermal, STORE, teksPembayaran, teksPenutup, teksStatusBayar } from "../lib/posReceipt";
 import { rupiah } from "../lib/format";
 import { toLocalYmd } from "../lib/dateLocal";
 import { kunciStok } from "../lib/stokJualan";
@@ -33,6 +33,7 @@ export type CheckoutLine = {
 
 export const NotaPreview: React.FC<{ sale: PosSale }> = ({ sale: s }) => {
   const ng = infoNego(s);
+  const tandaJadi = isNotaTandaJadi(s);
   const Row = ({ l, r, bold }: { l: string; r: string; bold?: boolean }) => (
     <div className={`flex justify-between gap-3 ${bold ? "font-bold" : ""}`}>
       <span className="text-zinc-600 shrink-0">{l}</span>
@@ -62,14 +63,23 @@ export const NotaPreview: React.FC<{ sale: PosSale }> = ({ sale: s }) => {
         {s.items.map((it, i) => (
           <div key={i} className="text-[11px]">
             <div className="font-bold leading-snug">{it.kategori === "ISI GAME" && it.platform ? `${it.nama} (${it.platform})` : it.nama}</div>
-            <div className="flex justify-between text-zinc-700 font-mono">
-              <span>{it.qty} x {rupiah(it.harga)}{isBonus(it) ? " · BONUS" : ""}</span>
-              <span className="text-black">{rupiah(it.subtotal)}</span>
-            </div>
-            {negoSatuan(it) !== 0 && (
-              <div className="text-[9.5px] italic text-zinc-500 font-mono">
-                Harga normal {rupiah(it.hargaNormal!)} · nego kasir {negoSatuan(it) > 0 ? "−" : "+"}{rupiah(Math.abs(negoSatuan(it)))}/pcs
+            {tandaJadi ? (
+              <div className="flex justify-between text-zinc-700 font-mono">
+                <span>{it.qty} x Harga menyusul</span>
+                <span className="text-black font-semibold">Menyusul</span>
               </div>
+            ) : (
+              <>
+                <div className="flex justify-between text-zinc-700 font-mono">
+                  <span>{it.qty} x {rupiah(it.harga)}{isBonus(it) ? " · BONUS" : ""}</span>
+                  <span className="text-black">{rupiah(it.subtotal)}</span>
+                </div>
+                {negoSatuan(it) !== 0 && (
+                  <div className="text-[9.5px] italic text-zinc-500 font-mono">
+                    Harga normal {rupiah(it.hargaNormal!)} · nego kasir {negoSatuan(it) > 0 ? "−" : "+"}{rupiah(Math.abs(negoSatuan(it)))}/pcs
+                  </div>
+                )}
+              </>
             )}
           </div>
         ))}
@@ -119,8 +129,10 @@ export const NotaPreview: React.FC<{ sale: PosSale }> = ({ sale: s }) => {
         </div>
       )}
       <div className="bg-black text-white flex items-center justify-between px-3 py-2 rounded-[3px]">
-        <span className="text-[12px] font-black tracking-wider">TOTAL</span>
-        <span className="text-[15px] font-black font-mono">{rupiah(s.total)}</span>
+        <span className="text-[12px] font-black tracking-wider">{tandaJadi ? "ESTIMASI TOTAL" : "TOTAL"}</span>
+        <span className={`${tandaJadi ? "text-[12px]" : "text-[15px]"} font-black font-mono`}>
+          {tandaJadi ? "HARGA MENYUSUL" : rupiah(s.total)}
+        </span>
       </div>
       {barisPembayaran(s).length > 0 && (
         <div className="mt-2 space-y-0.5 text-[11px] font-mono">
@@ -231,31 +243,46 @@ export function useNotaActions(sale: PosSale | null) {
   const kirimWa = async () => {
     if (!sale?.pembeliWa) return;
     const sewa = isNotaSewa(sale);
-    const pesan = (link: string) => [
-      `Halo ${sale.pembeli || "Kak"}, terima kasih sudah ${sewa ? "menyewa" : "berbelanja"} di *${STORE.nama}* 🙏`,
-      ``,
-      `No. Nota: *${sale.noNota}*`,
-      ...sale.items.map((it) => `• ${it.nama} (${it.qty}x) ${isBonus(it) ? "BONUS" : rupiah(it.subtotal)}`),
-      ...(barangTukarTambah(sale).length
-        ? [`Tukar tambah (barang masuk):`, ...barangTukarTambah(sale).map((t) => `• ${t.nama}${t.sn ? ` · SN ${t.sn}` : ""} −${rupiah(t.subtotal)}`)]
-        : []),
-      ...(sale.infoNota || []).map((x) => `${x.l}: ${x.r}`),
-      ...(infoNego(sale).ada ? [`_Catatan: ${infoNego(sale).catatan}._`] : []),
-      belumDibayar(sale)
-        ? `Total: *${rupiah(sale.total)}* — BELUM DIBAYAR`
-        : sale.status === "DP" || sale.status === "BATAL_PEMBELI" || sale.status === "BATAL_URBAN" || sale.pembayaran?.length
-          ? `Total: *${rupiah(sale.total)}* — *${teksStatusBayar(sale)}*`
-          : adaTukarTambah(sale)
-            ? `Total: *${rupiah(sale.total)}* — *${teksStatusBayar(sale)}*`
-            : `Total: *${rupiah(sale.total)}* — LUNAS (${sale.metode === "TRANSFER" ? "Transfer/QRIS" : "Tunai"})`,
-      ...barisPembayaran(sale).map((b) => (b.bold ? `${b.l}: *${b.r}*` : `${b.l}: ${b.r}`)),
-      ``,
-      ...(link ? [`📄 Nota PDF: ${link}`, ``] : []),
-      ...(sale.status === "DP" || sale.status === "BATAL_PEMBELI" || sale.status === "BATAL_URBAN"
-        ? KETENTUAN_DP.isi.map((t) => `_${t}_`)
-        : [sewa ? `_Tunjukkan nota ini saat pengembalian unit._` : `_Simpan nota / invoice ini untuk keperluan klaim garansi._`]),
-      `IG ${STORE.ig} · WA ${STORE.wa}`,
-    ].join("\n");
+    const tandaJadi = isNotaTandaJadi(sale);
+    const pesan = (link: string) =>
+      tandaJadi
+        ? [
+            `Halo ${sale.pembeli || "Kak"}, berikut *Nota Tanda Jadi* dari *${STORE.nama}* 🙏`,
+            ``,
+            `No. Nota: *${sale.noNota}*`,
+            ...sale.items.map((it) => `• ${it.nama} (${it.qty}x) — Harga menyusul`),
+            ...(sale.infoNota || []).map((x) => `${x.l}: ${x.r}`),
+            `Total: *Harga menyusul (belum ditentukan)*`,
+            ``,
+            ...(link ? [`📄 Nota PDF: ${link}`, ``] : []),
+            ...KETENTUAN_TANDA_JADI.isi.map((t) => `_${t}_`),
+            `IG ${STORE.ig} · WA ${STORE.wa}`,
+          ].join("\n")
+        : [
+            `Halo ${sale.pembeli || "Kak"}, terima kasih sudah ${sewa ? "menyewa" : "berbelanja"} di *${STORE.nama}* 🙏`,
+            ``,
+            `No. Nota: *${sale.noNota}*`,
+            ...sale.items.map((it) => `• ${it.nama} (${it.qty}x) ${isBonus(it) ? "BONUS" : rupiah(it.subtotal)}`),
+            ...(barangTukarTambah(sale).length
+              ? [`Tukar tambah (barang masuk):`, ...barangTukarTambah(sale).map((t) => `• ${t.nama}${t.sn ? ` · SN ${t.sn}` : ""} −${rupiah(t.subtotal)}`)]
+              : []),
+            ...(sale.infoNota || []).map((x) => `${x.l}: ${x.r}`),
+            ...(infoNego(sale).ada ? [`_Catatan: ${infoNego(sale).catatan}._`] : []),
+            belumDibayar(sale)
+              ? `Total: *${rupiah(sale.total)}* — BELUM DIBAYAR`
+              : sale.status === "DP" || sale.status === "BATAL_PEMBELI" || sale.status === "BATAL_URBAN" || sale.pembayaran?.length
+                ? `Total: *${rupiah(sale.total)}* — *${teksStatusBayar(sale)}*`
+                : adaTukarTambah(sale)
+                  ? `Total: *${rupiah(sale.total)}* — *${teksStatusBayar(sale)}*`
+                  : `Total: *${rupiah(sale.total)}* — LUNAS (${sale.metode === "TRANSFER" ? "Transfer/QRIS" : "Tunai"})`,
+            ...barisPembayaran(sale).map((b) => (b.bold ? `${b.l}: *${b.r}*` : `${b.l}: ${b.r}`)),
+            ``,
+            ...(link ? [`📄 Nota PDF: ${link}`, ``] : []),
+            ...(sale.status === "DP" || sale.status === "BATAL_PEMBELI" || sale.status === "BATAL_URBAN"
+              ? KETENTUAN_DP.isi.map((t) => `_${t}_`)
+              : [sewa ? `_Tunjukkan nota ini saat pengembalian unit._` : `_Simpan nota / invoice ini untuk keperluan klaim garansi._`]),
+            `IG ${STORE.ig} · WA ${STORE.wa}`,
+          ].join("\n");
     const waLink = (link: string) => linkWa(sale.pembeliWa, pesan(link));
     const siap = notaUrl || notaUrlValid(sale);
     if (siap) { bukaWa(sale.pembeliWa, pesan(siap)); return; }
@@ -371,8 +398,10 @@ const PosCheckoutSheet: React.FC<Props> = ({
   const [hargaNego, setHargaNego] = useState<Record<string, number>>({});
   const [editHarga, setEditHarga] = useState<string | null>(null);
   const [draftHarga, setDraftHarga] = useState("");
-  // Cara bayar: lunas sekarang, atau DP (stok baru berkurang saat pelunasan)
-  const [caraBayar, setCaraBayar] = useState<"LUNAS" | "DP">("LUNAS");
+  // Cara bayar: lunas sekarang, DP (stok baru berkurang saat pelunasan), atau Tanda Jadi (belum ada harga)
+  const [caraBayar, setCaraBayar] = useState<"LUNAS" | "DP" | "TANDA_JADI">("LUNAS");
+  const [kelengkapanTj, setKelengkapanTj] = useState("");
+  const [catatanTj, setCatatanTj] = useState("");
   const [dpStr, setDpStr] = useState("");
   const [adaDpLama, setAdaDpLama] = useState(false);
   const [dpLamaStr, setDpLamaStr] = useState("");
@@ -387,7 +416,7 @@ const PosCheckoutSheet: React.FC<Props> = ({
   const reset = () => {
     setPembeli(""); setPembeliWa(""); setVariant({}); setBonusVariants({}); setBukti(""); setError(""); setSale(null); setSaving(""); actions.setMsg("");
     setHargaNego({}); setEditHarga(null); setDraftHarga("");
-    setCaraBayar("LUNAS"); setDpStr(""); setAdaDpLama(false); setDpLamaStr(""); setJatuhTempo(tanggalNanti(JATUH_TEMPO_BAWAAN));
+    setCaraBayar("LUNAS"); setKelengkapanTj(""); setCatatanTj(""); setDpStr(""); setAdaDpLama(false); setDpLamaStr(""); setJatuhTempo(tanggalNanti(JATUH_TEMPO_BAWAAN));
     setTukar([]); setUbahTukar(null);
   };
 
@@ -482,9 +511,13 @@ const PosCheckoutSheet: React.FC<Props> = ({
   const bonusResolved = useMemo(
     () =>
       bonusAloc.slots.map((slot) => {
-        const live = bonusProducts?.find((p) => p.id === slot.bonusStik.produkId);
+        const live = slot.bonusStik.produkId ? bonusProducts?.find((p) => p.id === slot.bonusStik.produkId) : undefined;
         const rawRef = live && live.stokRef !== undefined ? live.stokRef : slot.bonusStik.stokRef;
-        const pilih = rawRef?.item === PILIH_SAAT_CHECKOUT ? rawRef.kategori : null;
+        // Aturan baru (pakaiBox disetel atau item === "*"): admin selalu pilih warna stik saat checkout POS
+        const wajibPilihWarna =
+          rawRef?.item === PILIH_SAAT_CHECKOUT ||
+          (typeof slot.bonusStik.pakaiBox === "boolean" && Boolean(rawRef?.kategori));
+        const pilih = wajibPilihWarna && rawRef?.kategori ? rawRef.kategori : null;
         if (!pilih) {
           return {
             slot,
@@ -534,16 +567,17 @@ const PosCheckoutSheet: React.FC<Props> = ({
   const belumPilihBonus = bonusResolved.find((b) => !b.ready);
   const jumlahBarang = lines.reduce((s, l) => s + l.quantity, 0);
   const isDp = caraBayar === "DP";
+  const isTandaJadi = caraBayar === "TANDA_JADI";
   // Tukar tambah hanya untuk nota lunas yang menjual barang
-  const bisaTukar = !isDp && lines.some((l) => l.category === "JUALAN");
+  const bisaTukar = !isDp && !isTandaJadi && lines.some((l) => l.category === "JUALAN");
   const adaTukar = bisaTukar && tukar.length > 0;
   const nilaiTukar = adaTukar ? tukar.reduce((a, t) => a + t.nilai * t.qty, 0) : 0;
-  const bayar = hitung.total - nilaiTukar; // negatif = URBAN membayar ke pembeli
-  const nominalDpLama = !isDp && adaDpLama && bayar > 0 ? Math.round(Number(dpLamaStr.replace(/[^\d]/g, "")) || 0) : 0;
-  const dpLamaSalah = !isDp && adaDpLama && bayar > 0 && (nominalDpLama <= 0 || nominalDpLama > bayar);
+  const bayar = isTandaJadi ? 0 : hitung.total - nilaiTukar; // negatif = URBAN membayar ke pembeli
+  const nominalDpLama = !isDp && !isTandaJadi && adaDpLama && bayar > 0 ? Math.round(Number(dpLamaStr.replace(/[^\d]/g, "")) || 0) : 0;
+  const dpLamaSalah = !isDp && !isTandaJadi && adaDpLama && bayar > 0 && (nominalDpLama <= 0 || nominalDpLama > bayar);
   const bayarHariIni = nominalDpLama > 0 && nominalDpLama <= bayar ? bayar - nominalDpLama : bayar;
-  const tanpaUang = !isDp && ((adaTukar && bayar === 0) || bayarHariIni === 0);
-  const butuhBukti = metode === "TRANSFER" && !bukti && !tanpaUang;
+  const tanpaUang = isTandaJadi || (!isDp && ((adaTukar && bayar === 0) || bayarHariIni === 0));
+  const butuhBukti = !isTandaJadi && metode === "TRANSFER" && !bukti && !tanpaUang;
   const nominalDp = Math.round(Number(dpStr.replace(/[^\d]/g, "")) || 0);
   const dpSalah = isDp && (!(nominalDp > 0) || nominalDp >= hitung.total);
   const jatuhTempoSalah = isDp && (!/^\d{4}-\d{2}-\d{2}$/.test(jatuhTempo) || jatuhTempo < tanggalNanti(0));
@@ -551,72 +585,109 @@ const PosCheckoutSheet: React.FC<Props> = ({
 
   const simpan = async (mode: "pdf" | "thermal" | "none") => {
     if (saving || !lines.length) return;
-    if (belumPilih.length) { setError(`Pilih varian stok untuk "${belumPilih[0].line.name}".`); return; }
-    if (belumPilihBonus) { setError(`Pilih warna stik bonus untuk "${belumPilihBonus.slot.parentNama}".`); return; }
+    if (!isTandaJadi && belumPilih.length) { setError(`Pilih varian stok untuk "${belumPilih[0].line.name}".`); return; }
+    if (!isTandaJadi && belumPilihBonus) { setError(`Pilih warna stik bonus untuk "${belumPilihBonus.slot.parentNama}".`); return; }
     if (butuhBukti) { setError("Upload foto bukti transfer dulu."); return; }
-    if (editHarga) { setError("Selesaikan ubah harga dulu (ketuk OK)."); return; }
+    if (!isTandaJadi && editHarga) { setError("Selesaikan ubah harga dulu (ketuk OK)."); return; }
     if (dpLamaSalah) { setError(`DP lama tidak boleh lebih dari ${rupiah(bayar)} (atau Rp 0 jika aktif).`); return; }
     if (dpSalah) { setError(`Nominal DP harus lebih dari Rp 0 dan kurang dari total ${rupiah(hitung.total)}.`); return; }
     if (jatuhTempoSalah) { setError("Pilih tanggal jatuh tempo pelunasan (hari ini atau sesudahnya)."); return; }
     setSaving(mode);
     setError("");
     const items: PosItem[] = [];
-    resolved.forEach(({ line: l, ref }, idx) => {
-      const h = hargaAkhir(l);
-      items.push({
-        id: l.id,
-        nama: l.name,
-        kategori: l.category,
-        subkategori: l.subcategory || null,
-        ...(l.kondisi ? { kondisi: l.kondisi } : {}),
-        platform: l.platform || null,
-        harga: h, // harga akhir (sesudah nego) -> analitik mengikuti harga ini
-        ...(h !== l.price ? { hargaNormal: l.price } : {}),
-        qty: l.quantity,
-        subtotal: h * l.quantity,
-        stokRef: ref,
+    if (isTandaJadi) {
+      lines.forEach((l) => {
+        items.push({
+          id: l.id,
+          nama: l.name,
+          kategori: l.category,
+          subkategori: l.subcategory || null,
+          platform: l.platform || null,
+          harga: 0,
+          qty: l.quantity,
+          subtotal: 0,
+          stokRef: null,
+        });
       });
-      bonusResolved
-        .filter((b) => b.slot.parentIndex === idx)
-        .forEach(({ slot, slices }) => {
-          const stikProd = bonusProducts?.find((p) => p.id === slot.bonusStik.produkId);
-          slices.forEach((sl) => {
-            const namaBonus = sl.variantName ? `${slot.bonusStik.produkNama} · ${sl.variantName}` : slot.bonusStik.produkNama;
-            items.push({
-              id: slot.bonusStik.produkId,
-              nama: namaBonus,
-              kategori: "JUALAN",
-              subkategori: "Stik",
-              kondisi: stikProd?.kondisi || (sl.ref ? kondisiProduk({ name: namaBonus, stokRef: sl.ref }) : "BARU"),
-              platform: null,
-              harga: 0,
-              qty: sl.qty,
-              subtotal: 0,
-              stokRef: sl.ref,
-              bonusUntukProdukId: l.id,
-              bonusUntukNama: l.name,
-              bonusDariBatchId: slot.batchId,
+    } else {
+      resolved.forEach(({ line: l, ref }, idx) => {
+        const h = hargaAkhir(l);
+        items.push({
+          id: l.id,
+          nama: l.name,
+          kategori: l.category,
+          subkategori: l.subcategory || null,
+          ...(l.kondisi ? { kondisi: l.kondisi } : {}),
+          platform: l.platform || null,
+          harga: h, // harga akhir (sesudah nego) -> analitik mengikuti harga ini
+          ...(h !== l.price ? { hargaNormal: l.price } : {}),
+          qty: l.quantity,
+          subtotal: h * l.quantity,
+          stokRef: ref,
+        });
+        bonusResolved
+          .filter((b) => b.slot.parentIndex === idx)
+          .forEach(({ slot, slices }) => {
+            slices.forEach((sl) => {
+              // Cocokkan produk stik (untuk fallback modal HPP) dari produkId lama atau irisan stokRef warna terpilih
+              const stikProd =
+                (slot.bonusStik.produkId ? bonusProducts?.find((p) => p.id === slot.bonusStik.produkId) : undefined) ||
+                (sl.ref ? bonusProducts?.find((p) => stokBeririsan(p.stokRef, sl.ref)) : undefined);
+              const namaBonus = sl.variantName ? `${slot.bonusStik.produkNama} · ${sl.variantName}` : slot.bonusStik.produkNama;
+              const resolvedId =
+                stikProd?.id ||
+                slot.bonusStik.produkId ||
+                `bonus_${sl.ref?.kategori || "stik"}_${sl.variantName || "std"}`;
+              items.push({
+                id: resolvedId,
+                nama: namaBonus,
+                kategori: "JUALAN",
+                subkategori: "Stik",
+                kondisi: stikProd?.kondisi || (sl.ref ? kondisiProduk({ name: namaBonus, stokRef: sl.ref }) : "BARU"),
+                platform: null,
+                harga: 0,
+                qty: sl.qty,
+                subtotal: 0,
+                stokRef: sl.ref,
+                bonusUntukProdukId: l.id,
+                bonusUntukNama: l.name,
+                bonusDariBatchId: slot.batchId,
+              });
             });
           });
-        });
-    });
-    const expectedBonusSlotKeys = bonusAloc.slots.map((sl) => `${sl.key}:${sl.totalStikQty}`);
+      });
+    }
+    const infoNotaTj: { l: string; r: string }[] = [];
+    if (isTandaJadi && kelengkapanTj.trim()) infoNotaTj.push({ l: "Kelengkapan", r: kelengkapanTj.trim() });
+    if (isTandaJadi && catatanTj.trim()) infoNotaTj.push({ l: "Keluhan / Catatan", r: catatanTj.trim() });
+
+    const expectedBonusSlotKeys = isTandaJadi ? undefined : bonusAloc.slots.map((sl) => `${sl.key}:${sl.totalStikQty}`);
     let s: PosSale;
     try {
-      s = await commitPosSale({
-        kasirNama,
-        pembeli: pembeli.trim() || "Pelanggan",
-        pembeliWa: rapikanWa(pembeliWa) || undefined,
-        metode: tanpaUang ? "CASH" : metode,
-        buktiTransfer: metode === "TRANSFER" && !tanpaUang ? bukti : undefined,
-        items,
-        subtotal: hitung.subtotal,
-        ...(adaNego ? { nego: totalNego, negoOleh: kasirNama } : {}),
-        diskonPersen: hitung.discountPercent,
-        diskon: hitung.discountAmount,
-        total: hitung.total,
-        ...(!isDp && nominalDpLama > 0 ? { dpSudahDiSaldo: nominalDpLama } : {}),
-      }, isDp ? { dp: { jumlah: nominalDp, jatuhTempo } } : adaTukar ? { tukarTambah: tukar.map(({ key, ...t }) => t), expectedBonusSlotKeys } : { expectedBonusSlotKeys });
+      s = await commitPosSale(
+        {
+          kasirNama,
+          pembeli: pembeli.trim() || "Pelanggan",
+          pembeliWa: rapikanWa(pembeliWa) || undefined,
+          metode: tanpaUang ? "CASH" : metode,
+          buktiTransfer: !isTandaJadi && metode === "TRANSFER" && !tanpaUang ? bukti : undefined,
+          items,
+          subtotal: isTandaJadi ? 0 : hitung.subtotal,
+          ...(!isTandaJadi && adaNego ? { nego: totalNego, negoOleh: kasirNama } : {}),
+          diskonPersen: isTandaJadi ? 0 : hitung.discountPercent,
+          diskon: isTandaJadi ? 0 : hitung.discountAmount,
+          total: isTandaJadi ? 0 : hitung.total,
+          ...(!isDp && !isTandaJadi && nominalDpLama > 0 ? { dpSudahDiSaldo: nominalDpLama } : {}),
+          ...(infoNotaTj.length ? { infoNota: infoNotaTj } : {}),
+        },
+        isTandaJadi
+          ? { tandaJadi: true }
+          : isDp
+            ? { dp: { jumlah: nominalDp, jatuhTempo } }
+            : adaTukar
+              ? { tukarTambah: tukar.map(({ key, ...t }) => t), expectedBonusSlotKeys }
+              : { expectedBonusSlotKeys }
+      );
     } catch (e: any) {
       setError("Transaksi gagal disimpan: " + (e?.message || e) + ". Stok tidak berubah, coba lagi.");
       setSaving("");
@@ -678,11 +749,13 @@ const PosCheckoutSheet: React.FC<Props> = ({
         {saving === "none" ? "Menyimpan…" : "Simpan tanpa cetak"}
       </Button>
       <p className="text-caption2 text-center text-label-3">
-        {isDp
-          ? "Nota DP tersimpan BELUM LUNAS · stok berkurang saat pelunasan."
-          : adaTukar
-            ? "Stok barang dijual berkurang · barang tukar tambah menunggu konfirmasi stok."
-            : "Transaksi tersimpan & stok barang terhubung otomatis berkurang."}
+        {isTandaJadi
+          ? "Nota Tanda Jadi (belum ada harga) · tidak memotong stok & tidak masuk omzet."
+          : isDp
+            ? "Nota DP tersimpan BELUM LUNAS · stok berkurang saat pelunasan."
+            : adaTukar
+              ? "Stok barang dijual berkurang · barang tukar tambah menunggu konfirmasi stok."
+              : "Transaksi tersimpan & stok barang terhubung otomatis berkurang."}
       </p>
     </div>
   ) : (
@@ -713,18 +786,22 @@ const PosCheckoutSheet: React.FC<Props> = ({
         title={
           !sale
             ? "Selesaikan Transaksi"
-            : sale.status === "DP"
-              ? "Nota DP Tersimpan"
-              : "Transaksi Tersimpan"
+            : isNotaTandaJadi(sale)
+              ? "Nota Tanda Jadi Tersimpan"
+              : sale.status === "DP"
+                ? "Nota DP Tersimpan"
+                : "Transaksi Tersimpan"
         }
         subtitle={
           !sale
             ? `${jumlahBarang} barang · kasir ${kasirNama}`
-            : sale.status === "DP"
-              ? `${sale.noNota} · DP ${rupiah(sale.dp || 0)} · sisa ${rupiah(sisaBayar(sale))}`
-              : adaTukarTambah(sale)
-                ? `${sale.noNota} · ${bayarNota(sale) < 0 ? "ke pembeli " : ""}${rupiah(Math.abs(bayarNota(sale)))}`
-                : `${sale.noNota} · ${rupiah(sale.total)}`
+            : isNotaTandaJadi(sale)
+              ? `${sale.noNota} · Harga menyusul`
+              : sale.status === "DP"
+                ? `${sale.noNota} · DP ${rupiah(sale.dp || 0)} · sisa ${rupiah(sisaBayar(sale))}`
+                : adaTukarTambah(sale)
+                  ? `${sale.noNota} · ${bayarNota(sale) < 0 ? "ke pembeli " : ""}${rupiah(Math.abs(bayarNota(sale)))}`
+                  : `${sale.noNota} · ${rupiah(sale.total)}`
         }
         footer={sheetFooter}
       >
@@ -733,22 +810,35 @@ const PosCheckoutSheet: React.FC<Props> = ({
             {/* Total */}
             <div className="rounded-card bg-action text-action-label px-4 py-3.5 shadow-[0_1px_3px_rgba(0,0,0,0.08)]">
               <div className="text-caption2 font-semibold uppercase tracking-[0.06em] opacity-70">
-                {nominalDpLama > 0 ? "Pelunasan Hari Ini" : adaTukar ? labelBayarTukar(bayar) : "Total Bayar"}
+                {isTandaJadi
+                  ? "Nota Tanda Jadi"
+                  : nominalDpLama > 0
+                    ? "Pelunasan Hari Ini"
+                    : adaTukar
+                      ? labelBayarTukar(bayar)
+                      : "Total Bayar"}
               </div>
-              <div className="text-display font-mono tracking-tight leading-none mt-1 tabular-nums">
-                {rupiah(nominalDpLama > 0 ? Math.max(0, bayarHariIni) : adaTukar ? Math.abs(bayar) : hitung.total)}
+              <div className={`${isTandaJadi ? "text-title2" : "text-display"} font-mono tracking-tight leading-none mt-1 tabular-nums`}>
+                {isTandaJadi
+                  ? "Harga Menyusul"
+                  : rupiah(nominalDpLama > 0 ? Math.max(0, bayarHariIni) : adaTukar ? Math.abs(bayar) : hitung.total)}
               </div>
-              {adaTukar && (
+              {isTandaJadi && (
+                <div className="text-footnote mt-1.5 opacity-85">
+                  Belum ada harga final (mis. servis PS) · stok tidak dipotong.
+                </div>
+              )}
+              {!isTandaJadi && adaTukar && (
                 <div className="text-footnote mt-1.5 opacity-85">
                   Total barang {rupiah(hitung.total)} · tukar tambah −{rupiah(nilaiTukar)}
                 </div>
               )}
-              {nominalDpLama > 0 && (
+              {!isTandaJadi && nominalDpLama > 0 && (
                 <div className="text-footnote mt-1 opacity-85">
                   Sudah DP sebelumnya −{rupiah(nominalDpLama)} (tidak dihitung dobel)
                 </div>
               )}
-              {adaNego && (
+              {!isTandaJadi && adaNego && (
                 <div className="text-footnote mt-1.5 opacity-85 flex items-center gap-1.5 flex-wrap">
                   <Handshake className="w-3.5 h-3.5 shrink-0" />
                   <span>
@@ -760,7 +850,7 @@ const PosCheckoutSheet: React.FC<Props> = ({
                   </span>
                 </div>
               )}
-              {hitung.discountAmount > 0 && (
+              {!isTandaJadi && hitung.discountAmount > 0 && (
                 <div className="text-footnote mt-1 opacity-85">
                   <span className="line-through opacity-70 mr-1.5">{rupiah(hitung.subtotal)}</span>
                   hemat promo {rupiah(hitung.discountAmount)} ({hitung.discountPercent}%)
@@ -780,35 +870,61 @@ const PosCheckoutSheet: React.FC<Props> = ({
               )}
             </div>
 
-            {/* Cara bayar: lunas / DP */}
+            {/* Cara bayar: lunas / DP / Tanda Jadi */}
             <Card bodyClassName="space-y-3">
-              <Eyebrow>Cara Bayar</Eyebrow>
-              <div className="grid grid-cols-2 gap-1 p-1 rounded-full apple-segmented" role="tablist" aria-label="Cara bayar">
-                {(["LUNAS", "DP"] as const).map((c) => (
+              <Eyebrow>Jenis Nota &amp; Cara Bayar</Eyebrow>
+              <div className="grid grid-cols-3 gap-1 p-1 rounded-full apple-segmented" role="tablist" aria-label="Jenis nota dan cara bayar">
+                {(["LUNAS", "DP", "TANDA_JADI"] as const).map((c) => (
                   <button
                     key={c}
                     type="button"
                     role="tab"
                     aria-selected={caraBayar === c}
-                    disabled={c === "DP" && tukar.length > 0}
+                    disabled={(c === "DP" || c === "TANDA_JADI") && tukar.length > 0}
                     onClick={() => {
                       setCaraBayar(c);
                       setError("");
                     }}
-                    className={`min-h-[38px] rounded-full text-footnote font-semibold transition disabled:opacity-40 ${
+                    className={`min-h-[38px] rounded-full text-caption sm:text-footnote font-semibold transition disabled:opacity-40 ${
                       caraBayar === c ? "apple-segmented-thumb text-label" : "text-label-2 hover:text-label hover:bg-white/30 dark:hover:bg-white/[0.05]"
                     }`}
                   >
-                    {c === "LUNAS" ? "Bayar Lunas" : "Bayar DP"}
+                    {c === "LUNAS" ? "Lunas" : c === "DP" ? "Bayar DP" : "Tanda Jadi"}
                   </button>
                 ))}
               </div>
-              {tukar.length > 0 && !isDp && (
+              {isTandaJadi && (
+                <div className="space-y-2.5 pt-1 border-t border-sep">
+                  <Notice tone="info">
+                    Nota tanda jadi tidak mencantumkan harga (<b>Harga Menyusul</b>) — cocok untuk servis PS atau pengecekan unit sebelum biaya final disepakati.
+                  </Notice>
+                  <div>
+                    <label className="text-caption font-semibold text-label-2 block mb-1">Kelengkapan barang (opsional)</label>
+                    <input
+                      value={kelengkapanTj}
+                      onChange={(e) => setKelengkapanTj(e.target.value)}
+                      placeholder="Misal: Unit PS4 + 1 stik + kabel power"
+                      className="w-full h-11 px-3.5 rounded-field bg-fill text-[16px] sm:text-subhead font-medium text-label placeholder:text-label-3 focus:outline-none focus:bg-surface dark:focus:bg-surface-elevated focus:ring-2 focus:ring-tint/35"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-caption font-semibold text-label-2 block mb-1">Keluhan / catatan servis (opsional)</label>
+                    <textarea
+                      rows={2}
+                      value={catatanTj}
+                      onChange={(e) => setCatatanTj(e.target.value)}
+                      placeholder="Misal: Tidak tampil gambar, cek IC HDMI"
+                      className="w-full px-3.5 py-2.5 rounded-field bg-fill text-[16px] sm:text-subhead font-medium text-label placeholder:text-label-3 focus:outline-none focus:bg-surface dark:focus:bg-surface-elevated focus:ring-2 focus:ring-tint/35 resize-none"
+                    />
+                  </div>
+                </div>
+              )}
+              {tukar.length > 0 && !isDp && !isTandaJadi && (
                 <p className="text-caption text-label-2">
-                  Nota tukar tambah harus lunas — DP belum bisa dipakai.
+                  Nota tukar tambah harus lunas — DP dan tanda jadi belum bisa dipakai.
                 </p>
               )}
-              {!isDp && bayar > 0 && (
+              {!isDp && !isTandaJadi && bayar > 0 && (
                 <div className="pt-1 border-t border-sep space-y-2">
                   <label className="flex items-center justify-between gap-3 cursor-pointer py-0.5">
                     <span className="text-caption font-semibold text-label-2">
@@ -955,7 +1071,9 @@ const PosCheckoutSheet: React.FC<Props> = ({
               />
               {tanpaUang ? (
                 <p className="text-caption text-label-2 px-0.5">
-                  Nilai tukar tambah sama dengan harga barang — tidak ada uang yang dibayar.
+                  {isTandaJadi
+                    ? "Nota tanda jadi belum membutuhkan pembayaran — harga ditentukan setelah pengecekan."
+                    : "Nilai tukar tambah sama dengan harga barang — tidak ada uang yang dibayar."}
                 </p>
               ) : (
                 <>
@@ -1032,14 +1150,25 @@ const PosCheckoutSheet: React.FC<Props> = ({
                           {l.category === "ISI GAME" && l.platform ? `${l.name} (${l.platform})` : l.name}
                         </div>
                         <div className="shrink-0 text-right">
-                          <div className="text-subhead font-bold font-mono tabular-nums text-label">{rupiah(h * l.quantity)}</div>
-                          <div className="text-caption text-label-3 tabular-nums">
-                            {l.quantity} × {rupiah(h)}
-                          </div>
+                          {isTandaJadi ? (
+                            <>
+                              <div className="text-subhead font-semibold text-tint">Menyusul</div>
+                              <div className="text-caption text-label-3 tabular-nums">{l.quantity}×</div>
+                            </>
+                          ) : (
+                            <>
+                              <div className="text-subhead font-bold font-mono tabular-nums text-label">{rupiah(h * l.quantity)}</div>
+                              <div className="text-caption text-label-3 tabular-nums">
+                                {l.quantity} × {rupiah(h)}
+                              </div>
+                            </>
+                          )}
                         </div>
                       </div>
 
-                      {/* Nego harga */}
+                      {!isTandaJadi && (
+                        <>
+                          {/* Nego harga */}
                       {editHarga === l.id ? (
                         <div className="mt-2">
                           <div className="flex items-center gap-2">
@@ -1165,14 +1294,23 @@ const PosCheckoutSheet: React.FC<Props> = ({
                         return (
                           <div key={slot.key} className="mt-2.5 rounded-field bg-tint/[0.07] dark:bg-tint/15 ring-1 ring-tint/20 px-3 py-2.5 space-y-2">
                             <div className="flex items-start justify-between gap-2 text-caption">
-                              <span className="inline-flex items-center gap-1.5 font-semibold text-label min-w-0">
+                              <span className="inline-flex items-center gap-1.5 font-semibold text-label min-w-0 flex-wrap">
                                 <Gift className="w-3.5 h-3.5 text-tint shrink-0" />
                                 <span className="truncate">Bonus {slot.totalStikQty}× {slot.bonusStik.produkNama}</span>
+                                <Pill tone={inferPakaiBoxBonus(slot.bonusStik) ? "tint" : "neutral"}>
+                                  {inferPakaiBoxBonus(slot.bonusStik) ? "Pakai Box" : "Tanpa Box"}
+                                </Pill>
                               </span>
                               <span className="shrink-0 font-bold text-tint">BONUS · Rp 0</span>
                             </div>
 
-                            {pilihBonus && (
+                            {pilihBonus && bonusItems.length === 0 && (
+                              <Notice tone="warning">
+                                Kategori stok <b>{pilihBonus}</b> belum memiliki varian warna di master stok. Tambahkan varian warna di Stok › Atur stok terlebih dahulu.
+                              </Notice>
+                            )}
+
+                            {pilihBonus && bonusItems.length > 0 && (
                               <div className="space-y-1.5">
                                 {picks.map((val, pIdx) => (
                                   <div key={pIdx} className="flex items-center gap-1.5">
@@ -1258,6 +1396,8 @@ const PosCheckoutSheet: React.FC<Props> = ({
                           </div>
                         );
                       })}
+                        </>
+                      )}
                     </div>
                   );
                 })}
@@ -1383,7 +1523,7 @@ export const DpLamaEditor: React.FC<{ sale: PosSale; onSaved?: (msg: string, dpB
     setErr("");
   }, [sale.id, awal]);
 
-  if (sale.batal || sale.status === "DP" || sale.pembayaran?.length || maxBayar <= 0) return null;
+  if (sale.batal || sale.status === "DP" || isNotaTandaJadi(sale) || sale.pembayaran?.length || maxBayar <= 0) return null;
 
   const nominal = Math.round(Number(draft.replace(/[^\d]/g, "")) || 0);
   const salah = nominal > maxBayar;

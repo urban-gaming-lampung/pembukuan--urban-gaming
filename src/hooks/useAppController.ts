@@ -19,7 +19,6 @@ import { DEFAULT_HARGA_HARIAN, DEFAULT_HARGA_JAJANAN, DEFAULT_HARGA_JASA_AKS, DE
 import { checkCatalogBaselineAndLogUpdates, isVersionLower, SavedCatalogState } from "../lib/catalog";
 import useStokData from "./useStokData";
 import { pulihkanStokJualanDariRiwayat } from "../lib/stokJualan";
-import { bukaHalamanStok } from "../lib/stokRental";
 import { isBarisNota, sinkronNotaKePembukuan, useNotaHariKerja } from "../lib/posPembukuan";
 import { CatatanPengingat, hitungDendaTelat, wajibWaPenyewa } from "../lib/pengingatSewa";
 import { waValid } from "../lib/wa";
@@ -335,14 +334,14 @@ export default function useAppController() {
   }, [gantiTanggalOtomatis]);
 
   // ===== TAB STATE =====
-  // Tab bar utama (satu lapis). Admin: Monitoring · Pembukuan · Stok.
+  // Tab bar utama (satu lapis). Admin: Monitoring · Pembukuan · Analitik.
   // Owner / super admin: Monitoring · Pembukuan · Stok · Analitik · Lainnya.
   const [activeTab, setActiveTab] = useState<TabUtama>("USAHA RENTAL");
   // Segmen halaman Monitoring (sama untuk semua akun; "stiker" khusus owner)
   const [adminMonitoringTab, setAdminMonitoringTab] = useState<SegmenMonitoring>("status");
   // Tab khusus owner tidak boleh tertinggal saat akun turun jadi admin
   useEffect(() => {
-    if (!isSuperAdminOrOwner && (activeTab === "ANALITIK" || activeTab === "LAINNYA")) setActiveTab("USAHA RENTAL");
+    if (!isSuperAdminOrOwner && (activeTab === "UPDATE STOK" || activeTab === "LAINNYA")) setActiveTab("USAHA RENTAL");
     if (!isSuperAdminOrOwner && adminMonitoringTab === "stiker") setAdminMonitoringTab("device");
   }, [isSuperAdminOrOwner, activeTab, adminMonitoringTab]);
 
@@ -832,8 +831,7 @@ export default function useAppController() {
   const [validationAlert, setValidationAlert] = useState<{title: string, message: string} | null>(null);
   const [showSuccessAlert, setShowSuccessAlert] = useState(false);
   const [successMessage, setSuccessMessage] = useState("Data berhasil disimpan!");
-  const [showStokConfirmation, setShowStokConfirmation] = useState(false);
-  const [showRecheckAlert, setShowRecheckAlert] = useState(false);
+  const isSavingPencatatanRef = useRef(false);
 
   const triggerValidationError = (status: string) => {
       let title = "Data Tidak Lengkap";
@@ -1325,8 +1323,6 @@ export default function useAppController() {
   useBodyScrollLock(showUnsavedAlert);
   useBodyScrollLock(!!validationAlert);
   useBodyScrollLock(showSuccessAlert);
-  useBodyScrollLock(showStokConfirmation);
-  useBodyScrollLock(showRecheckAlert);
   useBodyScrollLock(!!openEditRincian);
   useBodyScrollLock(!!paymentVerifyPrompt);
 
@@ -1408,31 +1404,24 @@ export default function useAppController() {
   };
 
   useEffect(() => {
-    let newNotes = catatan || "";
-    let modified = false;
+    setCatatan((prev) => {
+      const current = prev || "";
+      const removeRegex = /.*?,\s*belum bayar\s*\([^)]*\),\s*sewa\s*.*?(?:\n|$)/gi;
+      const hadAutoBlock = removeRegex.test(current);
+      const unpaids = rowsSewa.filter((r) => r.isPaid === "TIDAK" && r.ket && r.jenisPS);
+      if (!hadAutoBlock && unpaids.length === 0) return prev;
 
-    const removeRegex = /.*?,\s*belum bayar\s*\([^)]*\),\s*sewa\s*.*?(?:\n|$)/gi;
-    const preClean = newNotes.replace(removeRegex, "").replace(/\n{2,}/g, "\n").trim();
-    if (preClean !== newNotes.trim()) {
-        newNotes = preClean;
-        modified = true;
-    }
-
-    const unpaids = rowsSewa.filter(r => r.isPaid === "TIDAK" && r.ket && r.jenisPS);
-    if (unpaids.length > 0) {
-        let block = "";
-        unpaids.forEach((r) => {
-            block += `${r.ket}, belum bayar (${rupiah(tagihanBelumBayar(r, sewaPriceTable))}), sewa ${r.jenisPS}\n`;
-        });
-        const finalBlock = block.trim();
-        newNotes = newNotes ? `${newNotes}\n\n${finalBlock}` : finalBlock;
-        modified = true;
-    }
-
-    if (modified) {
-        setCatatan(newNotes);
-    }
-  }, [rowsSewa]);
+      const preClean = current.replace(removeRegex, "").replace(/\n{3,}/g, "\n\n").trim();
+      let next = preClean;
+      if (unpaids.length > 0) {
+        const block = unpaids
+          .map((r) => `${r.ket}, belum bayar (${rupiah(tagihanBelumBayar(r, sewaPriceTable))}), sewa ${r.jenisPS}`)
+          .join("\n");
+        next = preClean ? `${preClean}\n\n${block}` : block;
+      }
+      return next === current ? prev : next;
+    });
+  }, [rowsSewa, sewaPriceTable]);
 
   const validateTransactions = () => {
     const allLists = [ ...rowsHarian, ...rowsJajanan, ...rowsJasaAks, ...rowsSewa ] as any[];
@@ -1509,21 +1498,19 @@ export default function useAppController() {
 
     const valStatus = validateTransactions();
     if (valStatus !== "ok") {
-        triggerValidationError(valStatus);
-        return;
+      triggerValidationError(valStatus);
+      return;
     }
 
-    // Cek stok dulu: tab Stok (segmen Rental) — sama untuk semua akun
-    bukaHalamanStok("RENTAL");
-    setActiveTab("UPDATE STOK");
-    setShowStokConfirmation(true);
+    // Langsung export PDF tanpa detour cek stok (stok sudah menyatu di salin laporan)
+    pdfRef.current?.share();
   };
 
   const logActivity = (action: "CREATE" | "UPDATE" | "DELETE", targetDate: string, targetDay: string, recordData: any) =>
     catatLogPembukuan(action, targetDate, targetDay, recordData, user?.email);
 
   const addPencatatan = async () => {
-    if (!tanggal) return;
+    if (!tanggal || isSavingPencatatanRef.current) return;
     const isDuplicate = history.some((item) => item.tanggal === tanggal);
     if (isDuplicate) {
       setShowDuplicateDateAlert(true);
@@ -1532,167 +1519,173 @@ export default function useAppController() {
 
     const valStatus = validateTransactions();
     if (valStatus !== "ok") {
-        triggerValidationError(valStatus);
-        return;
+      triggerValidationError(valStatus);
+      return;
     }
 
-    const uniqueId = (typeof crypto !== 'undefined' && crypto.randomUUID) 
-      ? crypto.randomUUID() 
-      : Date.now().toString() + Math.random().toString(36).slice(2);
+    isSavingPencatatanRef.current = true;
+    try {
+      const uniqueId = (typeof crypto !== 'undefined' && crypto.randomUUID)
+        ? crypto.randomUUID()
+        : Date.now().toString() + Math.random().toString(36).slice(2);
 
-    // Pastikan histori pembukuan harian menyimpan data yang valid & SSOT:
-    // - Absen Masuk PALING PAGI
-    // - Absen Pulang PALING MALAM / DINI HARI (toleransi s.d 03:00)
-    const logsForToday = allLogAbsensi.filter((l: any) => isLogForDate(l, tanggal) && l.status !== "deleted");
-    const sortedMasuk = logsForToday
-      .filter((l: any) => l.jenisAbsen === "Masuk" && l.waktu)
-      .sort((a: any, b: any) => menitHariKerja(a.waktu) - menitHariKerja(b.waktu));
-    const sortedPulang = logsForToday
-      .filter((l: any) => l.jenisAbsen === "Pulang" && l.waktu)
-      .sort((a: any, b: any) => menitHariKerja(b.waktu) - menitHariKerja(a.waktu));
+      // Pastikan histori pembukuan harian menyimpan data yang valid & SSOT:
+      // - Absen Masuk PALING PAGI
+      // - Absen Pulang PALING MALAM / DINI HARI (toleransi s.d 03:00)
+      const logsForToday = allLogAbsensi.filter((l: any) => isLogForDate(l, tanggal) && l.status !== "deleted");
+      const sortedMasuk = logsForToday
+        .filter((l: any) => l.jenisAbsen === "Masuk" && l.waktu)
+        .sort((a: any, b: any) => menitHariKerja(a.waktu) - menitHariKerja(b.waktu));
+      const sortedPulang = logsForToday
+        .filter((l: any) => l.jenisAbsen === "Pulang" && l.waktu)
+        .sort((a: any, b: any) => menitHariKerja(b.waktu) - menitHariKerja(a.waktu));
 
-    const finalAbsenPagi = sortedMasuk[0]?.waktu || absenPagi;
-    const finalAbsenSiang = sortedPulang[0]?.waktu || absenSiang;
-    const finalRukoBuka = sortedMasuk[0]?.waktu ? sortedMasuk[0].waktu.split(" - ")[0]?.trim().replace(':', '.') : rukoBuka;
-    const finalRukoTutup = sortedPulang[0]?.waktu ? sortedPulang[0].waktu.split(" - ")[0]?.trim().replace(':', '.') : rukoTutup;
-    const finalShift = sortedMasuk[0]?.shift || shiftPegawai;
+      const finalAbsenPagi = sortedMasuk[0]?.waktu || absenPagi;
+      const finalAbsenSiang = sortedPulang[0]?.waktu || absenSiang;
+      const finalRukoBuka = sortedMasuk[0]?.waktu ? sortedMasuk[0].waktu.split(" - ")[0]?.trim().replace(':', '.') : rukoBuka;
+      const finalRukoTutup = sortedPulang[0]?.waktu ? sortedPulang[0].waktu.split(" - ")[0]?.trim().replace(':', '.') : rukoTutup;
+      const finalShift = sortedMasuk[0]?.shift || shiftPegawai;
 
-    const newItem = {
-      id: uniqueId,
-      tanggal, hari,
-      absenPagi: finalAbsenPagi,
-      absenSiang: finalAbsenSiang,
-      shiftPegawai: finalShift,
-      rukoBuka: finalRukoBuka,
-      rukoTutup: finalRukoTutup,
-      catatan,
-      totalHarian, totalJajanan, totalJasaAks, totalSewa, totalCash, totalTransfer,
-      rowsHarian: JSON.parse(JSON.stringify(rowsHarian)),
-      rowsJajanan: JSON.parse(JSON.stringify(rowsJajanan)),
-      rowsJasaAks: JSON.parse(JSON.stringify(rowsJasaAksLengkap)),
-      rowsSewa: JSON.parse(JSON.stringify(rowsSewa.map((row) => siapkanOngkirSimpan(row, tanggal, ongkirConfig)))),
-      rowsSetoran: JSON.parse(JSON.stringify(rowsSetoran)),
-      rowsPengeluaran: JSON.parse(JSON.stringify(rowsPengeluaran)),
-    };
+      const newItem = {
+        id: uniqueId,
+        tanggal, hari,
+        absenPagi: finalAbsenPagi,
+        absenSiang: finalAbsenSiang,
+        shiftPegawai: finalShift,
+        rukoBuka: finalRukoBuka,
+        rukoTutup: finalRukoTutup,
+        catatan,
+        totalHarian, totalJajanan, totalJasaAks, totalSewa, totalCash, totalTransfer,
+        rowsHarian: JSON.parse(JSON.stringify(rowsHarian)),
+        rowsJajanan: JSON.parse(JSON.stringify(rowsJajanan)),
+        rowsJasaAks: JSON.parse(JSON.stringify(rowsJasaAksLengkap)),
+        rowsSewa: JSON.parse(JSON.stringify(rowsSewa.map((row) => siapkanOngkirSimpan(row, tanggal, ongkirConfig)))),
+        rowsSetoran: JSON.parse(JSON.stringify(rowsSetoran)),
+        rowsPengeluaran: JSON.parse(JSON.stringify(rowsPengeluaran)),
+      };
 
-    // Sesudah tersimpan, cocokkan lagi baris nota POS (nota yang dibuat tepat saat menyimpan)
-    setDoc(doc(db, "history_pembukuan", newItem.id), newItem)
-      .then(() => sinkronNotaKePembukuan(newItem.tanggal))
-      .catch(console.error);
-    logActivity("CREATE", tanggal, hari, newItem);
+      // Tunggu sampai dokumen benar-benar tersimpan sebelum mengosongkan form
+      await setDoc(doc(db, "history_pembukuan", newItem.id), newItem);
+      sinkronNotaKePembukuan(newItem.tanggal).catch(console.error);
+      logActivity("CREATE", tanggal, hari, newItem);
 
-    if (!editingId && shiftPegawai !== "Libur" && user?.email) {
-      if (!absenPagi || !absenSiang || !shiftPegawai) {
-        const dendaAmount = absenConfig?.dendaTidakAbsenPulang ?? 40000;
-        if (dendaAmount > 0) {
-          try {
-             const docRef = doc(db, "gaji_pegawai", user.email.toLowerCase().trim());
+      if (!editingId && shiftPegawai !== "Libur" && user?.email) {
+        if (!absenPagi || !absenSiang || !shiftPegawai) {
+          const dendaAmount = absenConfig?.dendaTidakAbsenPulang ?? 40000;
+          if (dendaAmount > 0) {
+            try {
+              const docRef = doc(db, "gaji_pegawai", user.email.toLowerCase().trim());
 
-             const idempKey = `dendaBolos_${tanggal}_${user.email}`;
-             const newDenda = {
-                  id: Date.now().toString() + Math.random().toString(36).substring(2, 6),
-                  nominal: dendaAmount,
-                  ket: `[Auto-Sistem] Tidak Full Absen (Bolos/Lupa) pada ${tanggal}`,
-                  photoUrl: "",
-                  dateStr: new Date().toISOString(),
-                  _isAutoSistem: true,
-                  _idempKey: idempKey
-             };
+              const idempKey = `dendaBolos_${tanggal}_${user.email}`;
+              const newDenda = {
+                id: Date.now().toString() + Math.random().toString(36).substring(2, 6),
+                nominal: dendaAmount,
+                ket: `[Auto-Sistem] Tidak Full Absen (Bolos/Lupa) pada ${tanggal}`,
+                photoUrl: "",
+                dateStr: new Date().toISOString(),
+                _isAutoSistem: true,
+                _idempKey: idempKey
+              };
               let empCutoff = 1;
               try {
-                  const userSnap = await getDoc(doc(db, "users", user.email));
-                  if (userSnap.exists() && typeof userSnap.data()?.tanggalMulaiHitung === "number") {
-                      empCutoff = userSnap.data().tanggalMulaiHitung;
-                  }
+                const userSnap = await getDoc(doc(db, "users", user.email));
+                if (userSnap.exists() && typeof userSnap.data()?.tanggalMulaiHitung === "number") {
+                  empCutoff = userSnap.data().tanggalMulaiHitung;
+                }
               } catch (e) {
-                  console.warn("Gagal mengambil cutoff user:", e);
+                console.warn("Gagal mengambil cutoff user:", e);
               }
 
               const cycle = getAbsenCycleInfo(tanggal || toLocalYmd(), empCutoff);
               const currentBulanTahun = normalizeBulanTahun(cycle.bulanTahun);
 
               await runSalaryTransaction(db, async transaction => {
-              const docSnap = await transaction.get(docRef);
-              let basePokok = 0;
-              if (docSnap.exists()) {
+                const docSnap = await transaction.get(docRef);
+                let basePokok = 0;
+                if (docSnap.exists()) {
                   const data = docSnap.data();
                   let records = Array.isArray(data.records) ? data.records : [];
 
-                  const alreadyInjected = records.some((r: any) => 
-                      r.gajiPengurangan?.some((pg: any) => pg._idempKey === idempKey)
+                  const alreadyInjected = records.some((r: any) =>
+                    r.gajiPengurangan?.some((pg: any) => pg._idempKey === idempKey)
                   );
 
                   if (!alreadyInjected) {
-                       for (const r of records) {
-                           const v = Number(r.gajiPokok) || 0;
-                           if (v > 0) { basePokok = v; break; }
-                       }
-                       if (basePokok === 0) basePokok = Number(data.gajiPokok) || 1500000;
+                    for (const r of records) {
+                      const v = Number(r.gajiPokok) || 0;
+                      if (v > 0) { basePokok = v; break; }
+                    }
+                    if (basePokok === 0) basePokok = Number(data.gajiPokok) || 1500000;
 
-                       const monthIndex = records.findIndex((r: any) => normalizeBulanTahun(r.bulanTahun) === currentBulanTahun);
-                       if (monthIndex >= 0) {
-                           const currentMonth = records[monthIndex];
-                           const gajiPengurangan = Array.isArray(currentMonth.gajiPengurangan) ? currentMonth.gajiPengurangan : [];
-                           records[monthIndex] = currentMonth.tutupBuku ? currentMonth : { ...currentMonth, gajiPengurangan: [...gajiPengurangan, newDenda] };
-                       } else {
-                           records = [{ id: `rec-${Date.now()}`, bulanTahun: currentBulanTahun, gajiPokok: basePokok, gajiTambahan: [], gajiPengurangan: [newDenda], isAutoGenerated: true }, ...records];
-                       }
-                       transaction.set(docRef, { salaryRevision: (Number(docSnap.data()?.salaryRevision) || 0) + 1, records, gajiPokok: basePokok, lastUpdated: new Date().toISOString() }, { merge: true });
+                    const monthIndex = records.findIndex((r: any) => normalizeBulanTahun(r.bulanTahun) === currentBulanTahun);
+                    if (monthIndex >= 0) {
+                      const currentMonth = records[monthIndex];
+                      const gajiPengurangan = Array.isArray(currentMonth.gajiPengurangan) ? currentMonth.gajiPengurangan : [];
+                      records[monthIndex] = currentMonth.tutupBuku ? currentMonth : { ...currentMonth, gajiPengurangan: [...gajiPengurangan, newDenda] };
+                    } else {
+                      records = [{ id: `rec-${Date.now()}`, bulanTahun: currentBulanTahun, gajiPokok: basePokok, gajiTambahan: [], gajiPengurangan: [newDenda], isAutoGenerated: true }, ...records];
+                    }
+                    transaction.set(docRef, { salaryRevision: (Number(docSnap.data()?.salaryRevision) || 0) + 1, records, gajiPokok: basePokok, lastUpdated: new Date().toISOString() }, { merge: true });
                   }
-              } else {
+                } else {
                   basePokok = 1500000;
                   const newMonth = { id: `rec-${Date.now()}`, bulanTahun: currentBulanTahun, gajiPokok: basePokok, gajiTambahan: [], gajiPengurangan: [newDenda], isAutoGenerated: true };
                   transaction.set(docRef, { salaryRevision: 1, records: [newMonth], gajiPokok: basePokok, lastUpdated: new Date().toISOString() }, { merge: true });
-              }
+                }
               });
 
-          } catch (err) {
+            } catch (err) {
               console.error("Gagal menerapkan denda bolos/lupa absen:", err);
+            }
           }
         }
       }
-    }
 
-    if (editingId) setEditingId(null);
+      if (editingId) setEditingId(null);
 
-    _setRukoBuka("");
-    _setRukoBukaDate("");
-    _setRukoTutup("");
-    _setRukoTutupDate("");
-    setAbsenPagi("");
-    setAbsenSiang("");
-    _setShiftPegawai("");
-    setCatatan("");
-    setRowsHarian(Array.from({ length: 5 }, () => ({ ...blankHarian })));
-    setRowsJajanan(Array.from({ length: 5 }, () => ({ ...blankJajanan })));
-    setRowsJasaAks(Array.from({ length: 5 }, () => ({ ...blankJasaAks })));
-    setRowsSewa(Array.from({ length: 5 }, () => newBlankSewa()));
-    setRowsSetoran([{ ket: "", harga: "", bayar: "" }]);
-    setRowsPengeluaran([{ ket: "", harga: "", bayar: "", buktiTransfer: "" }]);
+      _setRukoBuka("");
+      _setRukoBukaDate("");
+      _setRukoTutup("");
+      _setRukoTutupDate("");
+      setAbsenPagi("");
+      setAbsenSiang("");
+      _setShiftPegawai("");
+      setCatatan("");
+      setRowsHarian(Array.from({ length: 5 }, () => ({ ...blankHarian })));
+      setRowsJajanan(Array.from({ length: 5 }, () => ({ ...blankJajanan })));
+      setRowsJasaAks(Array.from({ length: 5 }, () => ({ ...blankJasaAks })));
+      setRowsSewa(Array.from({ length: 5 }, () => newBlankSewa()));
+      setRowsSetoran([{ ket: "", harga: "", bayar: "" }]);
+      setRowsPengeluaran([{ ket: "", harga: "", bayar: "", buktiTransfer: "" }]);
 
-    setSavedSignature(currentFormSignature);
-    isJustSavedOrLoaded.current = false; 
+      // Tandai baru disimpan agar efek savedSignature menyelaraskan ke form kosong yang baru
+      isJustSavedOrLoaded.current = true;
+      adaInputManualRef.current = false;
 
-    adaInputManualRef.current = false;
+      allLogAbsensi.filter((l: any) => isLogForDate(l, tanggal) && l.status !== "deleted").forEach((l: any) => {
+        if (l.id) {
+          updateDoc(doc(db, "log_absensi", l.id), { status: "completed" }).catch(console.error);
+        }
+      });
+      const realNow = getWibDate();
+      tanggalSistemRef.current = toLocalYmd(realNow);
+      setTanggal(toLocalYmd(realNow));
+      setHari(namaHari(realNow));
 
-    allLogAbsensi.filter((l: any) => isLogForDate(l, tanggal) && l.status !== "deleted").forEach((l: any) => {
-      if (l.id) {
-        updateDoc(doc(db, "log_absensi", l.id), { status: "completed" }).catch(console.error);
+      setDoc(doc(db, "data", "draft"), {}).catch(console.error);
+      setDoc(doc(db, "data", "ruko_status"), { rukoBuka: "", rukoBukaDate: "", rukoTutup: "", rukoTutupDate: "", tanggal: "" }, { merge: false }).catch(console.error);
+      if (user?.email) {
+        setDoc(doc(db, "data", `shift_${user.email.toLowerCase().trim()}`), { shift: "", tanggal: "" }, { merge: false }).catch(console.error);
       }
-    });
-    const realNow = getWibDate();
-    tanggalSistemRef.current = toLocalYmd(realNow);
-    setTanggal(toLocalYmd(realNow));
-    setHari(namaHari(realNow));
 
-    setDoc(doc(db, "data", "draft"), {}).catch(console.error);
-    setDoc(doc(db, "data", "ruko_status"), { rukoBuka: "", rukoBukaDate: "", rukoTutup: "", rukoTutupDate: "", tanggal: "" }, { merge: false }).catch(console.error);
-    if (user?.email) {
-      setDoc(doc(db, "data", `shift_${user.email.toLowerCase().trim()}`), { shift: "", tanggal: "" }, { merge: false }).catch(console.error);
+      setSuccessMessage("Data pembukuan berhasil disimpan!");
+      setShowSuccessAlert(true);
+    } catch (err: any) {
+      console.error("Gagal menyimpan pembukuan:", err);
+      notify(`Gagal menyimpan pembukuan: ${err?.message || "Periksa koneksi internet Anda."}`, "negative");
+    } finally {
+      isSavingPencatatanRef.current = false;
     }
-
-    setSuccessMessage("Data berhasil disimpan secara real-time!");
-    setShowSuccessAlert(true);
   };
 
   const updatePencatatan = async () => {
@@ -1732,34 +1725,37 @@ export default function useAppController() {
         proposedData: updatedData
       };
 
-      setDoc(doc(db, "edit_requests", requestId), requestDoc)
-        .then(() => {
-          setSavedSignature(currentFormSignature);
-          isJustSavedOrLoaded.current = false;
-          setEditingId(null);
-          setSuccessMessage("Request edit telah dikirim, menunggu persetujuan owner.");
-          setShowSuccessAlert(true);
-          setTimeout(() => window.location.reload(), 2000);
-        })
-        .catch((err) => {
-          console.error("Gagal mengirim request edit:", err);
-          alert("Gagal mengirim request edit ke server ❌");
-        });
+      try {
+        await setDoc(doc(db, "edit_requests", requestId), requestDoc);
+        setSavedSignature(currentFormSignature);
+        isJustSavedOrLoaded.current = false;
+        setEditingId(null);
+        setSuccessMessage("Request edit telah dikirim, menunggu persetujuan owner.");
+        setShowSuccessAlert(true);
+        setTimeout(() => window.location.reload(), 2000);
+      } catch (err: any) {
+        console.error("Gagal mengirim request edit:", err);
+        notify(`Gagal mengirim request edit ke server: ${err?.message || "Periksa koneksi."}`, "negative");
+      }
       return;
     }
 
-    setDoc(doc(db, "history_pembukuan", editingId), updatedData, { merge: true })
-      .then(() => sinkronNotaKePembukuan(updatedData.tanggal))
-      .catch(console.error);
-    logActivity("UPDATE", tanggal, hari, updatedData);
+    try {
+      await setDoc(doc(db, "history_pembukuan", editingId), updatedData, { merge: true });
+      sinkronNotaKePembukuan(updatedData.tanggal).catch(console.error);
+      logActivity("UPDATE", tanggal, hari, updatedData);
 
-    setSavedSignature(currentFormSignature);
-    isJustSavedOrLoaded.current = false;
+      setSavedSignature(currentFormSignature);
+      isJustSavedOrLoaded.current = false;
 
-    setSuccessMessage("Perubahan berhasil disimpan! Mengembalikan form...");
-    setShowSuccessAlert(true);
+      setSuccessMessage("Perubahan berhasil disimpan! Mengembalikan form...");
+      setShowSuccessAlert(true);
 
-    setTimeout(() => window.location.reload(), 1500);
+      setTimeout(() => window.location.reload(), 1500);
+    } catch (err: any) {
+      console.error("Gagal memperbarui pembukuan:", err);
+      notify(`Gagal menyimpan perubahan: ${err?.message || "Periksa koneksi."}`, "negative");
+    }
   };
 
   const editHistoryItem = (id: string) => {
@@ -2450,10 +2446,6 @@ export default function useAppController() {
     setShowSuccessAlert,
     successMessage,
     setSuccessMessage,
-    showStokConfirmation,
-    setShowStokConfirmation,
-    showRecheckAlert,
-    setShowRecheckAlert,
     triggerValidationError,
     savedSignature,
     hargaHarian,

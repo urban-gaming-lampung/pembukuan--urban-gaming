@@ -143,19 +143,27 @@ export function buildStokReport(
     "*STOK BARANG JUALAN*",
     tanggal.toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" }),
   ];
+  let adaReady = false;
   master.forEach((c) => {
     if (!c.items?.length) return;
     const isUnit = /unit|konsol/i.test(c.kategori);
-    out.push("", `*${c.kategori}*`);
+    const readyLines: string[] = [];
     let total = 0;
     c.items.forEach((i) => {
       const v = jualan?.[c.kategori]?.[i];
       const n = Math.max(0, Math.round(Number(v?.jumlah) || 0));
+      if (n <= 0) return; // Stok habis (0) tidak dimasukkan agar laporan usaha ringkas & mudah dibaca
       total += n;
       const note = String(v?.catatan || "").trim();
-      out.push(`• ${i} - ${n}${isUnit ? " Unit" : ""}${note ? ` (${note})` : ""}`);
+      readyLines.push(`• ${i} - ${n}${isUnit ? " Unit" : ""}${note ? ` (${note})` : ""}`);
     });
+    if (!readyLines.length) return;
+    adaReady = true;
+    out.push("", `*${c.kategori}*`, ...readyLines);
     if (/stik/i.test(c.kategori)) out.push(`Total: ${total}`);
   });
+  if (!adaReady) {
+    out.push("", "_Belum ada stok barang jualan yang tersedia._");
+  }
   return out.join("\n");
 }

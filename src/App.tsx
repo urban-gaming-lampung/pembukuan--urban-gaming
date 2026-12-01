@@ -21,6 +21,7 @@ const Pengaturan = lazy(() => import("./components/Pengaturan"));
 const EditRincian = lazy(() => import("./components/EditRincian"));
 const HalamanStok = lazy(() => import("./components/HalamanStok"));
 const PageOwner = lazy(() => import("./components/PageOwner"));
+const AnalitikPegawai = lazy(() => import("./components/AnalitikPegawai"));
 const POSModal = lazy(() => import("./components/POSModal"));
 const GalleryModal = lazy(() => import("./components/GalleryModal"));
 const HalamanMonitoring = lazy(() => import("./components/HalamanMonitoring"));
@@ -43,16 +44,14 @@ import {
   Calendar,
   CheckCircle2,
   Ellipsis,
-  Info,
   Package,
   Save,
   Settings,
   User,
-  X,
 } from "lucide-react";
 import { GAME_NAMES_ID } from "./games/constants";
 import useAppController from "./hooks/useAppController";
-import { AlertDialog, AppShell, Button, IconBadge, notify, type NavItem, type NavSection, warnaPengguna } from "./ui";
+import { AlertDialog, AppShell, notify, type NavItem, type NavSection, warnaPengguna } from "./ui";
 import { petaWaPenyewa } from "./lib/pengingatSewa";
 import PeringatanSewaHabis from "./components/PeringatanSewaHabis";
 import { totalPemasukanHarian } from "./lib/keuangan";
@@ -129,11 +128,6 @@ export default function App() {
     showSuccessAlert,
     setShowSuccessAlert,
     successMessage,
-    showStokConfirmation,
-    setShowStokConfirmation,
-    showRecheckAlert,
-    setShowRecheckAlert,
-    triggerValidationError,
     savedSignature,
     hargaHarian,
     hargaJajanan,
@@ -192,7 +186,6 @@ export default function App() {
     catatDendaTelat,
     handleVerifyReturn,
     handleCatatPengingat,
-    validateTransactions,
     handleShareCheck,
     addPencatatan,
     updatePencatatan,
@@ -233,10 +226,12 @@ export default function App() {
   useEffect(() => {
     if (openPOS) setPosMounted(true);
   }, [openPOS]);
-  // Pre-warm modul jsPDF saat pop-up konfirmasi stok muncul supaya klik "Ya" langsung membuka Web Share API tanpa jeda
+  // Pre-warm modul jsPDF & snapshot analitik saat data wajib sudah terisi agar ketuk Export PDF langsung membuka Web Share API tanpa jeda
   useEffect(() => {
-    if (showStokConfirmation) pdfRef.current?.preload();
-  }, [showStokConfirmation, pdfRef]);
+    if (activeTab === "USAHA RENTAL" && mandatoryFilled) {
+      pdfRef.current?.preload();
+    }
+  }, [activeTab, mandatoryFilled, tanggal, pdfRef]);
   const tabFallback = (
     <div className="py-16 flex items-center justify-center">
       <div className="w-8 h-8 border-[3px] border-tint border-t-transparent rounded-full animate-spin" />
@@ -296,11 +291,14 @@ export default function App() {
     const items: NavItem[] = [
       { key: "MONITORING", label: "Monitoring", icon: <Activity />, color: "teal", dot: perhatianBooking > 0 },
       { key: "USAHA RENTAL", label: "Pembukuan", icon: <BookOpen />, color: "blue" },
-      { key: "UPDATE STOK", label: "Stok", icon: <Package />, color: "orange" },
     ];
     if (isSuperAdminOrOwner) {
+      items.push({ key: "UPDATE STOK", label: "Stok", icon: <Package />, color: "orange" });
       items.push({ key: "ANALITIK", label: "Analitik", icon: <BarChart3 />, color: "indigo" });
       items.push({ key: "LAINNYA", label: "Lainnya", icon: <Ellipsis />, color: "gray", dot: requestPending > 0 });
+    } else {
+      // Pada akun admin, menu Stok diganti menjadi Analitik (kinerja, gaji & bonus)
+      items.push({ key: "ANALITIK", label: "Analitik", icon: <BarChart3 />, color: "indigo" });
     }
     return items;
   }, [isSuperAdminOrOwner, requestPending, perhatianBooking]);
@@ -502,9 +500,18 @@ export default function App() {
                   }}
                 />
               </Suspense>
-            ) : activeTab === "UPDATE STOK" ? (
+            ) : isSuperAdminOrOwner && activeTab === "UPDATE STOK" ? (
               <Suspense fallback={tabFallback}>
                 <HalamanStok isOwner={isSuperAdminOrOwner} tampilJajanan={rincianVisibility.jajanan !== false} />
+              </Suspense>
+            ) : !isSuperAdminOrOwner && activeTab === "ANALITIK" ? (
+              <Suspense fallback={tabFallback}>
+                <AnalitikPegawai
+                  userEmail={user?.email || ""}
+                  history={history}
+                  absenConfig={absenConfig}
+                  ongkirConfig={ongkirConfig}
+                />
               </Suspense>
             ) : isSuperAdminOrOwner && activeTab === "LAINNYA" && !subLainnya ? (
               <HalamanLainnyaDaftar pending={requestPending} onBuka={setHalLainnya} onPengaturan={() => setOpenSettings(true)} />
@@ -543,13 +550,6 @@ export default function App() {
                 absenPagi={absenPagi} setAbsenPagi={setAbsenPagi} absenSiang={absenSiang} setAbsenSiang={setAbsenSiang}
                 rukoBuka={rukoBuka} rukoTutup={rukoTutup}
                 catatan={catatan} setCatatan={setCatatan}
-                onCatatanFocus={(e) => {
-                  const valStatus = validateTransactions();
-                  if (valStatus !== "ok") {
-                    e.currentTarget.blur();
-                    triggerValidationError(valStatus);
-                  }
-                }}
                 absenConfig={absenConfig}
                 isOwner={isSuperAdminOrOwner}
                 setRukoBuka={(v, d) => setRukoBuka(v, d)}
@@ -643,7 +643,13 @@ export default function App() {
               />
             </div>
             
-            <GeminiReportGenerator history={history} currentDate={tanggal} currentData={exportData} />
+            <GeminiReportGenerator
+              history={history}
+              currentDate={tanggal}
+              currentData={exportData}
+              stokData={appStokData.stokState}
+              masterCategories={appStokData.masterCategories}
+            />
             
             <Reminder />
               </div>
@@ -819,65 +825,6 @@ export default function App() {
             actions={[
               { label: "Tidak", role: "destructive", onClick: handlePaymentVerifyNo },
               { label: "Ya", role: "primary", onClick: handlePaymentVerifyYes },
-            ]}
-          />
-
-          {showStokConfirmation && (
-            <div className="fixed bottom-[calc(86px+env(safe-area-inset-bottom))] md:bottom-6 left-1/2 -translate-x-1/2 z-[400] w-[92%] max-w-[380px] animate-in slide-in-from-bottom-6 fade-in duration-200">
-              <div className="relative apple-glass rounded-sheet p-5 shadow-float ring-1 ring-black/10 dark:ring-white/15 flex flex-col items-center text-center gap-3.5">
-                <button
-                  type="button"
-                  onClick={() => setShowStokConfirmation(false)}
-                  aria-label="Tutup"
-                  className="absolute top-3 right-3 z-10 flex hit-44 h-8 w-8 items-center justify-center rounded-full bg-fill text-label-2 transition-[color,transform,opacity] hover:text-label active:scale-95 active:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tint"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-                <IconBadge color="orange" variant="tinted" className="h-12 w-12 rounded-full [&>svg]:h-6 [&>svg]:w-6">
-                  <Package />
-                </IconBadge>
-                <p className="text-subhead font-semibold text-label leading-snug">
-                  Tolong dicek lagi stoknya, apakah update stok sudah sesuai?
-                </p>
-                <div className="flex gap-2.5 w-full">
-                  <Button
-                    variant="gray"
-                    size="md"
-                    className="flex-1"
-                    onClick={() => {
-                      setShowStokConfirmation(false);
-                      setShowRecheckAlert(true);
-                    }}
-                  >
-                    Tidak
-                  </Button>
-                  <Button
-                    variant="filled"
-                    size="md"
-                    className="flex-1"
-                    onClick={() => {
-                      setShowStokConfirmation(false);
-                      setActiveTab("USAHA RENTAL");
-                      pdfRef.current?.share();
-                    }}
-                  >
-                    Ya
-                  </Button>
-                </div>
-              </div>
-            </div>
-          )}
-
-          <AlertDialog
-            open={showRecheckAlert}
-            onClose={() => setShowRecheckAlert(false)}
-            zClassName="z-[500]"
-            icon={<Info />}
-            iconColor="blue"
-            title="Silakan Dicek Lagi"
-            description="Pastikan stok barang Anda sudah diperbarui dengan benar sebelum menghasilkan Laporan PDF."
-            actions={[
-              { label: "Baik", role: "primary", onClick: () => setShowRecheckAlert(false) },
             ]}
           />
 

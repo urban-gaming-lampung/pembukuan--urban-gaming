@@ -18,27 +18,34 @@ export const STORE = {
 export const GARANSI_JUDUL = "SIMPAN NOTA / INVOICE INI";
 export const GARANSI_TEKS = "Nota ini wajib disimpan & ditunjukkan untuk keperluan klaim garansi.";
 
-// ---- Teks nota yang berbeda antara nota penjualan & nota sewa (SSOT layar / PDF / thermal / WA) ----
+// ---- Teks nota yang berbeda antara nota penjualan, nota sewa & nota tanda jadi (SSOT layar / PDF / thermal / WA) ----
 export const isNotaSewa = (s: Pick<PosSale, "jenisNota">) => s.jenisNota === "SEWA";
-export const judulNota = (s: Pick<PosSale, "jenisNota">) => (isNotaSewa(s) ? "NOTA SEWA" : "NOTA PENJUALAN");
-export const labelPembeli = (s: Pick<PosSale, "jenisNota">) => (isNotaSewa(s) ? "Penyewa" : "Pembeli");
+export const isNotaTandaJadi = (s: Pick<PosSale, "jenisNota" | "status">) =>
+  s.jenisNota === "TANDA_JADI" || s.status === "TANDA_JADI";
+export const judulNota = (s: Pick<PosSale, "jenisNota" | "status">) =>
+  isNotaTandaJadi(s) ? "NOTA TANDA JADI" : isNotaSewa(s) ? "NOTA SEWA" : "NOTA PENJUALAN";
+export const labelPembeli = (s: Pick<PosSale, "jenisNota" | "status">) =>
+  isNotaTandaJadi(s) ? "Pelanggan" : isNotaSewa(s) ? "Penyewa" : "Pembeli";
 export const belumDibayar = (s: Pick<PosSale, "statusBayar">) => s.statusBayar === "BELUM DIBAYAR";
 /** Nota yang uangnya belum lengkap: sewa belum dibayar atau DP belum lunas (label merah). */
 export const belumLunas = (s: Pick<PosSale, "statusBayar" | "status">) => belumDibayar(s) || s.status === "DP";
-/** Status ditulis tegas dalam kotak: belum lunas (merah) atau nota DP yang sudah lunas / dibatalkan. */
-export const statusTegas = (s: PosSale) => belumLunas(s) || pernahDp(s);
+/** Status ditulis tegas dalam kotak: belum lunas (merah), nota tanda jadi, atau nota DP yang sudah lunas / dibatalkan. */
+export const statusTegas = (s: PosSale) => belumLunas(s) || pernahDp(s) || isNotaTandaJadi(s);
 const labelMetode = (m: PosSale["metode"]) => (m === "TRANSFER" ? "Transfer / QRIS" : "Tunai");
 export const teksPembayaran = (s: PosSale) =>
-  belumDibayar(s)
-    ? "Belum dibayar"
-    : pernahDp(s)
-      ? s.status === "DP" || s.status === "BATAL_PEMBELI" || s.status === "BATAL_URBAN"
-        ? `DP - ${labelMetode(s.pembayaran?.[0]?.metode || s.metode)}`
-        : "DP + pelunasan"
-      : adaTukarTambah(s)
-        ? bayarNota(s) === 0 ? "Tukar tambah" : `Tukar tambah + ${labelMetode(s.metode).toLowerCase()}`
-        : labelMetode(s.metode);
+  isNotaTandaJadi(s)
+    ? "Harga menyusul"
+    : belumDibayar(s)
+      ? "Belum dibayar"
+      : pernahDp(s)
+        ? s.status === "DP" || s.status === "BATAL_PEMBELI" || s.status === "BATAL_URBAN"
+          ? `DP - ${labelMetode(s.pembayaran?.[0]?.metode || s.metode)}`
+          : "DP + pelunasan"
+        : adaTukarTambah(s)
+          ? bayarNota(s) === 0 ? "Tukar tambah" : `Tukar tambah + ${labelMetode(s.metode).toLowerCase()}`
+          : labelMetode(s.metode);
 export const teksStatusBayar = (s: PosSale) => {
+  if (isNotaTandaJadi(s)) return s.batal ? "TANDA JADI - DIBATALKAN" : "TANDA JADI - HARGA MENYUSUL";
   if (belumDibayar(s)) return "BELUM DIBAYAR";
   if (s.status === "DP") return "BELUM LUNAS";
   if (s.status === "BATAL_PEMBELI") return "DIBATALKAN PEMBELI - DP HANGUS";
@@ -103,9 +110,27 @@ export const KETENTUAN_DP = {
     "DP dikembalikan penuh bila dibatalkan oleh URBAN.",
   ],
 };
-export const kotakSyarat = (s: Pick<PosSale, "syaratNota" | "status">) =>
-  s.syaratNota || (s.status === "DP" || s.status === "BATAL_PEMBELI" || s.status === "BATAL_URBAN" ? KETENTUAN_DP : { judul: GARANSI_JUDUL, isi: [GARANSI_TEKS] });
-export const teksPenutup = (s: Pick<PosSale, "jenisNota">) => (isNotaSewa(s) ? "Terima kasih telah menyewa!" : "Terima kasih telah berbelanja!");
+export const KETENTUAN_TANDA_JADI = {
+  judul: "KETENTUAN TANDA JADI",
+  isi: [
+    "Nota ini sebagai bukti tanda jadi / penerimaan unit atau layanan.",
+    "Biaya final dikonfirmasi setelah pengecekan selesai.",
+    "Wajib menunjukkan nota ini saat pengambilan barang.",
+  ],
+};
+export const kotakSyarat = (s: Pick<PosSale, "syaratNota" | "status" | "jenisNota">) =>
+  s.syaratNota ||
+  (isNotaTandaJadi(s)
+    ? KETENTUAN_TANDA_JADI
+    : s.status === "DP" || s.status === "BATAL_PEMBELI" || s.status === "BATAL_URBAN"
+      ? KETENTUAN_DP
+      : { judul: GARANSI_JUDUL, isi: [GARANSI_TEKS] });
+export const teksPenutup = (s: Pick<PosSale, "jenisNota" | "status">) =>
+  isNotaTandaJadi(s)
+    ? "Terima kasih atas kepercayaannya!"
+    : isNotaSewa(s)
+      ? "Terima kasih telah menyewa!"
+      : "Terima kasih telah berbelanja!";
 
 /** Font standar PDF & printer thermal hanya aman untuk ASCII dasar. */
 export const toAscii = (t: string) =>
@@ -217,13 +242,18 @@ function drawNota(pdf: JsPDF, s: PosSale, logo: { url: string; ratio: number } |
   dashed(4);
 
   // Barang
+  const tandaJadi = isNotaTandaJadi(s);
   s.items.forEach((it) => {
     pdf.setFont("helvetica", "bold");
     pdf.setFontSize(8);
     const nama = it.kategori === "ISI GAME" && it.platform ? `${it.nama} (${it.platform})` : it.nama;
     (pdf.splitTextToSize(toAscii(nama), CW) as string[]).forEach((line) => { pdf.text(line, M, y); y += 3.4; });
-    row(`${it.qty} x ${rupiah(it.harga)}${isBonus(it) ? "  (BONUS)" : ""}`, rupiah(it.subtotal), 7.5);
-    const n = negoSatuan(it);
+    if (tandaJadi) {
+      row(`${it.qty} x Harga menyusul`, "Menyusul", 7.5);
+    } else {
+      row(`${it.qty} x ${rupiah(it.harga)}${isBonus(it) ? "  (BONUS)" : ""}`, rupiah(it.subtotal), 7.5);
+    }
+    const n = tandaJadi ? 0 : negoSatuan(it);
     if (n) {
       pdf.setFont("helvetica", "italic");
       pdf.setFontSize(6.6);
@@ -290,9 +320,9 @@ function drawNota(pdf: JsPDF, s: PosSale, logo: { url: string; ratio: number } |
   pdf.setTextColor(255, 255, 255);
   pdf.setFont("helvetica", "bold");
   pdf.setFontSize(9);
-  pdf.text("TOTAL", M + 2.5, y + 4.6);
-  pdf.setFontSize(11.5);
-  pdf.text(rupiah(s.total), W - M - 2.5, y + 4.8, { align: "right" });
+  pdf.text(tandaJadi ? "ESTIMASI TOTAL" : "TOTAL", M + 2.5, y + 4.6);
+  pdf.setFontSize(tandaJadi ? 10 : 11.5);
+  pdf.text(tandaJadi ? "HARGA MENYUSUL" : rupiah(s.total), W - M - 2.5, y + 4.8, { align: "right" });
   pdf.setTextColor(0, 0, 0);
   y += 12;
   const bayarRows = barisPembayaran(s);
@@ -460,11 +490,16 @@ export async function buildNotaEscPos(s: PosSale): Promise<Uint8Array> {
   (s.infoNota || []).forEach((x) => line(lr(x.l, x.r)));
   line(lr("Pembayaran", teksPembayaran(s)));
   rule();
+  const tandaJadi = isNotaTandaJadi(s);
   s.items.forEach((it) => {
     const nama = it.kategori === "ISI GAME" && it.platform ? `${it.nama} (${it.platform})` : it.nama;
     bold(true); wrap(nama).forEach(line); bold(false);
-    line(lr(`  ${it.qty} x ${rupiah(it.harga)}${isBonus(it) ? " (BONUS)" : ""}`, rupiah(it.subtotal)));
-    const n = negoSatuan(it);
+    if (tandaJadi) {
+      line(lr(`  ${it.qty} x Harga menyusul`, "Menyusul"));
+    } else {
+      line(lr(`  ${it.qty} x ${rupiah(it.harga)}${isBonus(it) ? " (BONUS)" : ""}`, rupiah(it.subtotal)));
+    }
+    const n = tandaJadi ? 0 : negoSatuan(it);
     if (n) wrap(`  Normal ${rupiah(it.hargaNormal!)}, nego ${n > 0 ? "-" : "+"}${rupiah(Math.abs(n))}/pcs`).forEach(line);
   });
   (s.retur || []).forEach((r) => {
@@ -491,7 +526,7 @@ export async function buildNotaEscPos(s: PosSale): Promise<Uint8Array> {
     line(lr("Subtotal", rupiah(s.subtotal)));
     line(lr(`Diskon promo (${s.diskonPersen}%)`, `-${rupiah(s.diskon)}`));
   }
-  bold(true); size(0x01); line(lr("TOTAL", rupiah(s.total))); size(0x00); bold(false);
+  bold(true); size(0x01); line(lr(tandaJadi ? "TOTAL" : "TOTAL", tandaJadi ? "HARGA MENYUSUL" : rupiah(s.total))); size(0x00); bold(false);
   barisPembayaran(s).forEach((b) => { if (b.bold) bold(true); line(lr(b.l, b.r)); if (b.bold) bold(false); });
   align(1);
   if (statusTegas(s)) {

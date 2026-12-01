@@ -21,6 +21,7 @@ import {
   formatSalinBooking,
   hapusBooking,
   kirimRequestBatalBooking,
+  labelLamaBooking,
   LABEL_STATUS,
   mulaiBooking,
   namaStaf,
@@ -199,7 +200,7 @@ const BookingDetailSheet: React.FC<{
       open
       onClose={() => !sibuk && onClose()}
       title={b.nama || "Booking"}
-      subtitle={`${b.jenisPS} · ${String(b.lamaSewa || "").toLowerCase()}`}
+      subtitle={`${b.jenisPS} · ${labelLamaBooking(b).toLowerCase()}`}
       size="md"
       zClassName="z-[260]"
       headerRight={<Pill tone={NADA_STATUS[b.status]}>{LABEL_STATUS[b.status]}</Pill>}

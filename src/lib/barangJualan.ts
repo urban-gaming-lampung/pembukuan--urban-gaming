@@ -25,18 +25,24 @@ import {
 
 export type { BonusStikSpec, PsBonusBatch };
 export const cleanBonusStik = (b?: BonusStikSpec | null): BonusStikSpec | null =>
-  b && b.qty > 0 && b.produkId
+  b && b.qty > 0 && (b.produkId || b.stokRef)
     ? {
-        produkId: String(b.produkId),
+        produkId: String(b.produkId || ""),
         produkNama: String(b.produkNama || ""),
         qty: Math.max(1, Math.round(Number(b.qty) || 1)),
+        ...(typeof b.pakaiBox === "boolean" ? { pakaiBox: b.pakaiBox } : {}),
         stokRef: b.stokRef ? { kategori: String(b.stokRef.kategori), item: String(b.stokRef.item) } : null,
       }
     : null;
 
 export const KATEGORI_PENGELUARAN_STOK = "Stok Jualan";
 
-export type ProdukJualan = ProdukSync & { price: number; imageUrl?: string; subcategory?: SubKategoriJualan | null };
+export type ProdukJualan = ProdukSync & {
+  price: number;
+  imageUrl?: string;
+  subcategory?: SubKategoriJualan | null;
+  defaultBonusStik?: BonusStikSpec | null;
+};
 export type ModalInfo = { hargaModal: number | null; riwayat: { dari: number; modal: number }[] };
 export type ModalMap = Record<string, ModalInfo>;
 
@@ -151,6 +157,8 @@ export type BarangJualanInput = {
   imageUrl: string;
   /** undefined = Otomatis, null = tidak dihubungkan */
   stokRef: StokRef | null | undefined;
+  /** Aturan bonus stik bawaan khusus unit PS Baru (angka + pakaiBox) */
+  defaultBonusStik?: BonusStikSpec | null;
 };
 export type StokMasukInput = { qty: number; modalSatuan: number; tanggal: string; catatPengeluaran: boolean; varian?: string; bonusStik?: BonusStikSpec | null };
 
@@ -222,6 +230,7 @@ export async function simpanBarangJualan(
     imageUrl: input.imageUrl || "",
     stokRef: ref,
     stokAuto: auto,
+    ...(input.defaultBonusStik !== undefined ? { defaultBonusStik: cleanBonusStik(input.defaultBonusStik) } : {}),
   };
   let id = input.id;
   if (id) await setDoc(doc(db, "products", id), data, { merge: true });

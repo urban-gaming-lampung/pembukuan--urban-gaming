@@ -55,8 +55,8 @@ const namaItem = (it: PosItem) => {
  * Diskon promo hanya berlaku untuk isi game, jadi dipotong dari baris Isi Game.
  */
 export function barisJasaDariNota(s: PosSale): BarisNota[] {
-  // Nota DP (DP & pelunasan) uangnya langsung ke owner, tidak lewat kas harian
-  if (!s || s.batal || pernahDp(s)) return [];
+  // Nota DP (DP & pelunasan) uangnya langsung ke owner; Nota Tanda Jadi belum ada harga
+  if (!s || s.batal || pernahDp(s) || s.status === "TANDA_JADI") return [];
   const grup = new Map<string, PosItem[]>();
   (s.items || []).forEach((it) => {
     const t = tipeJasaPos(it);
@@ -150,7 +150,7 @@ function notaBarangAsli(s: PosSale, from = 0, to = Infinity): NotaBarang[] {
         sudahSetor: typeof p.sudahSetor === "boolean" ? p.sudahSetor : Boolean(s.tunaiSudahSetor),
       }));
   }
-  if (s.batal || s.ts < from || s.ts > to) return [];
+  if (s.batal || s.status === "TANDA_JADI" || s.ts < from || s.ts > to) return [];
   // Barang yang diretur tetap dihitung di tanggal nota (uang masuk saat itu); keluarnya di baris Retur.
   const items = [...(s.items || []).filter((it) => !tipeJasaPos(it)), ...(s.retur || []).map((r) => ({ qty: r.qty, subtotal: r.nilai }))];
   const tukar = nilaiTukarNota(s);

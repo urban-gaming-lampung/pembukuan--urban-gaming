@@ -17,10 +17,13 @@ export type BonusStikRef = {
 };
 
 export type BonusStikSpec = {
+  /** Kosong ("") bila aturan baru (warna dipilih admin saat checkout POS); terisi untuk batch lama */
   produkId: string;
   produkNama: string;
   /** Jumlah stik bonus untuk setiap 1 unit PS pada batch ini */
   qty: number;
+  /** true = Pakai Box (STIK PSx + BOX), false = Tanpa Box (STIK PSx) */
+  pakaiBox?: boolean;
   stokRef: BonusStikRef | null;
 };
 
@@ -51,6 +54,48 @@ const kunci = (kategori: string, item: string) => `${kategori}||${item}`;
 export const isUnitPsBaruRef = (ref?: BonusStikRef | null) =>
   !!ref && /BARU/i.test(ref.kategori) && /KONSOL|UNIT/i.test(ref.kategori);
 
+/** Deteksi apakah aturan bonus stik memakai Box (mendukung data baru `pakaiBox` maupun batch lama). */
+export const inferPakaiBoxBonus = (spec?: BonusStikSpec | null): boolean => {
+  if (!spec) return true;
+  if (typeof spec.pakaiBox === "boolean") return spec.pakaiBox;
+  return /\bBOX\b/i.test(`${spec.stokRef?.kategori || ""} ${spec.produkNama || ""}`);
+};
+
+/**
+ * Petakan nama PS + pilihan "Pakai Box / Tanpa Box" ke kategori stok stik di master (item = "*" agar
+ * admin memilih warna stik sendiri saat checkout POS, mencegah salah pilih variasi saat input stok).
+ */
+export function resolveKategoriStikBonus(
+  psNama: string,
+  pakaiBox: boolean,
+  cats: Array<{ kategori: string; items: string[] }>
+): { platform: "PS3" | "PS4" | "PS5"; kategori: string; label: string; adaDiMaster: boolean } {
+  const atas = String(psNama || "").toUpperCase();
+  const platform: "PS3" | "PS4" | "PS5" = /\bPS\s*5\b/.test(atas) ? "PS5" : /\bPS\s*3\b/.test(atas) ? "PS3" : "PS4";
+  const label = `Stik ${platform} (${pakaiBox ? "Pakai Box" : "Tanpa Box"})`;
+  const tokensOf = (s: string) => s.toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
+
+  const exact = cats.find((c) => {
+    const t = tokensOf(c.kategori);
+    return t.includes("STIK") && t.includes(platform) && t.includes("BOX") === pakaiBox;
+  });
+  if (exact) return { platform, kategori: exact.kategori, label, adaDiMaster: true };
+
+  // Fallback: kategori stik platform sama (bila kategori + BOX / non-BOX belum dipisah di master)
+  const samePlat = cats.find((c) => {
+    const t = tokensOf(c.kategori);
+    return t.includes("STIK") && t.includes(platform);
+  });
+  if (samePlat) return { platform, kategori: samePlat.kategori, label, adaDiMaster: true };
+
+  return {
+    platform,
+    kategori: `STIK ${platform}${pakaiBox ? " + BOX" : ""}`,
+    label,
+    adaDiMaster: false,
+  };
+}
+
 export function sameBonusStik(a?: BonusStikSpec | null, b?: BonusStikSpec | null): boolean {
   const na = a && a.qty > 0 ? a : null;
   const nb = b && b.qty > 0 ? b : null;
@@ -59,6 +104,7 @@ export function sameBonusStik(a?: BonusStikSpec | null, b?: BonusStikSpec | null
   return (
     na.produkId === nb.produkId &&
     na.qty === nb.qty &&
+    inferPakaiBoxBonus(na) === inferPakaiBoxBonus(nb) &&
     (na.stokRef ? kunci(na.stokRef.kategori, na.stokRef.item) : "") ===
       (nb.stokRef ? kunci(nb.stokRef.kategori, nb.stokRef.item) : "")
   );
@@ -169,7 +215,7 @@ export function alokasiBonusPsFifo(
     slices.forEach(({ batch, take }) => {
       usedMap.set(batch.id, (usedMap.get(batch.id) || 0) + take);
       const spec = batch.bonusStik;
-      if (spec && spec.qty > 0 && spec.produkId) {
+      if (spec && spec.qty > 0 && (spec.produkId || spec.stokRef)) {
         slots.push({
           key: `${idx}::${batch.id}`,
           parentIndex: idx,

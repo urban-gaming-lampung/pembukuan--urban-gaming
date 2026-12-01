@@ -12,12 +12,12 @@ import {
   Wallet,
 } from "lucide-react";
 import type { StokItemValue } from "../hooks/useStokData";
-import { batalkanNotaDp, hariKeJatuhTempo, lunasiNotaDp, PosSale, sisaBayar, totalDibayar } from "../lib/posSales";
-import { fmtJatuhTempo } from "../lib/posReceipt";
+import { batalkanNotaDp, cancelPosSale, hariKeJatuhTempo, lunasiNotaDp, PosSale, sisaBayar, totalDibayar } from "../lib/posSales";
+import { fmtJatuhTempo, fmtTanggalNota, isNotaTandaJadi } from "../lib/posReceipt";
 import { NotaActionButtons, NotaPreview, useNotaActions } from "./PosCheckoutSheet";
 import { UploadTransferProof } from "./TableEditor";
 import { rupiah } from "../lib/format";
-import { Button, EmptyState, IconBadge, Notice, Pill, Sheet } from "../ui";
+import { Button, EmptyState, IconBadge, Notice, Pill, Sheet, SubTabs, konfirmasi, notify } from "../ui";
 
 /** Label jatuh tempo: lewat / hari ini / H-n. */
 export function labelJatuhTempo(s: PosSale): { teks: string; tone: "lewat" | "dekat" | "aman" } {
@@ -145,10 +145,13 @@ const NotaDpSheet: React.FC<{
   open: boolean;
   onClose: () => void;
   list: PosSale[];
+  tandaJadiList?: PosSale[];
   isOwner?: boolean;
   kasirNama: string;
   data: Record<string, Record<string, StokItemValue>>;
-}> = ({ open, onClose, list, isOwner, kasirNama, data }) => {
+  onBuatTandaJadi?: () => void;
+}> = ({ open, onClose, list, tandaJadiList = [], isOwner, kasirNama, data, onBuatTandaJadi }) => {
+  const [tab, setTab] = useState<"dp" | "tj">("dp");
   const [mode, setMode] = useState<Mode>({ k: "list" });
   const [metode, setMetode] = useState<"CASH" | "TRANSFER">("CASH");
   const [bukti, setBukti] = useState("");
@@ -158,12 +161,14 @@ const NotaDpSheet: React.FC<{
     if (!open) {
       setMode({ k: "list" });
       setGalat("");
+      setTab("dp");
     }
   }, [open]);
 
+  const semuaAktif = useMemo(() => [...list, ...tandaJadiList], [list, tandaJadiList]);
   const aktif =
     mode.k === "lunasi" || mode.k === "nota" || mode.k === "batal"
-      ? list.find((s) => s.id === mode.id) || null
+      ? semuaAktif.find((s) => s.id === mode.id) || null
       : null;
   const notaTampil = mode.k === "selesai" ? mode.sale : mode.k === "nota" ? aktif : null;
   const actions = useNotaActions(notaTampil);
@@ -202,22 +207,48 @@ const NotaDpSheet: React.FC<{
     mode.k === "lunasi"
       ? "Pelunasan"
       : mode.k === "nota"
-      ? "Nota DP"
+      ? aktif && isNotaTandaJadi(aktif)
+        ? "Nota Tanda Jadi"
+        : "Nota DP"
       : mode.k === "batal"
       ? "Batalkan nota DP"
       : mode.k === "selesai"
       ? mode.judul
-      : "Belum Lunas";
+      : tab === "tj"
+        ? "Nota Tanda Jadi"
+        : "Belum Lunas";
   const sub =
     mode.k === "list"
-      ? list.length
-        ? `${list.length} nota DP · sisa tagihan ${rupiah(totalSisa)}`
-        : "Tidak ada nota DP"
+      ? tab === "tj"
+        ? tandaJadiList.length
+          ? `${tandaJadiList.length} nota tanda jadi aktif (harga menyusul)`
+          : "Tidak ada nota tanda jadi aktif"
+        : list.length
+          ? `${list.length} nota DP · sisa tagihan ${rupiah(totalSisa)}`
+          : "Tidak ada nota DP"
       : aktif
       ? `${aktif.noNota} · ${aktif.pembeli || "Pelanggan"}`
       : mode.k === "selesai"
       ? mode.sale.noNota
       : "";
+
+  const batalkanTandaJadi = async (s: PosSale) => {
+    const ok = await konfirmasi(`Batalkan nota tanda jadi ${s.noNota} (${s.pembeli || "Pelanggan"})?`, {
+      judul: "Batalkan tanda jadi?",
+      ya: "Batalkan",
+      bahaya: true,
+    });
+    if (!ok) return;
+    setBusy(true);
+    try {
+      await cancelPosSale(s, "Tanda jadi dibatalkan");
+      notify(`Nota ${s.noNota} dibatalkan.`, "positive");
+    } catch (e: any) {
+      notify("Gagal membatalkan: " + (e?.message || e), "negative");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const jtColor = (tone: "lewat" | "dekat" | "aman") =>
     tone === "lewat" ? "red" : tone === "dekat" ? "yellow" : "gray";
@@ -267,75 +298,158 @@ const NotaDpSheet: React.FC<{
     >
       <div className="space-y-3">
         {/* ===== Daftar ===== */}
-        {mode.k === "list" &&
-          (list.length === 0 ? (
-            <EmptyState
-              icon={<CheckCircle2 className="text-positive" />}
-              title="Semua nota sudah lunas"
-            >
-              Nota DP dibuat dari Selesaikan Transaksi › Bayar DP.
-            </EmptyState>
-          ) : (
-            list.map((s) => {
-              const jt = labelJatuhTempo(s);
-              const barang = (s.items || []).map((it) => `${it.qty > 1 ? `${it.qty}× ` : ""}${it.nama}`);
-              return (
-                <div key={s.id} className="rounded-card apple-card ring-1 ring-edge p-3.5 shadow-card">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="text-subhead font-semibold text-label truncate">{s.pembeli || "Pelanggan"}</div>
-                      <div className="text-caption2 font-mono text-label-3">{s.noNota}</div>
+        {mode.k === "list" && (
+          <>
+            <SubTabs<"dp" | "tj">
+              size="sm"
+              className="w-full"
+              ariaLabel="Jenis daftar nota aktif"
+              value={tab}
+              onChange={setTab}
+              options={[
+                { key: "dp", label: "Nota DP", count: list.length || undefined },
+                { key: "tj", label: "Tanda Jadi", count: tandaJadiList.length || undefined },
+              ]}
+            />
+
+            {tab === "dp" ? (
+              list.length === 0 ? (
+                <EmptyState
+                  icon={<CheckCircle2 className="text-positive" />}
+                  title="Semua nota DP sudah lunas"
+                >
+                  Nota DP dibuat dari Selesaikan Transaksi › Bayar DP.
+                </EmptyState>
+              ) : (
+                list.map((s) => {
+                  const jt = labelJatuhTempo(s);
+                  const barang = (s.items || []).map((it) => `${it.qty > 1 ? `${it.qty}× ` : ""}${it.nama}`);
+                  return (
+                    <div key={s.id} className="rounded-card apple-card ring-1 ring-edge p-3.5 shadow-card">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="text-subhead font-semibold text-label truncate">{s.pembeli || "Pelanggan"}</div>
+                          <div className="text-caption2 font-mono text-label-3">{s.noNota}</div>
+                        </div>
+                        <Pill color={jtColor(jt.tone)}>{jt.teks}</Pill>
+                      </div>
+                      <p className="mt-1.5 text-caption leading-snug text-label-2 line-clamp-2">{barang.join(", ")}</p>
+                      <div className="mt-2.5 grid grid-cols-3 gap-2 text-caption2">
+                        <div>
+                          <div className="text-label-3">Total</div>
+                          <div className="font-semibold tabular-nums text-label">{rupiah(s.total)}</div>
+                        </div>
+                        <div>
+                          <div className="text-label-3">DP</div>
+                          <div className="font-semibold tabular-nums text-label">{rupiah(totalDibayar(s))}</div>
+                        </div>
+                        <div className="text-right">
+                          <div className="text-label-3">Sisa</div>
+                          <div className="font-bold tabular-nums text-negative">{rupiah(sisaBayar(s))}</div>
+                        </div>
+                      </div>
+                      <div className={`mt-3 grid gap-2 ${isOwner ? "grid-cols-[1fr_auto_auto]" : "grid-cols-[1fr_auto]"}`}>
+                        <Button
+                          variant="filled"
+                          size="md"
+                          onClick={() => mulaiLunasi(s)}
+                          icon={<Wallet className="w-4 h-4" />}
+                        >
+                          Pelunasan
+                        </Button>
+                        <Button
+                          variant="gray"
+                          size="md"
+                          onClick={() => setMode({ k: "nota", id: s.id! })}
+                          aria-label={`Nota ${s.noNota}`}
+                          icon={<Receipt className="w-4 h-4" />}
+                        >
+                          Nota
+                        </Button>
+                        {isOwner && (
+                          <Button
+                            variant="tinted"
+                            size="md"
+                            onClick={() => setMode({ k: "batal", id: s.id! })}
+                            aria-label={`Batalkan ${s.noNota}`}
+                            className="!bg-negative/10 !text-negative hover:!bg-negative/15 !px-3.5"
+                            icon={<Ban className="w-4 h-4" />}
+                          />
+                        )}
+                      </div>
                     </div>
-                    <Pill color={jtColor(jt.tone)}>{jt.teks}</Pill>
-                  </div>
-                  <p className="mt-1.5 text-caption leading-snug text-label-2 line-clamp-2">{barang.join(", ")}</p>
-                  <div className="mt-2.5 grid grid-cols-3 gap-2 text-caption2">
-                    <div>
-                      <div className="text-label-3">Total</div>
-                      <div className="font-semibold tabular-nums text-label">{rupiah(s.total)}</div>
-                    </div>
-                    <div>
-                      <div className="text-label-3">DP</div>
-                      <div className="font-semibold tabular-nums text-label">{rupiah(totalDibayar(s))}</div>
-                    </div>
-                    <div className="text-right">
-                      <div className="text-label-3">Sisa</div>
-                      <div className="font-bold tabular-nums text-negative">{rupiah(sisaBayar(s))}</div>
-                    </div>
-                  </div>
-                  <div className={`mt-3 grid gap-2 ${isOwner ? "grid-cols-[1fr_auto_auto]" : "grid-cols-[1fr_auto]"}`}>
+                  );
+                })
+              )
+            ) : tandaJadiList.length === 0 ? (
+              <EmptyState icon={<Receipt />} title="Belum ada nota tanda jadi">
+                Nota tanda jadi (belum ada harga, mis. servis PS) dapat dibuat langsung dari tombol Tanda Jadi atau di checkout POS.
+                {onBuatTandaJadi && (
+                  <div className="mt-3">
                     <Button
                       variant="filled"
-                      size="md"
-                      onClick={() => mulaiLunasi(s)}
-                      icon={<Wallet className="w-4 h-4" />}
+                      size="sm"
+                      onClick={() => {
+                        onClose();
+                        onBuatTandaJadi();
+                      }}
                     >
-                      Pelunasan
+                      Buat Nota Tanda Jadi
                     </Button>
-                    <Button
-                      variant="gray"
-                      size="md"
-                      onClick={() => setMode({ k: "nota", id: s.id! })}
-                      aria-label={`Nota ${s.noNota}`}
-                      icon={<Receipt className="w-4 h-4" />}
-                    >
-                      Nota
-                    </Button>
-                    {isOwner && (
-                      <Button
-                        variant="tinted"
-                        size="md"
-                        onClick={() => setMode({ k: "batal", id: s.id! })}
-                        aria-label={`Batalkan ${s.noNota}`}
-                        className="!bg-negative/10 !text-negative hover:!bg-negative/15 !px-3.5"
-                        icon={<Ban className="w-4 h-4" />}
-                      />
-                    )}
                   </div>
-                </div>
-              );
-            })
-          ))}
+                )}
+              </EmptyState>
+            ) : (
+              tandaJadiList.map((s) => {
+                const barang = (s.items || []).map((it) => `${it.qty > 1 ? `${it.qty}× ` : ""}${it.nama}`);
+                return (
+                  <div key={s.id} className="rounded-card apple-card ring-1 ring-edge p-3.5 shadow-card">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="text-subhead font-semibold text-label truncate">{s.pembeli || "Pelanggan"}</div>
+                        <div className="text-caption2 font-mono text-label-3">
+                          {s.noNota} · {fmtTanggalNota(s.ts)}
+                        </div>
+                      </div>
+                      <Pill tone="tint">Harga menyusul</Pill>
+                    </div>
+                    <p className="mt-1.5 text-caption leading-snug text-label-2 line-clamp-2">{barang.join(", ")}</p>
+                    {(s.infoNota || []).length > 0 && (
+                      <div className="mt-1.5 space-y-0.5 text-caption2 text-label-3">
+                        {s.infoNota!.map((info) => (
+                          <div key={info.l} className="truncate">
+                            <span className="font-semibold text-label-2">{info.l}:</span> {info.r}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <div className={`mt-3 grid gap-2 ${isOwner ? "grid-cols-[1fr_auto]" : "grid-cols-1"}`}>
+                      <Button
+                        variant="filled"
+                        size="md"
+                        onClick={() => setMode({ k: "nota", id: s.id! })}
+                        icon={<Receipt className="w-4 h-4" />}
+                      >
+                        Lihat &amp; Cetak Nota
+                      </Button>
+                      {isOwner && (
+                        <Button
+                          variant="tinted"
+                          size="md"
+                          disabled={busy}
+                          onClick={() => batalkanTandaJadi(s)}
+                          aria-label={`Batalkan ${s.noNota}`}
+                          className="!bg-negative/10 !text-negative hover:!bg-negative/15 !px-3.5"
+                          icon={<Ban className="w-4 h-4" />}
+                        />
+                      )}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </>
+        )}
 
         {/* ===== Pelunasan ===== */}
         {mode.k === "lunasi" && aktif && (

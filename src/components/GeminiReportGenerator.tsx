@@ -1,39 +1,115 @@
 import { useState } from "react";
-import { Check, Copy, Sparkles } from "lucide-react";
-import { HistoryItem } from "../lib/types";
+import { Check, CheckCircle2, Copy, Package, RotateCcw, Sparkles } from "lucide-react";
+import type { MasterStokCategories, StokData } from "../hooks/useStokData";
+import { dariYmd } from "../lib/dateLocal";
 import { buatLaporanHarian } from "../lib/laporan";
-import { Button, Card } from "../ui";
+import { buildStokReport } from "../lib/stokReport";
+import { HistoryItem } from "../lib/types";
+import { Button, Card, Pill, SubTabs, notify } from "../ui";
+
+async function salinTeks(teks: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(teks);
+      return true;
+    }
+  } catch {
+    /* fallback execCommand di bawah */
+  }
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = teks;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    document.body.removeChild(ta);
+    return ok;
+  } catch {
+    return false;
+  }
+}
 
 export default function GeminiReportGenerator({
   history,
   currentDate,
   currentData,
+  stokData,
+  masterCategories,
 }: {
   history: HistoryItem[];
   currentDate: string; // Format YYYY-MM-DD
   currentData?: any;
+  stokData?: StokData;
+  masterCategories?: MasterStokCategories;
 }) {
-  const [report, setReport] = useState("");
+  const [rentalReport, setRentalReport] = useState("");
+  const [usahaReport, setUsahaReport] = useState("");
+  const [activePreview, setActivePreview] = useState<"rental" | "usaha">("rental");
   const [loading, setLoading] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copiedRental, setCopiedRental] = useState(false);
+  const [copiedUsaha, setCopiedUsaha] = useState(false);
+
+  const hasReport = Boolean(rentalReport || usahaReport);
+  const copiedCount = (copiedRental ? 1 : 0) + (copiedUsaha ? 1 : 0);
 
   const generateLaporan = () => {
     setLoading(true);
-    setCopied(false);
+    setCopiedRental(false);
+    setCopiedUsaha(false);
     setTimeout(() => {
-      // Tanggal yang dipilih di form = acuan laporan (bukan jam sekarang)
-      setReport(buatLaporanHarian(history, currentDate, currentData));
+      const anchorDate = dariYmd(currentDate) || new Date();
+      const teksRental = buatLaporanHarian(history, currentDate, currentData);
+      const teksUsaha = buildStokReport(
+        masterCategories?.jualan || [],
+        (stokData?.jualan || {}) as Record<string, Record<string, { jumlah?: number; catatan?: string }>>,
+        anchorDate
+      );
+      setRentalReport(teksRental);
+      setUsahaReport(teksUsaha);
+      setActivePreview("rental");
       setLoading(false);
-    }, 600);
+    }, 350);
   };
 
-  const copyToClipboard = () => {
-    navigator.clipboard.writeText(report);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  const resetLaporan = () => {
+    setRentalReport("");
+    setUsahaReport("");
+    setCopiedRental(false);
+    setCopiedUsaha(false);
   };
 
-  // --- UI COMPONENTS ---
+  const handleCopy = async (jenis: "rental" | "usaha") => {
+    const teks = jenis === "rental" ? rentalReport : usahaReport;
+    if (!teks) return;
+    const ok = await salinTeks(teks);
+    if (!ok) {
+      notify("Gagal menyalin laporan. Coba salin manual dari pratinjau.", "warning");
+      return;
+    }
+    if (jenis === "rental") {
+      setCopiedRental(true);
+      notify(
+        copiedUsaha
+          ? "Laporan Rental disalin. Kedua laporan tutup buku sudah lengkap."
+          : "Laporan Rental disalin. Jangan lupa salin Laporan Usaha.",
+        "positive"
+      );
+    } else {
+      setCopiedUsaha(true);
+      notify(
+        copiedRental
+          ? "Laporan Usaha disalin. Kedua laporan tutup buku sudah lengkap."
+          : "Laporan Usaha disalin. Jangan lupa salin Laporan Rental.",
+        "positive"
+      );
+    }
+  };
+
+  const activeText = activePreview === "rental" ? rentalReport : usahaReport;
+
   return (
     <div className="w-full">
       <Card
@@ -41,11 +117,19 @@ export default function GeminiReportGenerator({
         accent="indigo"
         icon={<Sparkles />}
         iconColor="indigo"
-        title="AI Report Generator"
-        subtitle="Tinggal pencet tombol aja, sistem hitung otomatis!"
+        title="Laporan Tutup Pembukuan"
+        subtitle="Wajib salin 2 laporan sekaligus: Laporan Rental & Laporan Usaha"
         accessory={
           <div className="flex flex-wrap items-center gap-2">
-            {!report ? (
+            {hasReport && (
+              <Pill
+                tone={copiedCount === 2 ? "positive" : copiedCount === 1 ? "warning" : "neutral"}
+                icon={copiedCount === 2 ? <CheckCircle2 className="h-3 w-3" /> : undefined}
+              >
+                {copiedCount}/2 disalin
+              </Pill>
+            )}
+            {!hasReport ? (
               <Button
                 variant="filled"
                 size="md"
@@ -53,40 +137,85 @@ export default function GeminiReportGenerator({
                 loading={loading}
                 icon={!loading ? <Sparkles className="w-4 h-4" /> : undefined}
               >
-                {loading ? "Sedang Memproses..." : "Generate Laporan"}
+                {loading ? "Menyiapkan..." : "Buat 2 Laporan"}
               </Button>
             ) : (
-              <>
-                <Button variant="gray" size="md" onClick={() => setReport("")}>
-                  Reset
-                </Button>
-                <Button
-                  variant="filled"
-                  size="md"
-                  onClick={copyToClipboard}
-                  icon={copied ? <Check className="w-4 h-4 text-positive" /> : <Copy className="w-4 h-4" />}
-                >
-                  {copied ? "Disalin!" : "Salin Laporan"}
-                </Button>
-              </>
+              <Button variant="gray" size="sm" icon={<RotateCcw className="w-3.5 h-3.5" />} onClick={resetLaporan}>
+                Reset
+              </Button>
             )}
           </div>
         }
       >
-        {report && (
-          <div className="rounded-tile apple-tile ring-1 ring-edge overflow-hidden">
-            <div className="h-9 apple-bar border-b border-sep flex items-center justify-between px-4">
-              <Sparkles aria-hidden className="h-4 w-4 text-tint" />
-              <span className="text-caption2 font-semibold uppercase tracking-[0.06em] text-label-3">
-                Laporan Harian
-              </span>
+        {hasReport && (
+          <div className="space-y-3">
+            {/* Dua tombol salin wajib */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <Button
+                variant={copiedRental ? "gray" : "filled"}
+                size="md"
+                block
+                onClick={() => {
+                  setActivePreview("rental");
+                  handleCopy("rental");
+                }}
+                icon={copiedRental ? <Check className="w-4 h-4 text-positive" /> : <Copy className="w-4 h-4" />}
+              >
+                {copiedRental ? "1. Laporan Rental Disalin" : "1. Salin Laporan Rental"}
+              </Button>
+              <Button
+                variant={copiedUsaha ? "gray" : "filled"}
+                size="md"
+                block
+                onClick={() => {
+                  setActivePreview("usaha");
+                  handleCopy("usaha");
+                }}
+                icon={copiedUsaha ? <Check className="w-4 h-4 text-positive" /> : <Package className="w-4 h-4" />}
+              >
+                {copiedUsaha ? "2. Laporan Usaha Disalin" : "2. Salin Laporan Usaha"}
+              </Button>
             </div>
-            <textarea
-              readOnly
-              value={report}
-              aria-label="Hasil Laporan Harian"
-              className="w-full h-[400px] p-4 sm:p-5 text-[16px] sm:text-footnote leading-relaxed font-mono text-label bg-transparent focus:outline-none resize-none selection:bg-tint/20"
+
+            {/* Pemilih pratinjau Apple segmented control */}
+            <SubTabs<"rental" | "usaha">
+              size="sm"
+              className="w-full"
+              ariaLabel="Pratinjau laporan tutup pembukuan"
+              value={activePreview}
+              onChange={setActivePreview}
+              options={[
+                { key: "rental", label: copiedRental ? "Laporan Rental ✓" : "Laporan Rental" },
+                { key: "usaha", label: copiedUsaha ? "Laporan Usaha ✓" : "Laporan Usaha" },
+              ]}
             />
+
+            {/* Pratinjau teks WhatsApp */}
+            <div className="rounded-tile apple-tile ring-1 ring-edge overflow-hidden">
+              <div className="h-9 apple-bar border-b border-sep flex items-center justify-between px-4">
+                <div className="flex items-center gap-1.5 text-caption2 font-semibold uppercase tracking-[0.06em] text-label-3">
+                  {activePreview === "rental" ? (
+                    <Sparkles aria-hidden className="h-3.5 w-3.5 text-tint" />
+                  ) : (
+                    <Package aria-hidden className="h-3.5 w-3.5 text-warning" />
+                  )}
+                  <span>{activePreview === "rental" ? "Laporan Harian Rental" : "Laporan Stok Usaha (Ready)"}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleCopy(activePreview)}
+                  className="text-caption font-semibold text-tint hover:opacity-80 active:opacity-60"
+                >
+                  Salin teks ini
+                </button>
+              </div>
+              <textarea
+                readOnly
+                value={activeText}
+                aria-label={activePreview === "rental" ? "Hasil Laporan Rental" : "Hasil Laporan Usaha"}
+                className="w-full h-[360px] p-4 sm:p-5 text-[16px] sm:text-footnote leading-relaxed font-mono text-label bg-transparent focus:outline-none resize-none selection:bg-tint/20"
+              />
+            </div>
           </div>
         )}
       </Card>

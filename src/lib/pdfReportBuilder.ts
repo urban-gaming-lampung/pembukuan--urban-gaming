@@ -438,7 +438,7 @@ export function buildLaporanPdf(JsPDFCtor: typeof JsPDF, opts: PdfBuildOptions):
   // Operational Info Card (Shift, Absen, Ruko, Target, Catatan)
   const catatanBersih = clean(data.catatan);
   const catatanLines = catatanBersih
-    ? doc.splitTextToSize(`Catatan: ${catatanBersih}`, CW - 20).slice(0, 2)
+    ? doc.splitTextToSize(`Catatan: ${catatanBersih}`, CW - 20).slice(0, 4)
     : [];
   const opH = catatanLines.length ? 46 + catatanLines.length * 10 : 40;
   fillStrokeRect(doc, M, y, CW, opH, 10, C.tile, C.border, 0.6);
@@ -775,7 +775,7 @@ export function buildLaporanPdf(JsPDFCtor: typeof JsPDF, opts: PdfBuildOptions):
     ["Ruko Buka", clean(data.rukoBuka || "-")],
     ["Ruko Tutup", clean(data.rukoTutup || "-")],
   ];
-  const noteWrap = catatanBersih ? doc.splitTextToSize(catatanBersih, CW - 24).slice(0, 3) : [];
+  const noteWrap = catatanBersih ? doc.splitTextToSize(catatanBersih, CW - 24).slice(0, 12) : [];
   const absenBoxH = 3 * 22 + 12 + (noteWrap.length ? 16 + noteWrap.length * 10 : 0);
   ensure(absenBoxH + 10);
   fillStrokeRect(doc, M, y, CW, absenBoxH, 10, C.tile, C.border, 0.6);

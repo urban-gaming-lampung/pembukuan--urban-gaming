@@ -35,7 +35,7 @@ interface InputProps {
   setRukoTutup: (v: string, d?: string) => void;
   catatan: string;
   setCatatan: (v: string) => void;
-  onCatatanFocus?: (e: React.FocusEvent<HTMLInputElement>) => void;
+  onCatatanFocus?: (e: React.FocusEvent<HTMLTextAreaElement>) => void;
   onReset?: () => void;
   onResetRukoBuka?: () => void;
   onResetRukoTutup?: () => void;
@@ -745,14 +745,14 @@ const Input: React.FC<InputProps> = ({
             <Icons.Note />
             <span>Catatan Tambahan</span>
           </label>
-          <input
+          <textarea
             data-fieldid="catatan"
-            type="text"
+            rows={2}
             value={catatan}
             onChange={(e) => setCatatan(e.target.value)}
             onFocus={onCatatanFocus}
             placeholder="Keterangan (misal: ada yang bon, kendala teknis, dll)"
-            className={`${inputStyle} mt-1`}
+            className="w-full mt-1 bg-transparent text-[16px] sm:text-subhead font-semibold text-label placeholder:text-label-3 placeholder:font-normal focus:outline-none leading-relaxed resize-y min-h-[48px]"
           />
         </div>
       </div>

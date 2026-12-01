@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { X, ShoppingCart, Plus, Minus, Trash2, PlusCircle, Sparkles, Pencil, Receipt, Clock, AlertTriangle, Package } from "lucide-react";
+import { X, ShoppingCart, Plus, Minus, Trash2, PlusCircle, Sparkles, Pencil, Receipt, Clock, AlertTriangle, Package, ClipboardCheck } from "lucide-react";
 import { collection, onSnapshot, query, addDoc, serverTimestamp, doc, setDoc, deleteDoc, deleteField } from "firebase/firestore";
 import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { db, storage, listGameDb } from "../lib/firebase";
@@ -9,8 +9,9 @@ import useStokData from "../hooks/useStokData";
 import type { StokItemValue } from "../hooks/useStokData";
 import PosCheckoutSheet from "./PosCheckoutSheet";
 import NotaDpSheet from "./NotaDpSheet";
+import NotaTandaJadiSheet from "./NotaTandaJadiSheet";
 import { StokRefSelect } from "./StokRefSelect";
-import { dipesanDari, hapusStokOtomatisBilaYatim, hariKeJatuhTempo, Kondisi, kondisiProduk, PILIH_SAAT_CHECKOUT, StokRef, stokBaruUntukProduk, useNotaDp } from "../lib/posSales";
+import { dipesanDari, hapusStokOtomatisBilaYatim, hariKeJatuhTempo, Kondisi, kondisiProduk, PILIH_SAAT_CHECKOUT, StokRef, stokBaruUntukProduk, useNotaDp, useNotaTandaJadi } from "../lib/posSales";
 import { usePsBonusFifo } from "../lib/barangJualan";
 import { alokasiBonusPsFifo } from "../lib/psBonusFifo";
 import KondisiSwitch from "./KondisiSwitch";
@@ -205,10 +206,13 @@ export default function POSModal({ open, onClose, isSuperAdminOrOwner, adminName
 
   // Nota DP (belum lunas): barangnya "dipesan" — stok belum berkurang
   const { list: notaDp } = useNotaDp();
+  // Nota Tanda Jadi (belum ada harga, mis. servis PS)
+  const { list: notaTandaJadi } = useNotaTandaJadi();
   const { batches: psBonusBatches } = usePsBonusFifo();
   const dipesan = useMemo(() => dipesanDari(notaDp), [notaDp]);
   const dpLewat = notaDp.filter((s) => (hariKeJatuhTempo(s.jatuhTempo) ?? 0) < 0).length;
   const [openDp, setOpenDp] = useState(false);
+  const [openTandaJadi, setOpenTandaJadi] = useState(false);
   const [toast, setToast] = useState("");
   useEffect(() => {
     if (!toast) return;
@@ -860,22 +864,32 @@ export default function POSModal({ open, onClose, isSuperAdminOrOwner, adminName
               <span className="hidden sm:inline">Kasir URBAN · Point of Sales</span>
             </h2>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <button
+              type="button"
+              onClick={() => setOpenTandaJadi(true)}
+              aria-label="Buat nota tanda jadi tanpa harga"
+              className="min-h-[36px] px-2.5 sm:px-3 flex items-center gap-1.5 rounded-full bg-tint/12 hover:bg-tint/18 text-tint text-caption sm:text-footnote font-semibold active:scale-95 transition"
+            >
+              <ClipboardCheck size={14} className="shrink-0" />
+              <span>Tanda Jadi</span>
+            </button>
             <button
               type="button"
               onClick={() => setOpenDp(true)}
-              aria-label={`Belum lunas, ${notaDp.length} nota DP`}
-              className="min-h-[36px] pl-3 pr-3 flex items-center gap-1.5 rounded-full bg-fill hover:brightness-95 dark:hover:brightness-110 text-label text-footnote font-semibold active:scale-95 transition"
+              aria-label={`Belum lunas, ${notaDp.length} nota DP, ${notaTandaJadi.length} nota tanda jadi`}
+              className="min-h-[36px] px-2.5 sm:px-3 flex items-center gap-1.5 rounded-full bg-fill hover:brightness-95 dark:hover:brightness-110 text-label text-caption sm:text-footnote font-semibold active:scale-95 transition"
             >
-              <Clock size={14} className="text-label-2" />
-              Belum Lunas
-              {notaDp.length > 0 && (
+              <Clock size={14} className="text-label-2 shrink-0" />
+              <span className="hidden sm:inline">Belum Lunas</span>
+              <span className="sm:hidden">DP</span>
+              {(notaDp.length + notaTandaJadi.length) > 0 && (
                 <span
                   className={`min-w-[20px] h-5 px-1.5 rounded-full text-white text-caption2 font-bold flex items-center justify-center tabular-nums ${
-                    dpLewat ? "bg-negative" : "bg-warning"
+                    dpLewat ? "bg-negative" : notaDp.length > 0 ? "bg-warning" : "bg-tint"
                   }`}
                 >
-                  {notaDp.length}
+                  {notaDp.length + notaTandaJadi.length}
                 </span>
               )}
             </button>
@@ -1689,9 +1703,17 @@ export default function POSModal({ open, onClose, isSuperAdminOrOwner, adminName
         open={openDp}
         onClose={() => setOpenDp(false)}
         list={notaDp}
+        tandaJadiList={notaTandaJadi}
         isOwner={isSuperAdminOrOwner}
         kasirNama={adminName}
         data={stokData}
+        onBuatTandaJadi={() => setOpenTandaJadi(true)}
+      />
+
+      <NotaTandaJadiSheet
+        open={openTandaJadi}
+        onClose={() => setOpenTandaJadi(false)}
+        kasirNama={adminName}
       />
 
       {/* Peringatan stok dipesan DP */}

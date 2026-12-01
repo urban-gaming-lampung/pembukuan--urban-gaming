@@ -1,12 +1,14 @@
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useState } from "react";
 import { createPortal } from "react-dom";
 import type JsPDF from "jspdf";
-import { Check, Copy, Download, ExternalLink, FileText, Lock, Share2 } from "lucide-react";
+import { Check, Copy, Download, ExternalLink, FileText, Lock, Package, Share2 } from "lucide-react";
 import { useTampilRincian } from "../lib/tampilRincian";
 import type { MasterStokCategories, StokData } from "../hooks/useStokData";
+import { dariYmd } from "../lib/dateLocal";
 import { rupiah } from "../lib/format";
 import { totalPemasukanHarian } from "../lib/keuangan";
 import { buatLaporanHarian } from "../lib/laporan";
+import { buildStokReport } from "../lib/stokReport";
 import { ambilDataAnalitikBulanan, type DataAnalitikBulananRaw } from "../lib/analitikBulanan";
 import { buildLaporanPdf, type PdfExportData } from "../lib/pdfReportBuilder";
 import { AKSEN_TILE, Button, IconBadge, MOTION, Notice, Pill, Sheet, Spinner, notify, tile, cx } from "../ui";
@@ -95,6 +97,31 @@ function preloadJsPdf(): Promise<typeof JsPDF> {
   return jsPdfLoading;
 }
 
+async function salinTeks(teks: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(teks);
+      return true;
+    }
+  } catch {
+    /* fallback execCommand */
+  }
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = teks;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    document.body.removeChild(ta);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   const kb = bytes / 1024;
@@ -129,21 +156,23 @@ function resolveSharePayload(file: File, tanggal: string): ShareData | null {
 }
 
 const PdfExporter = forwardRef<PdfExporterHandle, Props>(function PdfExporter(
-  { kualitasGambar, data, stokData, masterCategories, isSuperAdminOrOwner },
+  { kualitasGambar, data, stokData, masterCategories, isSuperAdminOrOwner, onStartExport, onEndExport },
   ref
 ) {
   const tampil = useTampilRincian();
   const [isGenerating, setIsGenerating] = useState(false);
   const [readyPdf, setReadyPdf] = useState<ReadyPdf | null>(null);
   const [sharingNow, setSharingNow] = useState(false);
-  const [copiedText, setCopiedText] = useState(false);
+  const [copiedRental, setCopiedRental] = useState(false);
+  const [copiedUsaha, setCopiedUsaha] = useState(false);
 
   const closeReadySheet = useCallback(() => {
     setReadyPdf((prev) => {
       if (prev?.blobUrl) URL.revokeObjectURL(prev.blobUrl);
       return null;
     });
-    setCopiedText(false);
+    setCopiedRental(false);
+    setCopiedUsaha(false);
   }, []);
 
   // Bersihkan Blob URL saat unmount agar ramah RAM di perangkat low-end
@@ -189,23 +218,49 @@ const PdfExporter = forwardRef<PdfExporterHandle, Props>(function PdfExporter(
     }
   }, [closeReadySheet, triggerDownload]);
 
-  const copyTextReport = useCallback(async () => {
-    try {
-      const text = buatLaporanHarian(data.history, data.tanggal, data);
-      await navigator.clipboard.writeText(text);
-      setCopiedText(true);
-      notify("Laporan teks WhatsApp disalin.", "positive");
-      setTimeout(() => setCopiedText(false), 2000);
-    } catch {
-      notify("Gagal menyalin teks laporan.", "warning");
+  const copyRentalReport = useCallback(async () => {
+    const text = buatLaporanHarian(data.history, data.tanggal, data);
+    const ok = await salinTeks(text);
+    if (!ok) {
+      notify("Gagal menyalin Laporan Rental.", "warning");
+      return;
     }
-  }, [data]);
+    setCopiedRental(true);
+    notify(
+      copiedUsaha
+        ? "Laporan Rental disalin. Kedua laporan tutup buku sudah lengkap."
+        : "Laporan Rental disalin. Jangan lupa salin Laporan Usaha.",
+      "positive"
+    );
+  }, [data, copiedUsaha]);
+
+  const copyUsahaReport = useCallback(async () => {
+    const anchor = dariYmd(data.tanggal) || new Date();
+    const text = buildStokReport(
+      masterCategories?.jualan || [],
+      (stokData?.jualan || {}) as Record<string, Record<string, { jumlah?: number; catatan?: string }>>,
+      anchor
+    );
+    const ok = await salinTeks(text);
+    if (!ok) {
+      notify("Gagal menyalin Laporan Usaha.", "warning");
+      return;
+    }
+    setCopiedUsaha(true);
+    notify(
+      copiedRental
+        ? "Laporan Usaha disalin. Kedua laporan tutup buku sudah lengkap."
+        : "Laporan Usaha disalin. Jangan lupa salin Laporan Rental.",
+      "positive"
+    );
+  }, [data.tanggal, masterCategories?.jualan, stokData?.jualan, copiedRental]);
 
   const shareOrOpenSheet = useCallback(async () => {
     const includeOwner = Boolean(isSuperAdminOrOwner);
     const analitikKey = `${data.tanggal}|${includeOwner ? 1 : 0}`;
     const hitAnalitik = getCachedAnalitik(analitikKey);
     const perluLoad = !cachedJsPdfCtor || !hitAnalitik;
+    onStartExport?.();
     if (perluLoad) setIsGenerating(true);
 
     try {
@@ -294,8 +349,9 @@ const PdfExporter = forwardRef<PdfExporterHandle, Props>(function PdfExporter(
       notify(`Gagal membuat PDF: ${err?.message || "Terjadi kesalahan"}`, "negative");
     } finally {
       setIsGenerating(false);
+      onEndExport?.();
     }
-  }, [data, stokData, masterCategories, kualitasGambar, tampil, isSuperAdminOrOwner]);
+  }, [data, stokData, masterCategories, kualitasGambar, tampil, isSuperAdminOrOwner, onStartExport, onEndExport]);
 
   useImperativeHandle(
     ref,
@@ -431,15 +487,34 @@ const PdfExporter = forwardRef<PdfExporterHandle, Props>(function PdfExporter(
                 </>
               )}
 
-              <Button
-                variant="tinted"
-                size="md"
-                block
-                icon={copiedText ? <Check /> : <Copy />}
-                onClick={copyTextReport}
-              >
-                {copiedText ? "Laporan Teks Disalin" : "Salin Laporan Teks WA"}
-              </Button>
+              <div className="pt-1 border-t border-sep space-y-2">
+                <div className="flex items-center justify-between text-caption text-label-2 px-0.5">
+                  <span className="font-medium">Salin laporan teks WA (wajib 2)</span>
+                  <span className="font-semibold tabular-nums">
+                    {(copiedRental ? 1 : 0) + (copiedUsaha ? 1 : 0)}/2
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <Button
+                    variant={copiedRental ? "gray" : "tinted"}
+                    size="md"
+                    block
+                    icon={copiedRental ? <Check className="text-positive" /> : <Copy />}
+                    onClick={copyRentalReport}
+                  >
+                    {copiedRental ? "Rental OK" : "Lap. Rental"}
+                  </Button>
+                  <Button
+                    variant={copiedUsaha ? "gray" : "tinted"}
+                    size="md"
+                    block
+                    icon={copiedUsaha ? <Check className="text-positive" /> : <Package />}
+                    onClick={copyUsahaReport}
+                  >
+                    {copiedUsaha ? "Usaha OK" : "Lap. Usaha"}
+                  </Button>
+                </div>
+              </div>
             </div>
           </div>
         )}

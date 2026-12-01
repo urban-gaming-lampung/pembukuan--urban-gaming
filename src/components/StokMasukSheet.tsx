@@ -1,13 +1,20 @@
 import React, { useMemo, useState } from "react";
-import { Gift, Minus, Plus } from "lucide-react";
+import { Check, Gift, Minus, Package, Plus } from "lucide-react";
 import useStokData, { type StokItemValue, type StokKategori } from "../hooks/useStokData";
 import {
-  BonusStikSpec, dariTukarTambah, hapusStokMasuk, KATEGORI_PENGELUARAN_STOK, ProdukJualan, StokMasuk, ubahStokMasuk, useProdukJualan,
+  BonusStikSpec,
+  dariTukarTambah,
+  hapusStokMasuk,
+  KATEGORI_PENGELUARAN_STOK,
+  ProdukJualan,
+  StokMasuk,
+  ubahStokMasuk,
+  useProdukJualan,
 } from "../lib/barangJualan";
 import { Kondisi, kondisiProduk, PILIH_SAAT_CHECKOUT, produkSubKategori, StokRef } from "../lib/posSales";
-import { isUnitPsBaruRef, sameBonusStik } from "../lib/psBonusFifo";
+import { inferPakaiBoxBonus, isUnitPsBaruRef, resolveKategoriStikBonus, sameBonusStik } from "../lib/psBonusFifo";
 import { rupiah } from "../lib/format";
-import { Button, Card, Footnote, konfirmasi, Notice, Sheet, Toggle } from "../ui";
+import { Button, Card, Footnote, konfirmasi, Notice, Pill, Sheet, Toggle } from "../ui";
 
 /** Angka saja dari input bebas ("01.500" -> "1500"). */
 export const digits = (s: string) => s.replace(/\D/g, "").replace(/^0+(?=\d)/, "");
@@ -26,7 +33,7 @@ export type StikOpsi = {
   connected: boolean;
 };
 
-/** Daftar produk stik berbayar di etalase untuk dipilih sebagai bonus pembelian PS Baru. */
+/** Daftar produk stik berbayar di etalase (dipertahankan untuk kompatibilitas modul lain). */
 export function buildStikOpsi(
   products: ProdukJualan[],
   cats: StokKategori[],
@@ -62,37 +69,57 @@ export function buildStikOpsi(
     });
 }
 
-export function resolveBonusStikSpec(
+/**
+ * Bangun aturan bonus stik PS Baru berbasis angka + Pakai Box / Tanpa Box.
+ * `stokRef.item` selalu `"*"` sehingga admin memilih warna stik saat checkout POS
+ * (mencegah kesalahan pilih variasi stik ketika menambahkan produk / stok masuk).
+ */
+export function buildBonusStikByBox(
   qty: number,
-  stikId: string,
-  stikList: StikOpsi[],
-  fallback?: BonusStikSpec | null
+  pakaiBox: boolean,
+  psNama: string,
+  cats: StokKategori[]
 ): BonusStikSpec | null {
   const n = Math.max(0, Math.round(Number(qty) || 0));
-  if (n <= 0 || !stikId) return null;
-  const found = stikList.find((x) => x.id === stikId);
-  if (found) {
-    return { produkId: found.id, produkNama: found.name, qty: n, stokRef: found.stokRef };
-  }
-  if (fallback && fallback.produkId === stikId) {
-    return { produkId: fallback.produkId, produkNama: fallback.produkNama, qty: n, stokRef: fallback.stokRef };
-  }
-  return null;
+  if (n <= 0) return null;
+  const resolved = resolveKategoriStikBonus(psNama, pakaiBox, cats);
+  return {
+    produkId: "",
+    produkNama: resolved.label,
+    qty: n,
+    pakaiBox,
+    stokRef: { kategori: resolved.kategori, item: PILIH_SAAT_CHECKOUT },
+  };
 }
 
-/** Pemilih jumlah & produk stik etalase sebagai bonus paket saat tambah / edit Stok Masuk PS Baru. */
+/**
+ * Pemilih bonus stik PS Baru: hanya angka jumlah bonus + ceklis "Pakai Box / Tanpa Box".
+ * Tanpa pilih variasi warna di sini — warna stik dipilih admin saat checkout POS.
+ */
 export const BonusStikPicker: React.FC<{
   qty: number;
   onQtyChange: (q: number) => void;
-  stikId: string;
-  onStikChange: (id: string) => void;
-  stikList: StikOpsi[];
-  fallback?: BonusStikSpec | null;
+  pakaiBox: boolean;
+  onPakaiBoxChange: (v: boolean) => void;
+  psNama: string;
+  cats: StokKategori[];
+  data: Record<string, Record<string, StokItemValue>>;
   suggestion?: BonusStikSpec | null;
-}> = ({ qty, onQtyChange, stikId, onStikChange, stikList, fallback, suggestion }) => {
-  const chosen = stikList.find((x) => x.id === stikId);
-  const hasFallbackOnly = !chosen && !!fallback && fallback.produkId === stikId;
-  const field = "w-full h-11 px-3.5 py-0 rounded-field bg-fill text-[16px] sm:text-subhead font-medium text-label focus:outline-none focus:bg-surface focus:ring-2 focus:ring-tint/35";
+  noteTambahan?: string;
+}> = ({ qty, onQtyChange, pakaiBox, onPakaiBoxChange, psNama, cats, data, suggestion, noteTambahan }) => {
+  const resolved = useMemo(
+    () => resolveKategoriStikBonus(psNama, pakaiBox, cats),
+    [psNama, pakaiBox, cats]
+  );
+
+  const stokTargetTotal = useMemo(() => {
+    const katObj = cats.find((c) => c.kategori === resolved.kategori);
+    if (!katObj) return null;
+    return katObj.items.reduce(
+      (s, it) => s + Math.max(0, Math.round(Number(data?.[resolved.kategori]?.[it]?.jumlah) || 0)),
+      0
+    );
+  }, [cats, data, resolved.kategori]);
 
   return (
     <div className="border-t border-sep pt-3 space-y-2.5">
@@ -103,7 +130,7 @@ export const BonusStikPicker: React.FC<{
             <span>Stik bonus penjualan</span>
           </div>
           <div className="text-caption text-label-2 leading-snug">
-            Bonus per 1 unit PS saat terjual di POS
+            Jumlah stik bonus per 1 unit PS (warna dipilih di POS)
           </div>
         </div>
         <div className="flex items-center gap-1 bg-fill rounded-full p-1 shrink-0">
@@ -133,55 +160,73 @@ export const BonusStikPicker: React.FC<{
         </div>
       </div>
 
-      {qty === 0 && suggestion && suggestion.qty > 0 && suggestion.produkId && (
+      {qty === 0 && suggestion && suggestion.qty > 0 && (
         <button
           type="button"
           onClick={() => {
             onQtyChange(suggestion.qty);
-            onStikChange(suggestion.produkId);
+            onPakaiBoxChange(inferPakaiBoxBonus(suggestion));
           }}
           className="inline-flex items-center gap-1.5 rounded-full bg-tint/10 text-tint px-3 py-1.5 text-caption font-semibold active:opacity-75"
         >
           <Gift className="w-3.5 h-3.5" />
-          Pakai sebelumnya: {suggestion.qty}× {suggestion.produkNama}
+          Pakai sebelumnya: {suggestion.qty} stik ({inferPakaiBoxBonus(suggestion) ? "Pakai Box" : "Tanpa Box"})
         </button>
       )}
 
       {qty > 0 && (
         <div className="space-y-2">
-          <div>
-            <span className="block text-footnote font-medium text-label-2 mb-1.5 px-0.5">Stik di etalase (otomatis BONUS Rp 0)</span>
-            <select
-              value={stikId}
-              onChange={(e) => onStikChange(e.target.value)}
-              className={`${field} ${stikId ? "" : "ring-1 ring-warning"}`}
+          {/* Ceklis / unceklis Pakai Box / Tanpa Box */}
+          <button
+            type="button"
+            role="checkbox"
+            aria-checked={pakaiBox}
+            onClick={() => onPakaiBoxChange(!pakaiBox)}
+            className={`w-full rounded-field px-3.5 py-3 flex items-center gap-3 text-left transition-colors ring-1 ${
+              pakaiBox
+                ? "bg-tint/[0.08] dark:bg-tint/15 ring-tint/30"
+                : "bg-fill/80 ring-edge hover:bg-fill"
+            }`}
+          >
+            <span
+              aria-hidden
+              className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[6px] border-2 transition-colors ${
+                pakaiBox
+                  ? "bg-tint border-tint text-white"
+                  : "border-label-3/60 bg-surface text-transparent"
+              }`}
             >
-              <option value="">Pilih produk stik etalase…</option>
-              {hasFallbackOnly && fallback && (
-                <option value={fallback.produkId}>{fallback.produkNama} (produk sudah dihapus)</option>
-              )}
-              {stikList.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name} ({s.kondisi === "BARU" ? "Baru" : "Seken"} · {s.stokLabel})
-                </option>
-              ))}
-            </select>
-          </div>
+              <Check className="h-3.5 w-3.5" strokeWidth={3} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-subhead font-semibold text-label">
+                  {pakaiBox ? "Pakai Box" : "Tanpa Box"}
+                </span>
+                <Pill tone={pakaiBox ? "tint" : "neutral"}>
+                  {pakaiBox ? "Ceklis · Pakai Box" : "Tidak diceklis · Tanpa Box"}
+                </Pill>
+              </div>
+              <div className="mt-0.5 text-caption text-label-2 flex items-center gap-1.5 flex-wrap">
+                <Package className="w-3 h-3 text-label-3 shrink-0" />
+                <span>Stok: <b className="text-label">{resolved.kategori}</b></span>
+                {stokTargetTotal !== null && (
+                  <span className="tabular-nums">· total {stokTargetTotal} ready</span>
+                )}
+              </div>
+            </div>
+          </button>
 
-          {chosen && !chosen.connected && (
+          {!resolved.adaDiMaster && (
             <Notice tone="warning">
-              Produk stik ini belum terhubung ke stok gudang, sehingga stok stik tidak akan berkurang saat PS terjual.
+              Kategori stok <b>{resolved.kategori}</b> belum ditemukan di master stok. Pastikan kategori stik tersedia agar stok bisa dipilih di POS.
             </Notice>
           )}
 
-          {chosen && (
-            <Footnote className="px-0.5 leading-snug">
-              Saat 1 unit PS terjual: <b className="text-label">+{qty}× {chosen.name}</b> otomatis ikut ke nota (<b className="text-tint">BONUS · Rp 0</b>),
-              {chosen.stokRef?.item === PILIH_SAAT_CHECKOUT
-                ? " kasir pilih warna saat checkout,"
-                : " tanpa klik kasir,"} stok &amp; modal FIFO stik ikut terpotong. Stok stik etalase tidak ditambah saat ini.
-            </Footnote>
-          )}
+          <Footnote className="px-0.5 leading-snug">
+            Saat 1 unit PS terjual: <b className="text-label">+{qty}× {resolved.label}</b> (<b className="text-tint">BONUS · Rp 0</b>). Admin memilih warna stik sendiri saat checkout POS sehingga variasi tidak salah potong.
+            {noteTambahan ? ` ${noteTambahan}` : ""}
+          </Footnote>
         </div>
       )}
     </div>
@@ -206,7 +251,6 @@ const StokMasukSheet: React.FC<{
   const { products } = useProdukJualan();
   const cats = Array.isArray(masterCategories?.jualan) ? masterCategories.jualan : [];
   const data = (stokState?.jualan || {}) as Record<string, Record<string, StokItemValue>>;
-  const stikList = useMemo(() => buildStikOpsi(products, cats, data), [products, cats, data]);
   const prod = products.find((p) => p.id === rec.produkId);
   const isPsBaru =
     isUnitPsBaruRef(rec) ||
@@ -217,7 +261,7 @@ const StokMasukSheet: React.FC<{
   const [tanggal, setTanggal] = useState(rec.tanggal);
   const [catat, setCatat] = useState(rec.catatPengeluaran);
   const [bonusQty, setBonusQty] = useState(rec.bonusStik?.qty || 0);
-  const [bonusStikId, setBonusStikId] = useState(rec.bonusStik?.produkId || "");
+  const [bonusPakaiBox, setBonusPakaiBox] = useState(() => inferPakaiBoxBonus(rec.bonusStik));
   const [ikutStok, setIkutStok] = useState(true);
   const [busy, setBusy] = useState<"" | "simpan" | "hapus">("");
   const [err, setErr] = useState("");
@@ -225,22 +269,21 @@ const StokMasukSheet: React.FC<{
   // Barang tukar tambah: jumlah, stok & nilainya mengikuti nota POS (hanya-baca di sini)
   const dariTukar = dariTukarTambah(rec);
   const modalN = Number(modal || 0);
-  const bonusSpec = isPsBaru ? resolveBonusStikSpec(bonusQty, bonusStikId, stikList, rec.bonusStik) : null;
+  const psNamaAcuan = produkNama || rec.produkNama || rec.item;
+  const bonusSpec = isPsBaru ? buildBonusStikByBox(bonusQty, bonusPakaiBox, psNamaAcuan, cats) : null;
   const selisih = qty - rec.qty;
   const berubah =
     qty !== rec.qty ||
     modalN !== rec.modalSatuan ||
     tanggal !== rec.tanggal ||
     catat !== rec.catatPengeluaran ||
-    (isPsBaru && !sameBonusStik(rec.bonusStik, bonusSpec)) ||
-    (isPsBaru && bonusQty > 0 && !bonusStikId);
+    (isPsBaru && !sameBonusStik(rec.bonusStik, bonusSpec));
   const stokSekarang = Math.max(0, Math.round(Number(data?.[rec.kategori]?.[rec.item]?.jumlah) || 0));
   const field = "w-full h-11 px-3.5 py-0 rounded-field bg-fill text-[16px] sm:text-subhead font-medium text-label placeholder:text-label-3 focus:outline-none focus:bg-surface focus:ring-2 focus:ring-tint/35";
 
   const simpan = async () => {
     setErr("");
     if (!(qty > 0)) return setErr("Jumlah minimal 1. Untuk membatalkan, pakai Hapus.");
-    if (isPsBaru && bonusQty > 0 && !bonusSpec) return setErr("Pilih stik di etalase untuk bonus paket PS Baru.");
     setBusy("simpan");
     try {
       const r = await ubahStokMasuk(
@@ -356,10 +399,11 @@ const StokMasukSheet: React.FC<{
               <BonusStikPicker
                 qty={bonusQty}
                 onQtyChange={setBonusQty}
-                stikId={bonusStikId}
-                onStikChange={setBonusStikId}
-                stikList={stikList}
-                fallback={rec.bonusStik}
+                pakaiBox={bonusPakaiBox}
+                onPakaiBoxChange={setBonusPakaiBox}
+                psNama={psNamaAcuan}
+                cats={cats}
+                data={data}
               />
             )}
           </Card>

@@ -6,7 +6,7 @@
  * 4. Perhitungan "Modal Sisa Tertahan" (Opsi A) & alokasi penyesuaian laba tukar tambah.
  */
 import { tanggalHariKerja } from "./dateLocal";
-import type { ModalInfo, ModalMap, ProdukJualan, StokMasuk } from "./barangJualan";
+import type { ModalInfo, ModalMap, ProdukJualan, PsBonusBatch, StokMasuk } from "./barangJualan";
 import type { TransaksiOwner } from "./keuangan";
 import type { PosItem, PosSale } from "./posSales";
 import type { TukarTambah } from "./tukarTambah";
@@ -440,6 +440,263 @@ export function hitungNilaiStokBatch(
   });
 
   return Math.round(total);
+}
+
+export type EstimasiKategoriStok = {
+  kategori: string;
+  unitReady: number;
+  nilaiModal: number;
+  potensiJual: number;
+  labaKotor: number;
+  marginKotor: number;
+  qtyTanpaModal: number;
+  qtyTanpaHarga: number;
+};
+
+export type RingkasanEstimasiLabaStok = {
+  totalUnitReady: number;
+  nilaiModalStok: number;
+  nilaiModalLengkap: number;
+  potensiNilaiJual: number;
+  potensiJualLengkap: number;
+  estimasiLabaKotor: number;
+  marginKotor: number;
+  bebanBonusStik: number;
+  qtyBonusStikTerikat: number;
+  biayaOperasional: number;
+  estimasiLabaBersih: number;
+  marginBersih: number;
+  qtyTanpaModal: number;
+  qtyTanpaHarga: number;
+  perKategori: EstimasiKategoriStok[];
+};
+
+/**
+ * Hitung estimasi nilai jual, laba kotor, dan laba bersih dari seluruh stok fisik ready di gudang (SSOT):
+ * - Nilai modal: batch FIFO terbaru (identik dengan `hitungNilaiStokBatch`), jatuh ke rata-rata `modalMap`.
+ * - Potensi jual: rata-rata harga jual produk yang terhubung ke stok fisik tsb.
+ * - Estimasi Laba Kotor: Potensi Nilai Jual (unit lengkap harga + modal) − Nilai Modal Stok (unit lengkap).
+ * - Estimasi Laba Bersih: Laba Kotor − Beban Bonus Stik PS Baru terikat (FIFO aktif) − Biaya Operasional Usaha bulan ini.
+ */
+export function hitungEstimasiLabaStok(params: {
+  semuaProduk: ProdukJualan[];
+  cats: StokKategori[];
+  data: Record<string, Record<string, StokItemValue>> | undefined;
+  modalMap: ModalMap;
+  stokMasukList: StokMasuk[];
+  psBonusBatches?: PsBonusBatch[];
+  biayaOperasional?: number;
+}): RingkasanEstimasiLabaStok {
+  const {
+    semuaProduk,
+    cats,
+    data,
+    modalMap,
+    stokMasukList,
+    psBonusBatches = [],
+    biayaOperasional = 0,
+  } = params;
+
+  const modalFallbackPerKey = new Map<string, number[]>();
+  const hargaJualPerKey = new Map<string, number[]>();
+  const hargaJualPerKat = new Map<string, number[]>();
+
+  semuaProduk.forEach((p) => {
+    const r = p.stokRef;
+    if (!r) return;
+    const info = modalMap[p.id];
+    const m = typeof info?.hargaModal === "number" ? info.hargaModal : null;
+    const h = Number(p.price) > 0 ? Math.round(Number(p.price)) : null;
+    const items = r.item === STOK_VARIAN_SEMUA ? cats.find((c) => c.kategori === r.kategori)?.items || [] : [r.item];
+    if (h !== null) {
+      hargaJualPerKat.set(r.kategori, [...(hargaJualPerKat.get(r.kategori) || []), h]);
+    }
+    items.forEach((it) => {
+      const k = kunci(r.kategori, it);
+      if (m !== null) modalFallbackPerKey.set(k, [...(modalFallbackPerKey.get(k) || []), m]);
+      if (h !== null) hargaJualPerKey.set(k, [...(hargaJualPerKey.get(k) || []), h]);
+    });
+  });
+
+  const allKeys = new Set<string>(modalFallbackPerKey.keys());
+  hargaJualPerKey.forEach((_, k) => allKeys.add(k));
+  Object.entries(data || {}).forEach(([kat, items]) => {
+    Object.keys(items || {}).forEach((it) => allKeys.add(kunci(kat, it)));
+  });
+
+  const batchesByKey = new Map<string, StokMasuk[]>();
+  urutkanStokMasukFifo(
+    stokMasukList.filter((b) => (Number(b.qty) || 0) > 0 && Number.isFinite(Number(b.modalSatuan)) && Number(b.modalSatuan) >= 0)
+  )
+    .reverse()
+    .forEach((b) => {
+      const k = kunci(b.kategori, b.item);
+      batchesByKey.set(k, [...(batchesByKey.get(k) || []), b]);
+    });
+
+  let totalUnitReady = 0;
+  let nilaiModalStok = 0;
+  let nilaiModalLengkap = 0;
+  let potensiNilaiJual = 0;
+  let potensiJualLengkap = 0;
+  let qtyTanpaModal = 0;
+  let qtyTanpaHarga = 0;
+
+  const katMap = new Map<string, EstimasiKategoriStok>();
+  const qtyPerKat = new Map<string, number>();
+
+  allKeys.forEach((k) => {
+    const [kat, it] = k.split("||");
+    const qty = Math.max(0, Math.round(Number(data?.[kat]?.[it]?.jumlah) || 0));
+    if (qty <= 0) return;
+
+    totalUnitReady += qty;
+    qtyPerKat.set(kat, (qtyPerKat.get(kat) || 0) + qty);
+
+    // Hitung modal per unit dari batch terbaru (sama persis dengan hitungNilaiStokBatch)
+    let need = qty;
+    let modalItem = 0;
+    let qtyBermodal = 0;
+
+    const batches = batchesByKey.get(k) || [];
+    for (const b of batches) {
+      if (!need) break;
+      const take = Math.min(need, Math.max(0, Math.round(Number(b.qty) || 0)));
+      if (take <= 0) continue;
+      modalItem += take * Math.round(Number(b.modalSatuan) || 0);
+      qtyBermodal += take;
+      need -= take;
+    }
+    if (need > 0) {
+      const ms = modalFallbackPerKey.get(k);
+      if (ms?.length) {
+        const avgM = ms.reduce((a, b) => a + b, 0) / ms.length;
+        modalItem += need * avgM;
+        qtyBermodal += need;
+        need = 0;
+      }
+    }
+
+    nilaiModalStok += modalItem;
+    const itemTanpaModal = Math.max(0, qty - qtyBermodal);
+    qtyTanpaModal += itemTanpaModal;
+
+    const hs = hargaJualPerKey.get(k);
+    const hargaSatuan = hs?.length ? hs.reduce((a, b) => a + b, 0) / hs.length : 0;
+    const jualItem = hargaSatuan > 0 ? qty * hargaSatuan : 0;
+    const itemTanpaHarga = hargaSatuan > 0 ? 0 : qty;
+    potensiNilaiJual += jualItem;
+    qtyTanpaHarga += itemTanpaHarga;
+
+    // Laba kotor hanya dari unit yang memiliki harga jual + harga modal lengkap
+    let modalLengkapItem = 0;
+    let jualLengkapItem = 0;
+    if (hargaSatuan > 0 && qtyBermodal > 0) {
+      modalLengkapItem = modalItem;
+      jualLengkapItem = qtyBermodal * hargaSatuan;
+      nilaiModalLengkap += modalLengkapItem;
+      potensiJualLengkap += jualLengkapItem;
+    }
+
+    const row = katMap.get(kat) || {
+      kategori: kat,
+      unitReady: 0,
+      nilaiModal: 0,
+      potensiJual: 0,
+      labaKotor: 0,
+      marginKotor: 0,
+      qtyTanpaModal: 0,
+      qtyTanpaHarga: 0,
+    };
+    row.unitReady += qty;
+    row.nilaiModal += modalItem;
+    row.potensiJual += jualItem;
+    row.labaKotor += jualLengkapItem - modalLengkapItem;
+    row.qtyTanpaModal += itemTanpaModal;
+    row.qtyTanpaHarga += itemTanpaHarga;
+    katMap.set(kat, row);
+  });
+
+  // Hitung beban stik bonus yang sudah terikat pada unit PS Baru aktif di ps_bonus_fifo:
+  // stik bonus tersebut berada di stok STIK (sudah dihitung di potensiNilaiJual), namun saat PS terjual
+  // stik diberikan gratis (Rp 0), sehingga potensi jualnya tidak menjadi kas masuk.
+  const bonusNeedPerKat = new Map<string, number>();
+  let qtyBonusStikTerikat = 0;
+  let bebanBonusStik = 0;
+
+  psBonusBatches.forEach((b) => {
+    const sisaPs = Math.max(0, Math.round(Number(b.rem) || 0));
+    const perUnit = Math.max(0, Math.round(Number(b.bonusStik?.qty) || 0));
+    if (sisaPs <= 0 || perUnit <= 0) return;
+    const stikQty = sisaPs * perUnit;
+    const katStik = b.bonusStik?.stokRef?.kategori || "";
+    const itemStik = b.bonusStik?.stokRef?.item || "";
+    if (!katStik) return;
+    qtyBonusStikTerikat += stikQty;
+
+    // Tentukan estimasi harga jual satuan stik bonus (spesifik item atau rata-rata kategori)
+    let hargaStik = 0;
+    if (itemStik && itemStik !== STOK_VARIAN_SEMUA) {
+      const hs = hargaJualPerKey.get(kunci(katStik, itemStik));
+      if (hs?.length) hargaStik = hs.reduce((a, x) => a + x, 0) / hs.length;
+    }
+    if (hargaStik <= 0) {
+      const hsKat = hargaJualPerKat.get(katStik);
+      if (hsKat?.length) hargaStik = hsKat.reduce((a, x) => a + x, 0) / hsKat.length;
+    }
+    const sudahDipakai = bonusNeedPerKat.get(katStik) || 0;
+    const stokKat = qtyPerKat.get(katStik) || 0;
+    const efektifQty = Math.max(0, Math.min(stikQty, stokKat - sudahDipakai));
+    bonusNeedPerKat.set(katStik, sudahDipakai + efektifQty);
+    if (hargaStik > 0 && efektifQty > 0) {
+      bebanBonusStik += efektifQty * hargaStik;
+    }
+  });
+
+  const modalRounded = Math.round(nilaiModalStok);
+  const modalLengkapRounded = Math.round(nilaiModalLengkap);
+  const jualRounded = Math.round(potensiNilaiJual);
+  const jualLengkapRounded = Math.round(potensiJualLengkap);
+  const labaKotor = Math.round(jualLengkapRounded - modalLengkapRounded);
+  const marginKotor = jualLengkapRounded > 0 ? (labaKotor / jualLengkapRounded) * 100 : 0;
+
+  const bonusRounded = Math.round(bebanBonusStik);
+  const opsRounded = Math.max(0, Math.round(Number(biayaOperasional) || 0));
+  const labaBersih = Math.round(labaKotor - bonusRounded - opsRounded);
+  const marginBersih = jualLengkapRounded > 0 ? (labaBersih / jualLengkapRounded) * 100 : 0;
+
+  const perKategori = Array.from(katMap.values())
+    .map((c) => {
+      const nm = Math.round(c.nilaiModal);
+      const pj = Math.round(c.potensiJual);
+      const lk = Math.round(c.labaKotor);
+      return {
+        ...c,
+        nilaiModal: nm,
+        potensiJual: pj,
+        labaKotor: lk,
+        marginKotor: pj > 0 ? (lk / pj) * 100 : 0,
+      };
+    })
+    .sort((a, b) => b.labaKotor - a.labaKotor);
+
+  return {
+    totalUnitReady,
+    nilaiModalStok: modalRounded,
+    nilaiModalLengkap: modalLengkapRounded,
+    potensiNilaiJual: jualRounded,
+    potensiJualLengkap: jualLengkapRounded,
+    estimasiLabaKotor: labaKotor,
+    marginKotor,
+    bebanBonusStik: bonusRounded,
+    qtyBonusStikTerikat,
+    biayaOperasional: opsRounded,
+    estimasiLabaBersih: labaBersih,
+    marginBersih,
+    qtyTanpaModal,
+    qtyTanpaHarga,
+    perKategori,
+  };
 }
 
 /** Opsi A: modal sisa tertahan = max(0, Total HPP Barang Keluar - Uang Dibayar Pembeli). */

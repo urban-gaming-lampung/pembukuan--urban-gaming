@@ -26,6 +26,7 @@ import {
   fmtHariTanggal,
   fmtJam,
   kelompokBooking,
+  labelLamaBooking,
   LABEL_STATUS,
   mulaiBooking,
   perluDiingatkan,
@@ -141,7 +142,7 @@ const BarisBooking: React.FC<{
           <span className="truncate">
             <strong className="font-semibold text-label">{b.jenisPS}</strong>
             {" · "}
-            {String(b.lamaSewa || "").toLowerCase()}
+            {labelLamaBooking(b).toLowerCase()}
           </span>
         </span>
 

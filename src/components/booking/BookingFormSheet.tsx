@@ -16,7 +16,9 @@ import {
   fmtHariTanggalLengkap,
   fmtJam,
   fmtRentangSingkat,
+  isLamaPilihSendiri,
   kirimRequestEditBooking,
+  LAMA_PILIH_SENDIRI,
   mulaiBooking,
   rentangBooking,
   simpanBooking,
@@ -30,6 +32,8 @@ type Draf = {
   wa: string;
   jenisPS: string;
   lamaSewa: string;
+  customDurasi: string;
+  customHarga: string;
   tanggal: string;
   jam: string;
   antar: boolean | null;
@@ -44,7 +48,7 @@ type Draf = {
 };
 
 const DRAF_KOSONG: Draf = {
-  nama: "", wa: "", jenisPS: "", lamaSewa: "", tanggal: "", jam: "", antar: null, alamat: "", ongkir: "",
+  nama: "", wa: "", jenisPS: "", lamaSewa: "", customDurasi: "", customHarga: "", tanggal: "", jam: "", antar: null, alamat: "", ongkir: "",
   dpMetode: "", dpNominal: "", dpBukti: "", catatan: "", teksAsli: "", sumber: "MANUAL",
 };
 
@@ -52,7 +56,9 @@ const dariBooking = (b: BookingSewa): Draf => ({
   nama: b.nama || "",
   wa: b.wa || "",
   jenisPS: b.jenisPS || "",
-  lamaSewa: b.lamaSewa || "",
+  lamaSewa: isLamaPilihSendiri(b.lamaSewa) ? LAMA_PILIH_SENDIRI : b.lamaSewa || "",
+  customDurasi: b.customDurasi ? String(b.customDurasi) : "",
+  customHarga: b.customHarga ? String(toInt(b.customHarga)) : "",
   tanggal: b.tanggal || "",
   jam: b.jam || "",
   antar: typeof b.antar === "boolean" ? b.antar : null,
@@ -130,8 +136,16 @@ const BookingFormSheet: React.FC<{
   }, [sewaTable.jenisOptions, d.jenisPS]);
   const lamaOptions = useMemo(() => {
     const o = sewaTable.lamaOptions;
-    return d.lamaSewa && !o.some((x) => x.toUpperCase() === d.lamaSewa.toUpperCase()) ? [...o, d.lamaSewa] : o;
+    const base =
+      d.lamaSewa &&
+      !isLamaPilihSendiri(d.lamaSewa) &&
+      !o.some((x) => x.toUpperCase() === d.lamaSewa.toUpperCase())
+        ? [...o, d.lamaSewa]
+        : o;
+    return base;
   }, [sewaTable.lamaOptions, d.lamaSewa]);
+
+  const pilihSendiri = isLamaPilihSendiri(d.lamaSewa);
 
   const baca = (teks: string) => {
     if (!teks.trim()) return;
@@ -168,11 +182,14 @@ const BookingFormSheet: React.FC<{
   };
 
   // ---- validasi
+  const customDurasiAngka = parseFloat(String(d.customDurasi || "").replace(",", "."));
   const salah = {
     nama: !d.nama.trim() ? "Isi nama penyewa" : "",
     wa: !rapikanWa(d.wa) ? "Isi No. WA" : !waValid(d.wa) ? "No. WA tidak valid (08xx, 10–13 digit)" : "",
     jenisPS: !d.jenisPS ? "Pilih jenis" : "",
     lamaSewa: !d.lamaSewa ? "Pilih lama sewa" : "",
+    customDurasi: pilihSendiri && (!Number.isFinite(customDurasiAngka) || customDurasiAngka <= 0) ? "Isi durasi (jam)" : "",
+    customHarga: pilihSendiri && toInt(d.customHarga) <= 0 ? "Isi harga sewa" : "",
     tanggal: !d.tanggal ? "Isi tanggal" : "",
     jam: !d.jam ? "Isi jam" : "",
     antar: d.antar === null ? "Pilih ambil di toko atau diantar" : "",
@@ -185,6 +202,8 @@ const BookingFormSheet: React.FC<{
     id: booking?.id,
     jenisPS: d.jenisPS,
     lamaSewa: d.lamaSewa,
+    customDurasi: pilihSendiri ? d.customDurasi : "",
+    customHarga: pilihSendiri ? toInt(d.customHarga) : 0,
     tanggal: d.tanggal,
     jam: d.jam,
     antar: !!d.antar,
@@ -195,7 +214,7 @@ const BookingFormSheet: React.FC<{
   const bentrok = useMemo(
     () => (d.jenisPS && d.tanggal && d.jam && d.lamaSewa ? cekBentrok(calon as any, { bookings, berjalan, kapasitas, now: Date.now() }) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [d.jenisPS, d.tanggal, d.jam, d.lamaSewa, bookings, berjalan, kapasitas, booking?.id]
+    [d.jenisPS, d.tanggal, d.jam, d.lamaSewa, d.customDurasi, bookings, berjalan, kapasitas, booking?.id]
   );
 
   const simpan = async () => {
@@ -226,6 +245,8 @@ const BookingFormSheet: React.FC<{
         wa,
         jenisPS: d.jenisPS,
         lamaSewa: d.lamaSewa,
+        customDurasi: pilihSendiri ? d.customDurasi.trim() : "",
+        customHarga: pilihSendiri ? toInt(d.customHarga) : 0,
         tanggal: d.tanggal,
         jam: d.jam,
         antar: !!d.antar,
@@ -253,6 +274,8 @@ const BookingFormSheet: React.FC<{
           rapikanWa(booking.wa) !== wa ||
           booking.jenisPS !== payload.jenisPS ||
           booking.lamaSewa !== payload.lamaSewa ||
+          String(booking.customDurasi || "").trim() !== String(payload.customDurasi || "").trim() ||
+          toInt(booking.customHarga) !== toInt(payload.customHarga) ||
           booking.tanggal !== payload.tanggal ||
           booking.jam !== payload.jam ||
           Boolean(booking.antar) !== Boolean(payload.antar) ||
@@ -388,17 +411,73 @@ const BookingFormSheet: React.FC<{
               </option>
             ))}
           </SelectField>
-          <SelectField label="Lama sewa" required value={d.lamaSewa} onChange={(e) => set("lamaSewa", e.target.value)} error={err("lamaSewa")}>
+          <SelectField
+            label="Lama sewa"
+            required
+            value={d.lamaSewa}
+            onChange={(e) => {
+              const v = e.target.value;
+              setD((x) => ({
+                ...x,
+                lamaSewa: v,
+                ...(isLamaPilihSendiri(v) ? {} : { customDurasi: "", customHarga: "" }),
+              }));
+            }}
+            error={err("lamaSewa")}
+          >
             <option value="">Pilih…</option>
             {lamaOptions.map((l) => (
               <option key={l} value={l}>
                 {l}
               </option>
             ))}
+            <option value={LAMA_PILIH_SENDIRI}>Pilih Sendiri</option>
           </SelectField>
           <TextField label="Tanggal ambil" required type="date" value={d.tanggal} onChange={(e) => set("tanggal", e.target.value)} error={err("tanggal")} />
           <TextField label="Jam ambil" required type="time" value={d.jam} onChange={(e) => set("jam", e.target.value)} error={err("jam")} />
         </section>
+
+        {pilihSendiri && (
+          <div className="rounded-tile apple-tile ring-1 ring-edge p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-caption font-semibold uppercase tracking-[0.06em] text-label-2">
+                Durasi &amp; harga pilih sendiri
+              </span>
+              <button
+                type="button"
+                onClick={() => setD((x) => ({ ...x, lamaSewa: "", customDurasi: "", customHarga: "" }))}
+                className="text-caption font-semibold text-tint hover:opacity-80 active:opacity-60"
+              >
+                Kembali ke daftar
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <TextField
+                label="Durasi"
+                required
+                inputMode="decimal"
+                placeholder="Misal: 18"
+                rightElement={<span className="text-caption font-semibold text-label-2">Jam</span>}
+                value={d.customDurasi}
+                onChange={(e) => set("customDurasi", e.target.value.replace(/[^0-9.,]/g, ""))}
+                error={err("customDurasi")}
+              />
+              <TextField
+                label="Harga sewa"
+                required
+                inputMode="numeric"
+                placeholder="0"
+                leftIcon={<span className="text-footnote font-semibold text-label-2">Rp</span>}
+                value={formatRibuanInput(d.customHarga)}
+                onChange={(e) => set("customHarga", e.target.value.replace(/\D/g, ""))}
+                error={err("customHarga")}
+              />
+            </div>
+            <Footnote>
+              Untuk tambahan jam atau harga diskon khusus. Saat Mulai sewa, durasi dan harga ini otomatis masuk ke Rincian Sewa (mode Isi Sendiri).
+            </Footnote>
+          </div>
+        )}
 
         {(() => {
           const r = d.tanggal && d.jam && d.lamaSewa ? rentangBooking(d) : null;
@@ -515,7 +594,9 @@ const BookingFormSheet: React.FC<{
                   ]
                     .filter(Boolean)
                     .join(" · ")
-                : "Harga tidak ada di tabel Edit Rincian — diisi saat mulai sewa."}
+                : pilihSendiri
+                  ? "Isi harga sewa khusus di bagian Pilih Sendiri di atas."
+                  : "Harga tidak ada di tabel Edit Rincian — diisi saat mulai sewa."}
             </div>
           </div>
         )}

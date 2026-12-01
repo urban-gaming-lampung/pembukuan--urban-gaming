@@ -32,6 +32,23 @@ import { getSewaPrice, type SewaTable } from "./priceLists";
 import { salamWaktu, TOLERANSI_KEMBALI_MENIT } from "./pengingatSewa";
 
 export const KOLEKSI_BOOKING = "booking_sewa";
+export const LAMA_PILIH_SENDIRI = "Pilih Sendiri";
+
+export const isLamaPilihSendiri = (lama?: string | null): boolean => {
+  const s = String(lama || "").trim().toLowerCase();
+  return s === "pilih sendiri" || s === "isi sendiri";
+};
+
+/** Label durasi ramah tampilan ("18 Jam" untuk Pilih Sendiri, atau nilai preset seperti "12 JAM"). */
+export function labelLamaBooking(b: Pick<BookingSewa, "lamaSewa" | "customDurasi">): string {
+  if (isLamaPilihSendiri(b.lamaSewa)) {
+    const raw = String(b.customDurasi || "").trim();
+    const num = parseFloat(raw.replace(",", "."));
+    if (Number.isFinite(num) && num > 0) return `${num} Jam`;
+    return LAMA_PILIH_SENDIRI;
+  }
+  return String(b.lamaSewa || "").trim();
+}
 
 export type StatusBooking = "BARU" | "KONFIRMASI" | "DIAMBIL" | "BATAL";
 export type JenisPesanBooking = "KONFIRMASI" | "PENGINGAT";
@@ -52,8 +69,12 @@ export type BookingSewa = {
   wa: string;
   /** Jenis sewa — pilihan sama dengan Rincian Sewa (mis. "PS4 + TV", "Hanya TV") */
   jenisPS: string;
-  /** Lama sewa — pilihan sama dengan Rincian Sewa (mis. "12 JAM", "3 HARI") */
+  /** Lama sewa — pilihan sama dengan Rincian Sewa (mis. "12 JAM", "3 HARI", atau "Pilih Sendiri") */
   lamaSewa: string;
+  /** Durasi kustom dalam jam saat lamaSewa === "Pilih Sendiri" (sama seperti _customDurasi di Rincian Sewa) */
+  customDurasi?: string;
+  /** Harga sewa dasar kustom sebelum ongkir saat lamaSewa === "Pilih Sendiri" (sama seperti _customBase di Rincian Sewa) */
+  customHarga?: number;
   /** Tanggal ambil (kalender, YYYY-MM-DD) */
   tanggal: string;
   /** Jam ambil HH:mm */
@@ -94,9 +115,12 @@ export function mulaiBooking(b: Pick<BookingSewa, "tanggal" | "jam">): number | 
 }
 
 /** Rentang pakai unit [mulai, selesai] (ms). Selesai = mulai + lama sewa. */
-export function rentangBooking(b: Pick<BookingSewa, "tanggal" | "jam" | "lamaSewa">): { mulai: number; selesai: number } | null {
+export function rentangBooking(b: Pick<BookingSewa, "tanggal" | "jam" | "lamaSewa" | "customDurasi">): { mulai: number; selesai: number } | null {
   const mulai = mulaiBooking(b);
-  const jam = jamDurasi({ lamaSewa: b.lamaSewa });
+  const jam = jamDurasi({
+    lamaSewa: isLamaPilihSendiri(b.lamaSewa) ? "Isi Sendiri" : b.lamaSewa,
+    _customDurasi: b.customDurasi,
+  });
   if (mulai === null || !jam) return null;
   return { mulai, selesai: mulai + jam * 3600000 };
 }
@@ -163,9 +187,9 @@ function waktuRamah(ms: number, now: number) {
 
 // ---------------------------------------------------------------- harga
 
-/** Perkiraan harga sewa (tabel harga Edit Rincian) + ongkir. 0 bila unit / durasi tidak ada di tabel. */
-export function estimasiHarga(b: Pick<BookingSewa, "jenisPS" | "lamaSewa" | "antar" | "ongkir">, sewa: SewaTable) {
-  const dasar = getSewaPrice(sewa, b.jenisPS, b.lamaSewa);
+/** Perkiraan harga sewa (tabel harga Edit Rincian atau customHarga jika Pilih Sendiri) + ongkir. */
+export function estimasiHarga(b: Pick<BookingSewa, "jenisPS" | "lamaSewa" | "customHarga" | "antar" | "ongkir">, sewa: SewaTable) {
+  const dasar = isLamaPilihSendiri(b.lamaSewa) ? toInt(b.customHarga) : getSewaPrice(sewa, b.jenisPS, b.lamaSewa);
   const ongkir = b.antar ? toInt(b.ongkir) : 0;
   return { dasar, ongkir, total: dasar + ongkir };
 }
@@ -358,7 +382,7 @@ export function bangunPemakaianUnit(o: {
  * Unit dengan kapasitas 0 (belum diatur owner) tidak dicek.
  */
 export function cekBentrok(
-  b: Pick<BookingSewa, "id" | "jenisPS" | "tanggal" | "jam" | "lamaSewa"> & { id?: string },
+  b: Pick<BookingSewa, "id" | "jenisPS" | "tanggal" | "jam" | "lamaSewa" | "customDurasi"> & { id?: string },
   o: { bookings: BookingSewa[]; berjalan: SewaBerjalan[]; kapasitas: Kapasitas; now: number }
 ): Bentrok[] {
   const r = rentangBooking(b);
@@ -639,7 +663,7 @@ const sapaan = (nama: string) => {
 export function pesanBooking(b: BookingSewa, jenis: JenisPesanBooking, now = Date.now()): string {
   const m = mulaiBooking(b);
   const kapan = m !== null ? waktuRamah(m, now) : "sesuai jadwal";
-  const unit = `*${b.jenisPS} · ${b.lamaSewa.toLowerCase()}*`;
+  const unit = `*${b.jenisPS} · ${labelLamaBooking(b).toLowerCase()}*`;
   const cara = b.antar ? "diantar ke alamat Kakak" : "diambil di toko";
   const dp = b.dp && b.dp.nominal > 0 ? `DP ${rpRapat(b.dp.nominal)} sudah kami terima. ` : "";
   const salam = `Selamat ${salamWaktu(new Date(now))} ${sapaan(b.nama)} 🙏🏻`;
@@ -914,16 +938,21 @@ export function useKapasitasUnit(): Kapasitas {
   return k;
 }
 
-const rapikanIsiBooking = (isi: IsiBooking) =>
-  bersihkan({
+const rapikanIsiBooking = (isi: IsiBooking) => {
+  const pilihSendiri = isLamaPilihSendiri(isi.lamaSewa);
+  return bersihkan({
     ...isi,
     nama: String(isi.nama || "").trim(),
     wa: rapikanWa(isi.wa),
+    lamaSewa: pilihSendiri ? LAMA_PILIH_SENDIRI : String(isi.lamaSewa || "").trim(),
+    customDurasi: pilihSendiri ? String(isi.customDurasi || "").trim() : "",
+    customHarga: pilihSendiri ? toInt(isi.customHarga) : 0,
     ongkir: isi.antar ? toInt(isi.ongkir) : 0,
     alamat: isi.antar ? String(isi.alamat || "").trim() : "",
     catatan: String(isi.catatan || "").trim(),
     dp: isi.dp && toInt(isi.dp.nominal) > 0 ? { ...isi.dp, nominal: toInt(isi.dp.nominal) } : null,
   });
+};
 
 export async function simpanBooking(isi: IsiBooking, id?: string): Promise<string> {
   const data = rapikanIsiBooking(isi);
@@ -1007,7 +1036,7 @@ export async function kirimRequestBatalBooking(
  * Seluruh data otomatis diisi dari rincian booking.
  */
 export function formatSalinBooking(
-  b: Pick<BookingSewa, "nama" | "wa" | "jenisPS" | "lamaSewa" | "tanggal" | "jam" | "antar" | "alamat">
+  b: Pick<BookingSewa, "nama" | "wa" | "jenisPS" | "lamaSewa" | "customDurasi" | "tanggal" | "jam" | "antar" | "alamat">
 ): string {
   const u = jenisUnit(b.jenisPS);
   const jenisPsTeks = u.hanyaTv ? "Hanya TV" : u.konsol || b.jenisPS || "-";
@@ -1021,7 +1050,7 @@ export function formatSalinBooking(
             ? "Hanya TV"
             : "Pakai TV"
           : "Tidak";
-  const lamaTeks = b.lamaSewa ? String(b.lamaSewa).trim().toLowerCase() : "-";
+  const lamaTeks = labelLamaBooking(b).toLowerCase() || "-";
   const m = mulaiBooking(b);
   const waktuTeks =
     m !== null
@@ -1288,12 +1317,23 @@ export function barisSewaDariBooking(
   o: { jamSekarang: string; lamaOptions: string[] }
 ): { sewa: Record<string, any> } {
   const dpNominal = b.dp ? toInt(b.dp.nominal) : 0;
-  const lamaAda = o.lamaOptions.some((x) => x.toUpperCase() === String(b.lamaSewa || "").toUpperCase());
-  const jamDurasiCustom = !lamaAda ? jamDurasi({ lamaSewa: b.lamaSewa }) : null;
+  const pilihSendiri = isLamaPilihSendiri(b.lamaSewa);
+  const lamaAda = !pilihSendiri && o.lamaOptions.some((x) => x.toUpperCase() === String(b.lamaSewa || "").toUpperCase());
+  const jamDurasiCustom = pilihSendiri
+    ? jamDurasi({ lamaSewa: "Isi Sendiri", _customDurasi: b.customDurasi })
+    : !lamaAda
+      ? jamDurasi({ lamaSewa: b.lamaSewa })
+      : null;
+  const customBase = pilihSendiri && toInt(b.customHarga) > 0 ? toInt(b.customHarga) : "";
   const sewa: Record<string, any> = {
     jenisPS: b.jenisPS,
-    lamaSewa: lamaAda ? b.lamaSewa : jamDurasiCustom ? "Isi Sendiri" : "",
-    ...(jamDurasiCustom ? { _customDurasi: String(jamDurasiCustom) } : {}),
+    lamaSewa: lamaAda ? b.lamaSewa : pilihSendiri || jamDurasiCustom ? "Isi Sendiri" : "",
+    ...(pilihSendiri && b.customDurasi
+      ? { _customDurasi: String(b.customDurasi).trim() }
+      : jamDurasiCustom
+        ? { _customDurasi: String(jamDurasiCustom) }
+        : {}),
+    ...(customBase ? { _customBase: customBase } : {}),
     jamMasukSewa: o.jamSekarang,
     ket: b.nama,
     waPenyewa: b.wa,
