@@ -155,8 +155,8 @@ export default function InputStokJualan() {
 
   const modalOf = (id: string) => modalMap[id]?.hargaModal ?? null;
 
-  // Barang di stok yang belum dipakai produk mana pun
-  const yatim = useMemo(() => {
+  // Barang di stok aktif yang belum dipakai produk mana pun (semua kondisi + kondisi aktif)
+  const yatimSemua = useMemo(() => {
     if (!loaded || !masterLoaded) return [];
     const dipakai = new Set<string>();
     semuaProduk.forEach((p) => {
@@ -167,10 +167,14 @@ export default function InputStokJualan() {
     });
     const out: StokRef[] = [];
     cats.forEach((c) => c.items.forEach((it) => {
-      if (!dipakai.has(`${c.kategori}||${it}`) && kondisiStok(c.kategori, it, semuaProduk) === kondisi) out.push({ kategori: c.kategori, item: it });
+      if (!dipakai.has(`${c.kategori}||${it}`)) out.push({ kategori: c.kategori, item: it });
     }));
     return out;
-  }, [loaded, masterLoaded, semuaProduk, cats, kondisi]);
+  }, [loaded, masterLoaded, semuaProduk, cats]);
+  const yatim = useMemo(
+    () => yatimSemua.filter((r) => kondisiStok(r.kategori, r.item, semuaProduk) === kondisi),
+    [yatimSemua, semuaProduk, kondisi]
+  );
 
   // Biaya operasional usaha bulan ini (non-belanja-stok) untuk hitung estimasi laba bersih
   const ownerExpensesBulanIni = useTransaksiOwner("PENGELUARAN", "Bulan Ini", new Date().getMonth() + 1, "", "");
@@ -239,16 +243,14 @@ export default function InputStokJualan() {
   const chips: { key: Filter; label: string; n?: number; warn?: boolean }[] = [
     { key: "semua", label: "Semua", n: products.length },
     ...SUBS.map((s) => ({ key: s.key as Filter, label: s.label, n: products.filter((p) => subOf(p) === s.key).length })).filter((c) => c.n > 0 || filter === c.key),
-    { key: "tanpaModal", label: "Tanpa modal", n: tanpaModal.length, warn: tanpaModal.length > 0 },
+    { key: "tanpaModal", label: "Tanpa modal", n: tanpaModalSemua.length, warn: tanpaModalSemua.length > 0 },
     { key: "konfirmasi", label: "Konfirmasi stok", n: konfirmasiCount, warn: konfirmasiCount > 0 },
-    { key: "yatim", label: "Stok tanpa produk", n: yatim.length, warn: yatim.length > 0 },
+    { key: "yatim", label: "Stok tanpa produk", n: yatimSemua.length, warn: yatimSemua.length > 0 },
   ];
 
   const renderProdukRow = (p: ProdukJualan) => {
-    const stokQty =
-      p.stokRef && p.stokRef.item !== PILIH_SAAT_CHECKOUT
-        ? Math.max(0, Math.round(Number(data?.[p.stokRef.kategori]?.[p.stokRef.item]?.jumlah) || 0))
-        : undefined;
+    const svRow = stokView(p.stokRef, cats, data, minMap);
+    const stokQty = typeof svRow.n === "number" ? svRow.n : undefined;
     const ringModal = ringkasanModalAktifProduk(p.id, stokMasukList, stokQty, modalOf(p.id));
     const m = ringModal ? ringModal.modalSatuan : modalOf(p.id);
     const batchN = ringModal && ringModal.batches.length > 1 ? ringModal.batches.length : 0;
@@ -275,7 +277,7 @@ export default function InputStokJualan() {
             )}
           </div>
         </div>
-        <StokPill v={stokView(p.stokRef, cats, data, minMap)} />
+        <StokPill v={svRow} />
         <ChevronRight className="w-4 h-4 text-label-3 shrink-0" />
       </button>
     );
@@ -404,13 +406,24 @@ export default function InputStokJualan() {
           </div>
         )}
 
-        {(estimasiLaba.qtyTanpaModal > 0 || estimasiLaba.qtyTanpaHarga > 0) && (
-          <Footnote className="mt-2.5">
-            {estimasiLaba.qtyTanpaModal > 0 ? `${estimasiLaba.qtyTanpaModal} unit belum punya harga modal` : ""}
-            {estimasiLaba.qtyTanpaModal > 0 && estimasiLaba.qtyTanpaHarga > 0 ? " · " : ""}
-            {estimasiLaba.qtyTanpaHarga > 0 ? `${estimasiLaba.qtyTanpaHarga} unit belum terhubung ke produk harga jual` : ""}
-            {" — dikecualikan dari hitungan margin agar estimasi tetap akurat."}
-          </Footnote>
+        {loaded && stokLoaded && masterLoaded && estimasiLaba.itemBelumLengkap.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setBukaRincianLaba(true)}
+            className="mt-2.5 w-full rounded-field bg-warning/10 ring-1 ring-warning/25 px-3 py-2 flex items-center gap-2.5 text-left transition-opacity active:opacity-75"
+          >
+            <AlertTriangle className="h-4 w-4 shrink-0 text-warning" />
+            <span className="min-w-0 flex-1 text-caption leading-snug text-label-2">
+              <b className="font-semibold text-label">{estimasiLaba.itemBelumLengkap.length} barang stok</b>
+              {" ("}
+              {estimasiLaba.qtyTanpaModal > 0 ? `${estimasiLaba.qtyTanpaModal} unit tanpa modal` : ""}
+              {estimasiLaba.qtyTanpaModal > 0 && estimasiLaba.qtyTanpaHarga > 0 ? " · " : ""}
+              {estimasiLaba.qtyTanpaHarga > 0 ? `${estimasiLaba.qtyTanpaHarga} unit belum punya produk POS` : ""}
+              {") belum masuk hitungan margin. "}
+              <span className="font-semibold text-tint">Lihat daftar</span>
+            </span>
+            <ChevronRight className="h-4 w-4 shrink-0 text-label-3" aria-hidden />
+          </button>
         )}
       </Card>
 
@@ -419,7 +432,7 @@ export default function InputStokJualan() {
         open={bukaRincianLaba}
         onClose={() => setBukaRincianLaba(false)}
         title="Rincian estimasi laba stok"
-        subtitle={`Seluruh stok jualan ready (${estimasiLaba.totalUnitReady} unit)`}
+        subtitle={`Seluruh stok aktif ready (${estimasiLaba.totalUnitReady} unit)`}
         icon={<Wallet />}
         iconColor="green"
         size="md"
@@ -476,6 +489,83 @@ export default function InputStokJualan() {
             </LineList>
           </ListGroup>
 
+          {estimasiLaba.itemBelumLengkap.length > 0 && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between px-1">
+                <Eyebrow>Perlu dilengkapi ({estimasiLaba.itemBelumLengkap.length} barang)</Eyebrow>
+                <Pill tone="warning">Dikecualikan dari margin</Pill>
+              </div>
+              <div className="overflow-hidden rounded-tile apple-tile ring-1 ring-warning/30 divide-y divide-sep">
+                {estimasiLaba.itemBelumLengkap.map((it) => {
+                  const refItem: StokRef = { kategori: it.kategori, item: it.item };
+                  const prodMatch = it.produkId ? semuaProduk.find((x) => x.id === it.produkId) : undefined;
+                  return (
+                    <div key={kunciStok(refItem)} className="px-3.5 py-2.5 space-y-2">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <div className="text-subhead font-semibold text-label leading-snug truncate">{it.item}</div>
+                          <div className="text-caption text-label-2 truncate">
+                            {it.kategori} · <span className="font-semibold text-label tabular-nums">{it.qty} unit</span>
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap justify-end gap-1 shrink-0">
+                          {it.tanpaHarga && <Pill tone="warning">Belum ada produk POS</Pill>}
+                          {it.tanpaModal && <Pill tone="negative">Modal kosong</Pill>}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {it.tanpaHarga ? (
+                          <>
+                            <Button
+                              variant="tinted"
+                              size="sm"
+                              onClick={() => {
+                                setBukaRincianLaba(false);
+                                setEditor({
+                                  produk: null,
+                                  nama: it.item,
+                                  stokRef: refItem,
+                                  sub: subDariKategori(it.kategori, it.item),
+                                  kondisi: kondisiStok(it.kategori, it.item, semuaProduk),
+                                });
+                              }}
+                            >
+                              Jadikan produk POS
+                            </Button>
+                            <Button
+                              variant="destructive"
+                              size="sm"
+                              onClick={() => {
+                                setBukaRincianLaba(false);
+                                hapusYatim(refItem);
+                              }}
+                            >
+                              Hapus stok
+                            </Button>
+                          </>
+                        ) : prodMatch ? (
+                          <Button
+                            variant="tinted"
+                            size="sm"
+                            onClick={() => {
+                              setBukaRincianLaba(false);
+                              setEditor({ produk: prodMatch });
+                            }}
+                          >
+                            Isi harga modal
+                          </Button>
+                        ) : null}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <Footnote className="px-1">
+                Barang di atas masih tercatat ready di Master Stok, namun belum terhubung ke produk harga jual atau belum memiliki harga modal.
+              </Footnote>
+            </div>
+          )}
+
           {estimasiLaba.perKategori.length > 0 && (
             <div className="space-y-2">
               <div className="px-1">
@@ -493,7 +583,7 @@ export default function InputStokJualan() {
                     <div className="shrink-0 text-right tabular-nums">
                       <Amount value={c.labaKotor} size="subhead" tone="auto" signed />
                       <div className="text-caption2 text-label-3">
-                        {c.potensiJual > 0 ? `Margin ${persen(c.marginKotor)}` : "Tanpa harga"}
+                        {c.potensiJualLengkap > 0 ? `Margin ${persen(c.marginKotor)}` : "Belum lengkap"}
                       </div>
                     </div>
                   </div>
@@ -503,7 +593,7 @@ export default function InputStokJualan() {
           )}
 
           <Footnote>
-            Estimasi laba kotor = potensi nilai jual − nilai modal stok untuk unit yang memiliki harga jual dan modal. Estimasi laba bersih memperhitungkan stik bonus PS Baru yang diberikan gratis saat unit terjual serta biaya operasional usaha berjalan bulan ini.
+            Estimasi hanya menghitung barang aktif di Master Inventaris (seragam dengan menu Stok &amp; Laporan Usaha). Estimasi laba bersih memperhitungkan stik bonus PS Baru pada unit fisik ready serta biaya operasional usaha berjalan bulan ini.
           </Footnote>
         </div>
       </Sheet>
@@ -569,7 +659,16 @@ export default function InputStokJualan() {
             <button
               key={c.key}
               type="button"
-              onClick={() => setFilter(c.key)}
+              onClick={() => {
+                if (c.key === "yatim" && !yatim.length && yatimSemua.length) {
+                  const lain: Kondisi = kondisi === "BARU" ? "SEKEN" : "BARU";
+                  if (yatimSemua.some((r) => kondisiStok(r.kategori, r.item, semuaProduk) === lain)) setKondisi(lain);
+                } else if (c.key === "tanpaModal" && !tanpaModal.length && tanpaModalSemua.length) {
+                  const lain: Kondisi = kondisi === "BARU" ? "SEKEN" : "BARU";
+                  if (tanpaModalSemua.some((p) => kondisiProduk(p) === lain)) setKondisi(lain);
+                }
+                setFilter(c.key);
+              }}
               className={`shrink-0 hit-44 h-9 px-3.5 rounded-full text-footnote font-semibold border transition-colors ${
                 aktif
                   ? "bg-action text-action-label border-action"

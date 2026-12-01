@@ -6,7 +6,7 @@ import { buildStokRows, fmtWaktu, parseLastEdit, useMinStok, StokRow, kunciStok 
 import {
   barisPerangkat, kategoriBarangRental, labelKategoriRental, GrupPerangkat, LABEL_GRUP, isKategoriMonitoring, isKategoriDihapus, isKategoriJajanan,
 } from "../lib/stokRental";
-import { Button, Card, EmptyState, Eyebrow, Pill, Sheet } from "../ui";
+import { Button, Card, EmptyState, Eyebrow, notify, Pill, Sheet } from "../ui";
 import { KartuStok, StatusChip, StepperStok, TileStok, DOT_STATUS } from "./common/StokUI";
 
 /**
@@ -173,8 +173,12 @@ const TambahBarangRental: React.FC<{ kategori: string[]; onClose: () => void; on
     setSaving(true);
     const ok = await onAdd(katFinal, nama.trim());
     setSaving(false);
-    if (ok) onClose();
-    else alert("Barang sudah ada di kategori ini atau gagal menyimpan.");
+    if (ok) {
+      notify("Barang rental ditambahkan", "positive");
+      onClose();
+    } else {
+      notify("Barang sudah ada di kategori ini atau gagal menyimpan.", "warning");
+    }
   };
 
   const input = "w-full h-11 px-3.5 rounded-field bg-fill text-[16px] sm:text-subhead font-medium text-label placeholder:text-label-3 focus:outline-none focus:bg-surface focus:ring-2 focus:ring-tint/35";

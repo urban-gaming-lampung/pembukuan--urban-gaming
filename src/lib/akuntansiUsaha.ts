@@ -377,8 +377,10 @@ export function ringkasanModalAktifProduk(
 }
 
 /**
- * Hitung total nilai modal seluruh stok fisik di gudang menggunakan batch terbaru per `(kategori, item)`,
- * jatuh ke rata-rata `modalMap` produk yang terhubung bila stok fisik melebihi total catatan `stok_masuk`.
+ * Hitung total nilai modal seluruh stok fisik aktif di gudang (sesuai Master Inventaris `cats`)
+ * menggunakan batch terbaru per `(kategori, item)`, jatuh ke rata-rata `modalMap` produk yang terhubung
+ * bila stok fisik melebihi total catatan `stok_masuk`.
+ * Item lama di `data` yang sudah dihapus dari Master Inventaris (`cats`) dikecualikan agar tidak menjadi stok hantu.
  */
 export function hitungNilaiStokBatch(
   semuaProduk: ProdukJualan[],
@@ -387,6 +389,13 @@ export function hitungNilaiStokBatch(
   modalMap: ModalMap,
   stokMasukList: StokMasuk[]
 ): number {
+  // Hanya hitung barang aktif yang terdaftar di Master Inventaris (seragam dengan tabel Stok & Laporan Usaha)
+  const activeMasterKeys = new Set<string>();
+  (cats || []).forEach((c) => {
+    (c.items || []).forEach((it) => activeMasterKeys.add(kunci(c.kategori, it)));
+  });
+  if (activeMasterKeys.size === 0) return 0;
+
   const modalFallbackPerKey = new Map<string, number[]>();
   semuaProduk.forEach((p) => {
     const info = modalMap[p.id];
@@ -396,14 +405,9 @@ export function hitungNilaiStokBatch(
     const items = r.item === STOK_VARIAN_SEMUA ? cats.find((c) => c.kategori === r.kategori)?.items || [] : [r.item];
     items.forEach((it) => {
       const k = kunci(r.kategori, it);
+      if (!activeMasterKeys.has(k)) return;
       modalFallbackPerKey.set(k, [...(modalFallbackPerKey.get(k) || []), m]);
     });
-  });
-
-  // Semua item fisik yang punya stok di `data` atau minimal ada di `modalFallbackPerKey` / `stokMasukList`
-  const allKeys = new Set<string>(modalFallbackPerKey.keys());
-  Object.entries(data || {}).forEach(([kat, items]) => {
-    Object.keys(items || {}).forEach((it) => allKeys.add(kunci(kat, it)));
   });
 
   const batchesByKey = new Map<string, StokMasuk[]>();
@@ -413,11 +417,12 @@ export function hitungNilaiStokBatch(
     .reverse()
     .forEach((b) => {
       const k = kunci(b.kategori, b.item);
+      if (!activeMasterKeys.has(k)) return;
       batchesByKey.set(k, [...(batchesByKey.get(k) || []), b]);
     });
 
   let total = 0;
-  allKeys.forEach((k) => {
+  activeMasterKeys.forEach((k) => {
     const [kat, it] = k.split("||");
     let need = Math.max(0, Math.round(Number(data?.[kat]?.[it]?.jumlah) || 0));
     if (need <= 0) return;
@@ -447,10 +452,23 @@ export type EstimasiKategoriStok = {
   unitReady: number;
   nilaiModal: number;
   potensiJual: number;
+  potensiJualLengkap: number;
   labaKotor: number;
   marginKotor: number;
   qtyTanpaModal: number;
   qtyTanpaHarga: number;
+};
+
+export type ItemStokBelumLengkap = {
+  kategori: string;
+  item: string;
+  qty: number;
+  tanpaModal: boolean;
+  tanpaHarga: boolean;
+  qtyTanpaModal: number;
+  /** ID & nama produk POS bila sudah terhubung tetapi harga modalnya belum diisi */
+  produkId?: string;
+  produkNama?: string;
 };
 
 export type RingkasanEstimasiLabaStok = {
@@ -468,15 +486,17 @@ export type RingkasanEstimasiLabaStok = {
   marginBersih: number;
   qtyTanpaModal: number;
   qtyTanpaHarga: number;
+  itemBelumLengkap: ItemStokBelumLengkap[];
   perKategori: EstimasiKategoriStok[];
 };
 
 /**
- * Hitung estimasi nilai jual, laba kotor, dan laba bersih dari seluruh stok fisik ready di gudang (SSOT):
+ * Hitung estimasi nilai jual, laba kotor, dan laba bersih dari seluruh stok fisik aktif di gudang (SSOT):
+ * - Hanya memindai barang aktif di Master Inventaris (`cats`) agar stok lama yang sudah dihapus tidak ikut terhitung.
  * - Nilai modal: batch FIFO terbaru (identik dengan `hitungNilaiStokBatch`), jatuh ke rata-rata `modalMap`.
  * - Potensi jual: rata-rata harga jual produk yang terhubung ke stok fisik tsb.
  * - Estimasi Laba Kotor: Potensi Nilai Jual (unit lengkap harga + modal) − Nilai Modal Stok (unit lengkap).
- * - Estimasi Laba Bersih: Laba Kotor − Beban Bonus Stik PS Baru terikat (FIFO aktif) − Biaya Operasional Usaha bulan ini.
+ * - Estimasi Laba Bersih: Laba Kotor − Beban Bonus Stik PS Baru terikat (dibatasi sisa fisik PS & stok stik ready) − Biaya Operasional Usaha bulan ini.
  */
 export function hitungEstimasiLabaStok(params: {
   semuaProduk: ProdukJualan[];
@@ -497,9 +517,16 @@ export function hitungEstimasiLabaStok(params: {
     biayaOperasional = 0,
   } = params;
 
+  // Saring ketat ke Master Inventaris aktif (seragam dengan tabel Stok Jualan & Laporan Usaha)
+  const activeMasterKeys = new Set<string>();
+  (cats || []).forEach((c) => {
+    (c.items || []).forEach((it) => activeMasterKeys.add(kunci(c.kategori, it)));
+  });
+
   const modalFallbackPerKey = new Map<string, number[]>();
   const hargaJualPerKey = new Map<string, number[]>();
   const hargaJualPerKat = new Map<string, number[]>();
+  const produkPerKey = new Map<string, ProdukJualan>();
 
   semuaProduk.forEach((p) => {
     const r = p.stokRef;
@@ -513,15 +540,11 @@ export function hitungEstimasiLabaStok(params: {
     }
     items.forEach((it) => {
       const k = kunci(r.kategori, it);
+      if (!activeMasterKeys.has(k)) return;
+      if (!produkPerKey.has(k)) produkPerKey.set(k, p);
       if (m !== null) modalFallbackPerKey.set(k, [...(modalFallbackPerKey.get(k) || []), m]);
       if (h !== null) hargaJualPerKey.set(k, [...(hargaJualPerKey.get(k) || []), h]);
     });
-  });
-
-  const allKeys = new Set<string>(modalFallbackPerKey.keys());
-  hargaJualPerKey.forEach((_, k) => allKeys.add(k));
-  Object.entries(data || {}).forEach(([kat, items]) => {
-    Object.keys(items || {}).forEach((it) => allKeys.add(kunci(kat, it)));
   });
 
   const batchesByKey = new Map<string, StokMasuk[]>();
@@ -531,6 +554,7 @@ export function hitungEstimasiLabaStok(params: {
     .reverse()
     .forEach((b) => {
       const k = kunci(b.kategori, b.item);
+      if (!activeMasterKeys.has(k)) return;
       batchesByKey.set(k, [...(batchesByKey.get(k) || []), b]);
     });
 
@@ -544,13 +568,16 @@ export function hitungEstimasiLabaStok(params: {
 
   const katMap = new Map<string, EstimasiKategoriStok>();
   const qtyPerKat = new Map<string, number>();
+  const qtyPerKey = new Map<string, number>();
+  const itemBelumLengkap: ItemStokBelumLengkap[] = [];
 
-  allKeys.forEach((k) => {
+  activeMasterKeys.forEach((k) => {
     const [kat, it] = k.split("||");
     const qty = Math.max(0, Math.round(Number(data?.[kat]?.[it]?.jumlah) || 0));
     if (qty <= 0) return;
 
     totalUnitReady += qty;
+    qtyPerKey.set(k, qty);
     qtyPerKat.set(kat, (qtyPerKat.get(kat) || 0) + qty);
 
     // Hitung modal per unit dari batch terbaru (sama persis dengan hitungNilaiStokBatch)
@@ -588,6 +615,19 @@ export function hitungEstimasiLabaStok(params: {
     potensiNilaiJual += jualItem;
     qtyTanpaHarga += itemTanpaHarga;
 
+    if (itemTanpaModal > 0 || itemTanpaHarga > 0) {
+      const linked = produkPerKey.get(k);
+      itemBelumLengkap.push({
+        kategori: kat,
+        item: it,
+        qty,
+        tanpaModal: itemTanpaModal > 0,
+        tanpaHarga: itemTanpaHarga > 0,
+        qtyTanpaModal: itemTanpaModal,
+        ...(linked ? { produkId: linked.id, produkNama: linked.name } : {}),
+      });
+    }
+
     // Laba kotor hanya dari unit yang memiliki harga jual + harga modal lengkap
     let modalLengkapItem = 0;
     let jualLengkapItem = 0;
@@ -603,6 +643,7 @@ export function hitungEstimasiLabaStok(params: {
       unitReady: 0,
       nilaiModal: 0,
       potensiJual: 0,
+      potensiJualLengkap: 0,
       labaKotor: 0,
       marginKotor: 0,
       qtyTanpaModal: 0,
@@ -611,23 +652,28 @@ export function hitungEstimasiLabaStok(params: {
     row.unitReady += qty;
     row.nilaiModal += modalItem;
     row.potensiJual += jualItem;
+    row.potensiJualLengkap += jualLengkapItem;
     row.labaKotor += jualLengkapItem - modalLengkapItem;
     row.qtyTanpaModal += itemTanpaModal;
     row.qtyTanpaHarga += itemTanpaHarga;
     katMap.set(kat, row);
   });
 
-  // Hitung beban stik bonus yang sudah terikat pada unit PS Baru aktif di ps_bonus_fifo:
-  // stik bonus tersebut berada di stok STIK (sudah dihitung di potensiNilaiJual), namun saat PS terjual
-  // stik diberikan gratis (Rp 0), sehingga potensi jualnya tidak menjadi kas masuk.
+  // Hitung beban stik bonus yang terikat pada unit PS Baru aktif di ps_bonus_fifo:
+  // dibatasi oleh sisa fisik unit PS Baru yang benar-benar ready dan stok stik ready di kategori tujuan.
   const bonusNeedPerKat = new Map<string, number>();
+  const sisaPsFisikPerKey = new Map<string, number>(qtyPerKey);
   let qtyBonusStikTerikat = 0;
   let bebanBonusStik = 0;
 
   psBonusBatches.forEach((b) => {
-    const sisaPs = Math.max(0, Math.round(Number(b.rem) || 0));
+    const kPs = kunci(b.kategori, b.item);
+    const fisikPs = sisaPsFisikPerKey.get(kPs) || 0;
+    const sisaPs = Math.min(Math.max(0, Math.round(Number(b.rem) || 0)), fisikPs);
     const perUnit = Math.max(0, Math.round(Number(b.bonusStik?.qty) || 0));
     if (sisaPs <= 0 || perUnit <= 0) return;
+    sisaPsFisikPerKey.set(kPs, fisikPs - sisaPs);
+
     const stikQty = sisaPs * perUnit;
     const katStik = b.bonusStik?.stokRef?.kategori || "";
     const itemStik = b.bonusStik?.stokRef?.item || "";
@@ -665,17 +711,21 @@ export function hitungEstimasiLabaStok(params: {
   const labaBersih = Math.round(labaKotor - bonusRounded - opsRounded);
   const marginBersih = jualLengkapRounded > 0 ? (labaBersih / jualLengkapRounded) * 100 : 0;
 
+  itemBelumLengkap.sort((a, b) => b.qty - a.qty || a.item.localeCompare(b.item, "id"));
+
   const perKategori = Array.from(katMap.values())
     .map((c) => {
       const nm = Math.round(c.nilaiModal);
       const pj = Math.round(c.potensiJual);
+      const pjl = Math.round(c.potensiJualLengkap);
       const lk = Math.round(c.labaKotor);
       return {
         ...c,
         nilaiModal: nm,
         potensiJual: pj,
+        potensiJualLengkap: pjl,
         labaKotor: lk,
-        marginKotor: pj > 0 ? (lk / pj) * 100 : 0,
+        marginKotor: pjl > 0 ? (lk / pjl) * 100 : 0,
       };
     })
     .sort((a, b) => b.labaKotor - a.labaKotor);
@@ -695,6 +745,7 @@ export function hitungEstimasiLabaStok(params: {
     marginBersih,
     qtyTanpaModal,
     qtyTanpaHarga,
+    itemBelumLengkap,
     perKategori,
   };
 }

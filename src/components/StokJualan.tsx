@@ -4,7 +4,7 @@ import useStokData, { type StokKategori } from "../hooks/useStokData";
 import { Kondisi, kondisiStok, stokBeririsan } from "../lib/posSales";
 import { useProdukJualan } from "../lib/barangJualan";
 import KondisiSwitch from "./KondisiSwitch";
-import { Button, Card, EmptyState, Eyebrow, Pill, SearchField, SelectField, Sheet, TextField } from "../ui";
+import { Button, Card, EmptyState, Eyebrow, notify, Pill, SearchField, SelectField, Sheet, TextField } from "../ui";
 import { KartuStok, StatusChip, TileStok, LABEL_STATUS, DOT_STATUS } from "./common/StokUI";
 import {
   ALASAN_SHORT, StokLog, StokRow, StokStatus, buildStokRows, defaultMinStok, fmtWaktu, gantiNamaKategoriStok, isStale, pindahBarangStok,
@@ -30,14 +30,43 @@ const ALASAN_COLOR: Record<string, string> = {
   koreksi: "text-label-2",
 };
 
+async function salinTeksFallback(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    /* lanjut execCommand */
+  }
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    document.body.removeChild(ta);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
 async function shareOrCopy(text: string, okMsg: string) {
   try {
-    if (navigator.share && /android|iphone|ipad/i.test(navigator.userAgent)) { await navigator.share({ text }); return; }
-    await navigator.clipboard.writeText(text);
-    alert(okMsg);
+    if (navigator.share && /android|iphone|ipad/i.test(navigator.userAgent)) {
+      await navigator.share({ text });
+      return;
+    }
+    const ok = await salinTeksFallback(text);
+    notify(ok ? okMsg : "Gagal menyalin teks. Coba lagi.", ok ? "positive" : "warning");
   } catch (e: any) {
     if (e?.name === "AbortError") return;
-    try { await navigator.clipboard.writeText(text); alert(okMsg); } catch { alert(text); }
+    const ok = await salinTeksFallback(text);
+    notify(ok ? okMsg : "Gagal menyalin teks. Coba lagi.", ok ? "positive" : "warning");
   }
 }
 
@@ -411,8 +440,8 @@ const ItemSheet: React.FC<{
 
   const simpanMin = async () => {
     setSaving(true);
-    try { await saveMinStok(row.kategori, row.item, min); alert("Stok minimum disimpan ✅"); }
-    catch (e: any) { alert("Gagal menyimpan: " + (e?.message || e)); }
+    try { await saveMinStok(row.kategori, row.item, min); notify("Stok minimum disimpan", "positive"); }
+    catch (e: any) { notify("Gagal menyimpan: " + (e?.message || e), "negative"); }
     finally { setSaving(false); }
   };
 
@@ -423,7 +452,7 @@ const ItemSheet: React.FC<{
     try {
       const ke = await pindahBarangStok({ kategori: row.kategori, item: row.item }, { kategori: kategoriTujuan, item: row.item });
       if (ke) onPindah(ke);
-      alert(`Dipindah ke ${ke?.kategori || kategoriTujuan} ✅`);
+      notify(`Dipindah ke ${ke?.kategori || kategoriTujuan}`, "positive");
     } catch (e: any) {
       setErrPindah(e?.message || String(e));
     } finally {
@@ -590,7 +619,7 @@ const KategoriSheet: React.FC<{ kategori: string; items: string[]; onClose: () =
     try {
       const baru = await gantiNamaKategoriStok(kategori, nama, items);
       onClose();
-      alert(`Nama kategori jadi ${baru} ✅`);
+      notify(`Nama kategori jadi ${baru}`, "positive");
     } catch (e: any) {
       setErr(e?.message || String(e));
       setSaving(false);
