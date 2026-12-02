@@ -944,10 +944,10 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
               </div>
             </Card>
 
-            <div className={cx(tile, "p-3")}>
-              <p className="text-caption font-semibold text-label-2 mb-1">Link khusus pelamar</p>
-              <p className="font-mono text-caption text-label break-all select-all">
-                {buildExamUrl(lastCreated.token)}
+            <div className={cx(tile, "p-3 space-y-1.5")}>
+              <p className="text-caption font-semibold text-label-2">Pratinjau pesan undangan</p>
+              <p className="text-caption text-label whitespace-pre-wrap leading-relaxed max-h-40 overflow-y-auto select-all">
+                {buildInviteWaMessage(lastCreated)}
               </p>
             </div>
 
@@ -956,13 +956,25 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
                 variant="filled"
                 size="lg"
                 block
+                icon={<Copy />}
+                onClick={async () => {
+                  const ok = await salinTeks(buildInviteWaMessage(lastCreated));
+                  notify(ok ? "Pesan undangan disalin. Siap ditempel ke chat pelamar." : "Gagal menyalin pesan.", ok ? "positive" : "warning");
+                }}
+              >
+                Salin Pesan
+              </Button>
+              <Button
+                variant="tinted"
+                size="md"
+                block
                 icon={<MessageCircle />}
                 onClick={() => {
                   const pesan = buildInviteWaMessage(lastCreated);
                   bukaWa(lastCreated.wa, pesan);
                 }}
               >
-                Kirim Undangan via WhatsApp
+                Buka & Kirim via WhatsApp
               </Button>
               <Button
                 variant="gray"
@@ -1148,6 +1160,25 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
                   <div className="mt-4 flex flex-wrap gap-2">
                     <Button
                       variant="filled"
+                      size="sm"
+                      icon={<Copy />}
+                      onClick={async () => {
+                        const pesan = buildInviteWaMessage({
+                          nama: s.nama,
+                          posisi: s.posisi,
+                          mode: s.mode,
+                          token: s.inviteToken!,
+                          expiresAt: s.expiresAt,
+                          wajibSelfie: Boolean(s.wajibSelfie),
+                        });
+                        const ok = await salinTeks(pesan);
+                        notify(ok ? "Pesan undangan disalin. Siap ditempel ke chat pelamar." : "Gagal menyalin pesan.", ok ? "positive" : "warning");
+                      }}
+                    >
+                      Salin Pesan
+                    </Button>
+                    <Button
+                      variant="tinted"
                       size="sm"
                       icon={<MessageCircle />}
                       onClick={() =>

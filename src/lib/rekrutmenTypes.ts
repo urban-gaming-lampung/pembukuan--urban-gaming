@@ -564,7 +564,7 @@ export function buildExamUrl(token: string): string {
   return `${base}?tes=${encodeURIComponent(token)}`;
 }
 
-/** Template pesan WhatsApp undangan tes (humanis, sopan, jelas, tanpa AI slop). */
+/** Template pesan chat undangan tes (humanis, sopan, jelas, siap tempel ke WA/DM/SMS). */
 export function buildInviteWaMessage(params: {
   nama: string;
   posisi: PosisiRekrutmen;
@@ -582,28 +582,32 @@ export function buildInviteWaMessage(params: {
     minute: "2-digit",
     timeZone: "Asia/Jakarta",
   });
-  const modeKet =
+  const introTahap =
     params.mode === "ONSITE"
-      ? "Tes verifikasi langsung di toko URBAN Gaming (±5 menit, wajib GPS aktif di lokasi toko)."
-      : "Tes seleksi online tahap awal (±20–25 menit, dikerjakan langsung dari HP).";
+      ? `Selamat ya, kamu lolos ke tahap *tes verifikasi di toko* untuk posisi *${pos.label}* di *URBAN Gaming Lampung*.`
+      : `Kabar baik, lamaran kamu untuk posisi *${pos.label}* di *URBAN Gaming Lampung* dinyatakan *lolos ke tahap selanjutnya*.`;
+  const ajakanUjian =
+    params.mode === "ONSITE"
+      ? `Silakan kerjakan ujian verifikasi singkat (±5 menit, wajib GPS aktif di lokasi toko) lewat link khusus di bawah ini:`
+      : `Tahap berikutnya adalah mengerjakan ujian seleksi online (±20–25 menit langsung dari HP). Silakan mulai ujian lewat link khusus kamu di bawah ini (1 link hanya untuk 1 orang & 1 kali pengerjaan):`;
+
   return [
     `Halo ${params.nama},`,
     ``,
-    `Terima kasih sudah melamar untuk posisi *${pos.label}* di *URBAN Gaming Lampung*.`,
+    introTahap,
     ``,
-    `${modeKet}`,
-    ``,
-    `Silakan buka link tes khusus kamu di bawah ini (1 link hanya untuk 1 kali pengerjaan):`,
+    ajakanUjian,
     url,
     ``,
     `Sebelum mulai, perhatikan beberapa hal ini ya:`,
+    `- Masukkan 4 angka terakhir nomor WhatsApp kamu saat membuka link untuk verifikasi.`,
     `- Buka link lewat *Google Chrome* (Android) atau *Safari* (iPhone), jangan dari browser bawaan WA.`,
-    `- Aktifkan mode *Jangan Ganggu (Do Not Disturb)* supaya telepon atau chat tidak mengganggu saat mengerjakan.`,
-    `- Kerjakan sendiri dan jangan keluar dari halaman tes selama waktu berjalan.`,
+    `- Aktifkan mode *Jangan Ganggu (Do Not Disturb)* supaya telepon atau chat tidak mengganggu saat ujian berjalan.`,
+    `- Kerjakan sendiri, fokus sampai selesai, dan jangan keluar dari halaman ujian.`,
     params.wajibSelfie ? `- Siapkan kamera depan HP untuk 1 kali foto selfie verifikasi di awal.` : null,
     `- Link aktif sampai *${batas} WIB*.`,
     ``,
-    `Kalau ada kendala saat membuka link, langsung balas pesan ini ya. Semoga lancar!`,
+    `Kalau ada kendala saat membuka link, langsung balas pesan ini ya. Semangat dan semoga lancar!`,
   ]
     .filter((line) => line !== null)
     .join("\n");
