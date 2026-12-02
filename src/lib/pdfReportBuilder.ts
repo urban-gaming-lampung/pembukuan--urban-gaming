@@ -1503,8 +1503,12 @@ export function buildLaporanPdf(JsPDFCtor: typeof JsPDF, opts: PdfBuildOptions):
                 : "0"
             : "-";
           const isRusak = /rusak/i.test(item);
+          const note = clean(itemData.catatan);
           const otw = Math.min(val, Math.max(0, toInt(itemData.dalamPerjalanan)));
-          const itemLabel = otw > 0 ? `${clean(item)} (${otw} unit dalam perjalanan)` : clean(item);
+          const extras: string[] = [];
+          if (note) extras.push(note);
+          if (otw > 0) extras.push(`${otw} unit dalam perjalanan`);
+          const itemLabel = extras.length ? `${clean(item)} (${extras.join(" · ")})` : clean(item);
           rows.push({
             cells: [
               { text: itemLabel, bold: val > 0, color: val === 0 ? C.label3 : otw > 0 ? C.warning : C.label },

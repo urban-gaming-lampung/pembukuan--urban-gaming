@@ -45,6 +45,8 @@ export type ProdukJualan = ProdukSync & {
   imageUrl?: string;
   subcategory?: SubKategoriJualan | null;
   defaultBonusStik?: BonusStikSpec | null;
+  /** Keterangan singkat barang yang tampil di POS & salin Laporan Usaha. */
+  keterangan?: string;
 };
 export type ModalInfo = { hargaModal: number | null; riwayat: { dari: number; modal: number }[] };
 export type ModalMap = Record<string, ModalInfo>;
@@ -162,6 +164,8 @@ export type BarangJualanInput = {
   stokRef: StokRef | null | undefined;
   /** Aturan bonus stik bawaan khusus unit PS Baru (angka + pakaiBox) */
   defaultBonusStik?: BonusStikSpec | null;
+  /** Keterangan singkat barang (muncul di POS & salin Laporan Usaha) */
+  keterangan?: string;
 };
 export type StokMasukInput = {
   qty: number;
@@ -171,7 +175,12 @@ export type StokMasukInput = {
   varian?: string;
   bonusStik?: BonusStikSpec | null;
   dalamPerjalanan?: boolean;
+  keterangan?: string;
 };
+
+/** Rapikan teks keterangan barang (1 baris bersih, maks 160 karakter). */
+export const rapikanKeterangan = (s?: string | null) =>
+  String(s || "").replace(/\s+/g, " ").trim().slice(0, 160);
 
 /**
  * Simpan barang jualan + hubungan stok + harga modal + (opsional) stok masuk & pengeluaran.
@@ -232,6 +241,7 @@ export async function simpanBarangJualan(
   }
 
   // 2. Produk (publik: tanpa harga modal)
+  const keteranganBersih = input.keterangan !== undefined ? rapikanKeterangan(input.keterangan) : undefined;
   const data: Record<string, unknown> = {
     name: nama,
     price: Math.round(input.hargaJual),
@@ -242,6 +252,7 @@ export async function simpanBarangJualan(
     stokRef: ref,
     stokAuto: auto,
     ...(input.defaultBonusStik !== undefined ? { defaultBonusStik: cleanBonusStik(input.defaultBonusStik) } : {}),
+    ...(keteranganBersih !== undefined ? { keterangan: keteranganBersih } : {}),
   };
   let id = input.id;
   if (id) await setDoc(doc(db, "products", id), data, { merge: true });
@@ -259,7 +270,8 @@ export async function simpanBarangJualan(
     );
   }
 
-  // 4. Stok masuk (+ pengeluaran)
+  // 4. Stok masuk (+ pengeluaran) & sinkron keterangan ke data/stok
+  const sinkronKeteranganStok = keteranganBersih !== undefined && !!ref && ref.item !== PILIH_SAAT_CHECKOUT;
   if (masuk && masuk.qty > 0) {
     if (!ref) throw new Error("Hubungkan barang ke stok dulu untuk menambah stok.");
     const target = ref.item === PILIH_SAAT_CHECKOUT ? (masuk.varian ? { kategori: ref.kategori, item: masuk.varian } : null) : ref;
@@ -271,7 +283,14 @@ export async function simpanBarangJualan(
       catatPengeluaran: masuk.catatPengeluaran,
       bonusStik: cleanBonusStik(masuk.bonusStik),
       dalamPerjalanan: Boolean(masuk.dalamPerjalanan),
+      ...(masuk.keterangan !== undefined
+        ? { keterangan: rapikanKeterangan(masuk.keterangan) }
+        : sinkronKeteranganStok
+          ? { keterangan: keteranganBersih }
+          : {}),
     });
+  } else if (sinkronKeteranganStok && ref) {
+    await simpanKeteranganStokJikaAda(ref, keteranganBersih!);
   }
 
   // 5. Barang stok otomatis lama yang ditinggalkan
@@ -321,7 +340,29 @@ export type StokMasukData = {
   catatPengeluaran: boolean;
   bonusStik?: BonusStikSpec | null;
   dalamPerjalanan?: boolean;
+  /** Keterangan barang pada data/stok (undefined = biarkan keterangan lama tetap utuh). */
+  keterangan?: string;
 };
+
+/**
+ * Perbarui keterangan (`catatan`) pada `data/stok.jualan[kat][item]` hanya jika entri stok
+ * sudah memiliki jumlah angka (agar produk baru berstatus "Stok ?" tidak berubah jadi "Habis 0").
+ */
+export async function simpanKeteranganStokJikaAda(ref: StokRef, keterangan: string): Promise<boolean> {
+  if (!ref || ref.item === PILIH_SAAT_CHECKOUT) return false;
+  const clean = rapikanKeterangan(keterangan);
+  const stokDoc = doc(db, "data", "stok");
+  let changed = false;
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(stokDoc);
+    const cur = (snap.data()?.jualan as Record<string, Record<string, StokItemValue>> | undefined)?.[ref.kategori]?.[ref.item];
+    if (!cur || typeof cur.jumlah !== "number") return;
+    if (String(cur.catatan || "").trim() === clean) return;
+    tx.set(stokDoc, { jualan: { [ref.kategori]: { [ref.item]: { catatan: clean } } } }, { merge: true });
+    changed = true;
+  });
+  return changed;
+}
 
 /** Hitung selisih jumlah unit `dalamPerjalanan` saat satu batch stok masuk dibuat / diubah / dihapus. */
 export function hitungDeltaDalamPerjalanan(
@@ -533,9 +574,10 @@ export async function tambahStokMasuk(p: { id: string; nama: string }, target: S
   await runTransaction(db, async (tx) => {
     const [s, fSnap] = await Promise.all([tx.get(stokDoc), trackFifo ? tx.get(fifoDoc) : Promise.resolve(null)]);
     const jualan = (s.data()?.jualan || {}) as Record<string, Record<string, StokItemValue>>;
+    const ket = d.keterangan !== undefined ? rapikanKeterangan(d.keterangan) : undefined;
     const w = prepareStokWrites(
       jualan,
-      [{ ...target, delta: qty }],
+      [{ ...target, delta: qty, ...(ket !== undefined ? { catatan: ket } : {}) }],
       "masuk",
       `${catatanStokMasuk(p.nama)}${d.modalSatuan > 0 ? ` · modal ${rupiah(d.modalSatuan)}/pcs` : ""}${dalamPerjalanan ? " · dalam perjalanan" : ""}`,
       oleh,
@@ -623,10 +665,16 @@ export async function ubahStokMasuk(rec: StokMasuk, d: StokMasukData, produkNama
     const deltaOtw = hitungDeltaDalamPerjalanan(prevQty, rData.dalamPerjalanan, nextQty, nextDalamPerjalanan);
 
     const jualan = (s.data()?.jualan || {}) as Record<string, Record<string, StokItemValue>>;
-    const w =
+    const ket = d.keterangan !== undefined ? rapikanKeterangan(d.keterangan) : undefined;
+    const stokChanges =
       selisih !== 0 && ikutStok
-        ? prepareStokWrites(jualan, [{ kategori: kat, item, delta: selisih }], "koreksi", `Edit stok masuk ${tglLabel(rec.tanggal)}: ${prevQty} → ${nextQty}`, oleh, now)
-        : { patch: {} as StokPatch, logs: [] as Omit<StokLog, "id">[], touched: 0 };
+        ? [{ kategori: kat, item, delta: selisih, ...(ket !== undefined ? { catatan: ket } : {}) }]
+        : ket !== undefined
+          ? [{ kategori: kat, item, catatan: ket }]
+          : [];
+    const w = stokChanges.length
+      ? prepareStokWrites(jualan, stokChanges, "koreksi", `Edit stok masuk ${tglLabel(rec.tanggal)}: ${prevQty} → ${nextQty}`, oleh, now)
+      : { patch: {} as StokPatch, logs: [] as Omit<StokLog, "id">[], touched: 0 };
     if (deltaOtw !== 0) {
       const curOtw = Math.max(0, Math.round(Number(jualan?.[kat]?.[item]?.dalamPerjalanan) || 0));
       patchDalamPerjalanan(w.patch, kat, item, Math.max(0, curOtw + deltaOtw));
@@ -680,6 +728,19 @@ export async function ubahStokMasuk(rec: StokMasuk, d: StokMasukData, produkNama
     });
   });
   await sinkronModalProdukDariStok(rec.produkId, rec.modalSatuan).catch((e) => console.warn("sinkron modal:", e));
+  // Ikut sinkronkan keterangan ke dokumen produk bila produk masih ada & 1-to-1 ke barang stok ini
+  if (d.keterangan !== undefined && rec.produkId) {
+    try {
+      const prodRef = doc(db, "products", rec.produkId);
+      const prodSnap = await getDoc(prodRef);
+      const pr = prodSnap.exists() ? (prodSnap.data() as any) : null;
+      if (pr && pr.stokRef && pr.stokRef.item !== PILIH_SAAT_CHECKOUT) {
+        await setDoc(prodRef, { keterangan: rapikanKeterangan(d.keterangan) }, { merge: true });
+      }
+    } catch (e) {
+      console.warn("sinkron keterangan produk:", e);
+    }
+  }
   return { selisih: appliedSelisih, dalamPerjalanan: appliedDalamPerjalanan };
 }
 

@@ -7,6 +7,7 @@ import {
   hapusStokMasuk,
   KATEGORI_PENGELUARAN_STOK,
   ProdukJualan,
+  rapikanKeterangan,
   StokMasuk,
   ubahStokMasuk,
   useProdukJualan,
@@ -299,11 +300,17 @@ const StokMasukSheet: React.FC<{
     isUnitPsBaruRef(rec) ||
     (!!prod && (prod.subcategory || produkSubKategori(prod.name)) === "Unit PS" && kondisiProduk(prod) === "BARU");
 
+  const ketAwal = String(
+    data?.[rec.kategori]?.[rec.item]?.catatan ||
+      (prod?.stokRef && prod.stokRef.item !== PILIH_SAAT_CHECKOUT ? prod.keterangan : "") ||
+      ""
+  ).trim();
   const [qty, setQty] = useState(rec.qty);
   const [modal, setModal] = useState(String(rec.modalSatuan || ""));
   const [tanggal, setTanggal] = useState(rec.tanggal);
   const [catat, setCatat] = useState(rec.catatPengeluaran);
   const [dalamPerjalanan, setDalamPerjalanan] = useState(Boolean(rec.dalamPerjalanan));
+  const [keterangan, setKeterangan] = useState(ketAwal);
   const [bonusQty, setBonusQty] = useState(rec.bonusStik?.qty || 0);
   const [bonusPakaiBox, setBonusPakaiBox] = useState(() => inferPakaiBoxBonus(rec.bonusStik));
   const [ikutStok, setIkutStok] = useState(true);
@@ -317,12 +324,15 @@ const StokMasukSheet: React.FC<{
   const bonusSpec = isPsBaru ? buildBonusStikByBox(bonusQty, bonusPakaiBox, psNamaAcuan, cats) : null;
   const selisih = qty - rec.qty;
   const statusPerjalananBerubah = dalamPerjalanan !== Boolean(rec.dalamPerjalanan);
+  const ketBersih = rapikanKeterangan(keterangan);
+  const keteranganBerubah = ketBersih !== ketAwal;
   const berubah =
     qty !== rec.qty ||
     modalN !== rec.modalSatuan ||
     tanggal !== rec.tanggal ||
     catat !== rec.catatPengeluaran ||
     statusPerjalananBerubah ||
+    keteranganBerubah ||
     (isPsBaru && !sameBonusStik(rec.bonusStik, bonusSpec));
   const stokSekarang = Math.max(0, Math.round(Number(data?.[rec.kategori]?.[rec.item]?.jumlah) || 0));
   const field = "w-full h-11 px-3.5 py-0 rounded-field bg-fill text-[16px] sm:text-subhead font-medium text-label placeholder:text-label-3 focus:outline-none focus:bg-surface focus:ring-2 focus:ring-tint/35";
@@ -341,6 +351,7 @@ const StokMasukSheet: React.FC<{
           catatPengeluaran: catat,
           bonusStik: isPsBaru ? bonusSpec : undefined,
           dalamPerjalanan,
+          ...(keteranganBerubah ? { keterangan: ketBersih } : {}),
         },
         namaUntukPengeluaran,
         ikutStok
@@ -350,7 +361,7 @@ const StokMasukSheet: React.FC<{
           ? " · ditandai dalam perjalanan"
           : " · ditandai sudah sampai"
         : "";
-      onDone(`Stok masuk diperbarui${r.selisih ? ` · stok ${r.selisih > 0 ? "+" : "−"}${Math.abs(r.selisih)}` : ""}${statusMsg} ✓`);
+      onDone(`Stok masuk diperbarui${r.selisih ? ` · stok ${r.selisih > 0 ? "+" : "−"}${Math.abs(r.selisih)}` : ""}${statusMsg}${keteranganBerubah ? " · keterangan disimpan" : ""} ✓`);
     } catch (e: any) { setErr(e?.message || String(e)); setBusy(""); }
   };
   const hapus = async () => {
@@ -455,6 +466,20 @@ const StokMasukSheet: React.FC<{
               <Toggle on={catat} onChange={setCatat} label="Catat ke pengeluaran" />
             </div>
             <StatusPengirimanToggle on={dalamPerjalanan} onChange={setDalamPerjalanan} qty={qty} disabled={!!busy} />
+            <div className="border-t border-sep pt-3">
+              <span className="block text-caption font-medium text-label-2 mb-1.5 px-0.5">Keterangan barang (opsional)</span>
+              <input
+                type="text"
+                maxLength={160}
+                value={keterangan}
+                onChange={(e) => setKeterangan(e.target.value)}
+                placeholder="Contoh: Lengkap dus, bonus game, garansi 1 bln…"
+                className={field}
+              />
+              <p className="mt-1 px-0.5 text-caption2 text-label-3 leading-snug">
+                Muncul di kartu POS &amp; ikut tertulis saat karyawan salin Laporan Usaha.
+              </p>
+            </div>
             {isPsBaru && (
               <BonusStikPicker
                 qty={bonusQty}

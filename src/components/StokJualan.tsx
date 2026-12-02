@@ -167,7 +167,7 @@ const StokJualan: React.FC<{ isOwner?: boolean; onAturStok?: () => void }> = ({ 
   const q = cari.trim().toLowerCase();
   const visible = rows
     .filter((r) => cocokFilter(r))
-    .filter((r) => !q || r.item.toLowerCase().includes(q) || r.kategori.toLowerCase().includes(q));
+    .filter((r) => !q || r.item.toLowerCase().includes(q) || r.kategori.toLowerCase().includes(q) || catatanOf(r).toLowerCase().includes(q));
   const grouped = kategoriJualan
     .map((c) => ({
       kategori: c.kategori,
@@ -502,6 +502,13 @@ const ItemSheet: React.FC<{
             <b className="font-semibold text-label">(⚠️ {row.dalamPerjalanan} UNIT DALAM PERJALANAN)</b>.
             {isOwner ? " Ubah status menjadi Sudah sampai lewat Stok › Atur stok." : ""}
           </Notice>
+        )}
+
+        {catatan && (
+          <Card>
+            <div className="text-footnote font-bold text-label">Keterangan</div>
+            <div className="mt-1 text-subhead text-label-2 leading-snug">{catatan}</div>
+          </Card>
         )}
 
         <Card>

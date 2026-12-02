@@ -35,6 +35,7 @@ interface Product {
   stokRef?: StokRef | null; // barang stok jualan yang dipotong saat nota dibuat (undefined = belum disinkron)
   stokAuto?: boolean; // barang stok dibuat otomatis khusus untuk produk ini
   kondisi?: Kondisi | null; // JUALAN: BARU / SEKEN
+  keterangan?: string; // keterangan barang (dari Atur Stok / data stok)
 }
 
 interface CartItem extends Product {
@@ -316,9 +317,15 @@ export default function POSModal({ open, onClose, isSuperAdminOrOwner, adminName
       let changed = false;
       const next = prev.map((item) => {
         const src = (item.category === "ISI GAME" ? games : products).find((p) => p.id === item.id);
-        if (src && (src.price !== item.price || src.name !== item.name || JSON.stringify(src.stokRef || null) !== JSON.stringify(item.stokRef || null))) {
+        if (
+          src &&
+          (src.price !== item.price ||
+            src.name !== item.name ||
+            String(src.keterangan || "") !== String(item.keterangan || "") ||
+            JSON.stringify(src.stokRef || null) !== JSON.stringify(item.stokRef || null))
+        ) {
           changed = true;
-          return { ...item, price: src.price, name: src.name, stokRef: src.stokRef || null };
+          return { ...item, price: src.price, name: src.name, keterangan: src.keterangan || "", stokRef: src.stokRef || null };
         }
         return item;
       });
@@ -588,6 +595,17 @@ export default function POSModal({ open, onClose, isSuperAdminOrOwner, adminName
     }
   };
 
+  // Keterangan produk jualan (prioritas dari data/stok agar selalu sinkron dengan laporan usaha)
+  const keteranganProduk = (p: Product): string => {
+    if (p.category !== "JUALAN") return "";
+    const r = p.stokRef;
+    if (r && r.item !== PILIH_SAAT_CHECKOUT) {
+      const fromStok = String(stokData?.[r.kategori]?.[r.item]?.catatan || "").trim();
+      if (fromStok) return fromStok;
+    }
+    return String(p.keterangan || "").trim();
+  };
+
   // Badge stok di kartu produk
   const stokBadge = (p: Product): { label: string; tone: "habis" | "menipis" | "aman" | "belum" } | null => {
     const r = p.stokRef;
@@ -645,7 +663,7 @@ export default function POSModal({ open, onClose, isSuperAdminOrOwner, adminName
     // Search query filter
     if (searching) {
       const q = searchQuery.toLowerCase();
-      result = result.filter((p) => p.name.toLowerCase().includes(q));
+      result = result.filter((p) => p.name.toLowerCase().includes(q) || keteranganProduk(p).toLowerCase().includes(q));
     }
     
     // JUALAN: halaman Baru / Seken + sub-kategori (saat mencari, cari di semua barang jualan)
@@ -693,6 +711,12 @@ export default function POSModal({ open, onClose, isSuperAdminOrOwner, adminName
           <div className={`font-semibold text-label truncate ${mobile ? "text-subhead" : "text-footnote"}`}>
             {item.name}
           </div>
+          {(() => {
+            const ket = keteranganProduk(item);
+            return ket ? (
+              <div className="text-caption2 text-label-2 truncate mt-0.5">{ket}</div>
+            ) : null;
+          })()}
           {item.category === "ISI GAME" && item.platform && (
             <div className="text-caption2 font-semibold text-label-2 mt-0.5">{item.platform}</div>
           )}
@@ -1306,6 +1330,14 @@ export default function POSModal({ open, onClose, isSuperAdminOrOwner, adminName
                             <h4 className="font-semibold text-caption text-label leading-snug line-clamp-2 min-h-[2rem]">
                               {p.name}
                             </h4>
+                            {(() => {
+                              const ket = keteranganProduk(p);
+                              return ket ? (
+                                <p className="text-caption2 text-label-2 leading-snug line-clamp-2">
+                                  {ket}
+                                </p>
+                              ) : null;
+                            })()}
                             {p.category === "JUALAN" && searchQuery.trim() !== "" && (
                               <div>
                                 <Pill tone={kondisiProduk(p) === "SEKEN" ? "warning" : "neutral"}>

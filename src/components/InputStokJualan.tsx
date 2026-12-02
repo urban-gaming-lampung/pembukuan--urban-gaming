@@ -237,13 +237,21 @@ export default function InputStokJualan() {
     }
     setFilter("dalamPerjalanan");
   };
+  const keteranganOfProduk = (prod: ProdukJualan): string => {
+    const r = prod.stokRef;
+    if (r && r.item !== PILIH_SAAT_CHECKOUT) {
+      const fromStok = String(data?.[r.kategori]?.[r.item]?.catatan || "").trim();
+      if (fromStok) return fromStok;
+    }
+    return String(prod.keterangan || "").trim();
+  };
   const q = cari.trim().toLowerCase();
   const list = useMemo(() => {
     let l = products;
     if (filter === "tanpaModal") l = tanpaModal;
     else if (filter === "dalamPerjalanan") l = dalamPerjalananList;
     else if (filter !== "semua" && filter !== "yatim" && filter !== "konfirmasi") l = products.filter((p) => subOf(p) === filter);
-    if (q) l = l.filter((p) => p.name.toLowerCase().includes(q));
+    if (q) l = l.filter((p) => p.name.toLowerCase().includes(q) || keteranganOfProduk(p).toLowerCase().includes(q));
     // Barang ready di atas, stok habis di bawah; masing-masing urut nama
     const habis = (p: (typeof l)[number]) => (stokView(p.stokRef, cats, data, minMap).tone === "habis" ? 1 : 0);
     return [...l].sort((a, b) => habis(a) - habis(b) || a.name.localeCompare(b.name, "id"));
@@ -272,6 +280,7 @@ export default function InputStokJualan() {
   const renderProdukRow = (p: ProdukJualan) => {
     const svRow = stokView(p.stokRef, cats, data, minMap);
     const otwRow = otwProduk(p.stokRef, cats, data);
+    const ketRow = keteranganOfProduk(p);
     const stokQty = typeof svRow.n === "number" ? svRow.n : undefined;
     const ringModal = ringkasanModalAktifProduk(p.id, stokMasukList, stokQty, modalOf(p.id));
     const m = ringModal ? ringModal.modalSatuan : modalOf(p.id);
@@ -298,6 +307,9 @@ export default function InputStokJualan() {
               <span className="text-warning">· modal belum diisi</span>
             )}
           </div>
+          {ketRow && (
+            <div className="text-caption2 text-label-2 truncate mt-0.5">{ketRow}</div>
+          )}
         </div>
         <div className="flex flex-col items-end gap-1 shrink-0">
           <StokPill v={svRow} />
@@ -915,6 +927,16 @@ const BarangJualanSheet: React.FC<{
   const [kondisiManual, setKondisiManual] = useState(!!p);
   const [jual, setJual] = useState(p ? String(p.price ?? "") : "");
   const [modal, setModal] = useState(modalAwal !== null ? String(modalAwal) : "");
+  const refAwal = p ? (p.stokRef ?? null) : (init.stokRef ?? null);
+  const ketStokLive = refAwal && refAwal.item !== PILIH_SAAT_CHECKOUT ? String(data?.[refAwal.kategori]?.[refAwal.item]?.catatan || "").trim() : "";
+  const [keterangan, setKeterangan] = useState(() => ketStokLive || String(p?.keterangan || "").trim());
+  const prevKetLive = useRef(ketStokLive);
+  useEffect(() => {
+    if (ketStokLive !== prevKetLive.current) {
+      if (keterangan.trim() === prevKetLive.current) setKeterangan(ketStokLive);
+      prevKetLive.current = ketStokLive;
+    }
+  }, [ketStokLive, keterangan]);
   const [foto, setFoto] = useState<File | null>(null);
   const [fotoPreview, setFotoPreview] = useState<string>(p?.imageUrl || "");
   const [ref, setRef] = useState<StokRef | null | undefined>(p ? (p.stokRef === undefined ? undefined : p.stokRef) : init.stokRef !== undefined ? init.stokRef : undefined);
@@ -1080,6 +1102,7 @@ const BarangJualanSheet: React.FC<{
           imageUrl,
           stokRef: ref,
           defaultBonusStik: isPsBaru ? bonusSpec : null,
+          keterangan,
         },
         p,
         products,
@@ -1142,8 +1165,8 @@ const BarangJualanSheet: React.FC<{
         }
       >
         <div className="space-y-5 pb-4">
-          {/* Foto + nama */}
-          <Card>
+          {/* Foto + nama + keterangan */}
+          <Card bodyClassName="space-y-3.5">
             <div className="flex gap-4 items-start">
               <label className="relative w-[84px] h-[84px] rounded-tile bg-fill border border-sep overflow-hidden flex items-center justify-center cursor-pointer shrink-0">
                 {fotoPreview ? <img src={fotoPreview} alt="" className="w-full h-full object-cover" /> : <Camera className="w-6 h-6 text-label-3" />}
@@ -1161,6 +1184,21 @@ const BarangJualanSheet: React.FC<{
                   className="w-full px-3 py-2 rounded-field bg-fill text-[16px] sm:text-subhead leading-snug text-label placeholder:text-label-3 resize-none focus:outline-none focus:bg-surface focus:ring-2 focus:ring-tint/35"
                 />
               </div>
+            </div>
+            <div className="border-t border-sep pt-3">
+              <label htmlFor="ket-barang" className={label}>Keterangan (opsional)</label>
+              <input
+                id="ket-barang"
+                type="text"
+                maxLength={160}
+                value={keterangan}
+                onChange={(e) => setKeterangan(e.target.value)}
+                placeholder="Contoh: Lengkap dus, bonus game, garansi 1 bln…"
+                className={field}
+              />
+              <p className="mt-1 px-0.5 text-caption2 text-label-3 leading-snug">
+                Muncul di katalog POS &amp; otomatis tertulis di Laporan Usaha saat disalin.
+              </p>
             </div>
           </Card>
 
