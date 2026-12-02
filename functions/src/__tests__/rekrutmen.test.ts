@@ -7,8 +7,28 @@ import {
   generateParametricKetelitian,
   gradeAnswer,
   hitungJarakMeter,
+  sanitizeQuestionForClient,
+  stripUndefinedDeep,
   TOKO_COORD,
 } from '../rekrutmenEngine';
+
+/** Meniru validasi ketat @google-cloud/firestore validateUserInput: gagal jika ada `undefined` / `NaN` di level mana pun. */
+function assertFirestoreSafe(val: unknown, path = 'root'): void {
+  if (val === undefined) {
+    throw new Error(`Firestore invalid value: undefined found at ${path}`);
+  }
+  if (typeof val === 'number' && !Number.isFinite(val)) {
+    throw new Error(`Firestore invalid number (${val}) at ${path}`);
+  }
+  if (val === null || typeof val !== 'object') return;
+  if (Array.isArray(val)) {
+    val.forEach((item, idx) => assertFirestoreSafe(item, `${path}[${idx}]`));
+    return;
+  }
+  for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+    assertFirestoreSafe(v, `${path}.${k}`);
+  }
+}
 
 describe('rekrutmenEngine', () => {
   test('generateParametricKetelitian menghasilkan soal unik dengan tepat 1 jawaban benar per soal', () => {
@@ -204,5 +224,74 @@ describe('rekrutmenEngine', () => {
   test('hitungJarakMeter akurat untuk titik toko URBAN Gaming Lampung', () => {
     const dist = hitungJarakMeter(TOKO_COORD.lat, TOKO_COORD.lng, TOKO_COORD.lat, TOKO_COORD.lng);
     expect(dist).toBe(0);
+  });
+
+  test('SEMUA payload Firestore (semua posisi, mode REMOTE & ONSITE, soal, jawaban, skor, summary) 100% bebas undefined/NaN', () => {
+    const posisiList = ['jaga_antar', 'jaga_live', 'jaga_servis'] as const;
+    const modeList = ['REMOTE', 'ONSITE'] as const;
+    const now = Date.now();
+
+    for (const posisi of posisiList) {
+      for (const mode of modeList) {
+        const questions = buildExamQuestions(posisi, mode, DEFAULT_BANK_SOAL, 2026);
+        // 1. Cek payload runtime.questions (yang menyebabkan error sebelumnya!)
+        assertFirestoreSafe({ questions }, `runtime.${posisi}.${mode}`);
+
+        // 2. Cek payload client untuk setiap soal
+        questions.forEach((q, idx) => {
+          const clientQ = sanitizeQuestionForClient(q, idx, questions.length, now, now + q.durationSec * 1000, now);
+          assertFirestoreSafe(clientQ, `clientQ.${posisi}.${mode}[${idx}]`);
+          expect(clientQ.serverNow).toBe(now);
+        });
+
+        // 3. Cek payload jawaban (termasuk esai tanpa typingMetrics dan timeout tanpa pilihan)
+        const answers = questions.map((q, idx) =>
+          q.tipe === 'ESAI'
+            ? gradeAnswer(q, { essayText: 'Saya tolak dengan sopan.', servedAt: now, answeredAt: now + 5000, timedOut: false })
+            : gradeAnswer(q, {
+                selectedOptionId: idx % 5 === 0 ? null : q.opsi?.[0]?.id ?? null,
+                servedAt: now,
+                answeredAt: now + 4000,
+                timedOut: idx % 5 === 0,
+              })
+        );
+        assertFirestoreSafe({ answers }, `answers.${posisi}.${mode}`);
+
+        // 4. Cek hasil evaluasi + summary untuk COMPLETED & TERMINATED, tampilkanSkor true & false
+        for (const status of ['COMPLETED', 'TERMINATED'] as const) {
+          const scores = evaluateExamSession({
+            posisi,
+            mode,
+            status,
+            terminatedReason: status === 'TERMINATED' ? 'Keluar layar 3 kali' : undefined,
+            questions,
+            answers,
+            violations: [],
+            startedAt: now,
+            finishedAt: now + 120000,
+          });
+          assertFirestoreSafe(scores, `scores.${posisi}.${mode}.${status}`);
+
+          for (const tampilkanSkor of [true, false]) {
+            const summary = buildCandidateSummary({
+              nama: 'Tes User',
+              posisi,
+              mode,
+              status,
+              terminatedReason: status === 'TERMINATED' ? 'Keluar layar 3 kali' : undefined,
+              scores,
+              tampilkanSkor,
+            });
+            assertFirestoreSafe(summary, `summary.${posisi}.${mode}.${status}.${tampilkanSkor}`);
+          }
+        }
+      }
+    }
+
+    // 5. Cek stripUndefinedDeep membersihkan objek kotor secara rekursif
+    const dirty = { a: 1, b: undefined, nested: { c: 'ok', d: undefined, arr: [{ x: 1, y: undefined }] } };
+    const cleaned = stripUndefinedDeep(dirty);
+    assertFirestoreSafe(cleaned, 'stripUndefinedDeep');
+    expect(cleaned).toEqual({ a: 1, nested: { c: 'ok', arr: [{ x: 1 }] } });
   });
 });

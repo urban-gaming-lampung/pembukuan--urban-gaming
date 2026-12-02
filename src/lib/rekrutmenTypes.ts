@@ -76,6 +76,7 @@ export interface SoalUntukPelamar {
   durationSec: number;
   servedAt: number;
   deadlineAt: number;
+  serverNow?: number;
 }
 
 export interface ProfilFieldDef {

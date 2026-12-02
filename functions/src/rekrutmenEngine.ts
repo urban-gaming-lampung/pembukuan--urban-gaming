@@ -64,6 +64,8 @@ export interface ClientQuestionPayload {
   durationSec: number;
   servedAt: number;
   deadlineAt: number;
+  /** Jam server saat payload dikirim agar timer HP tetap akurat meski jam HP meleset. */
+  serverNow: number;
 }
 
 export interface EventPelanggaran {
@@ -1410,9 +1412,29 @@ export function generateParametricKetelitian(seed: number, count: number): Runti
 // PENYUSUN PAKET SOAL PER KANDIDAT (REMOTE vs ONSITE)
 // ============================================================================
 
+/**
+ * Pembersih rekursif nilai `undefined` sebelum menulis dokumen ke Firestore.
+ * Firestore menolak properti dengan nilai `undefined` secara eksplisit.
+ */
+export function stripUndefinedDeep<T>(value: T): T {
+  if (value === undefined) return undefined as unknown as T;
+  if (value === null || typeof value !== 'object') return value;
+  if (Array.isArray(value)) {
+    return value
+      .filter((item) => item !== undefined)
+      .map((item) => stripUndefinedDeep(item)) as unknown as T;
+  }
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    if (v === undefined) continue;
+    out[k] = stripUndefinedDeep(v);
+  }
+  return out as T;
+}
+
 function toRuntimeQuestion(item: BankSoalItem, rand: () => number): RuntimeQuestion {
   if (item.tipe === 'LIKERT') {
-    return {
+    const q: RuntimeQuestion = {
       id: item.id,
       modul: item.modul,
       modulLabel: MODUL_LABEL[item.modul],
@@ -1421,9 +1443,10 @@ function toRuntimeQuestion(item: BankSoalItem, rand: () => number): RuntimeQuest
       opsi: buildLikertOptions(Boolean(item.reverse), item.fatalIndexes),
       durationSec: item.durationSec || 15,
       tag: item.tag || 'NORMAL',
-      pairId: item.pairId,
       reverse: Boolean(item.reverse),
     };
+    if (item.pairId) q.pairId = item.pairId;
+    return q;
   }
   if (item.tipe === 'ESAI') {
     return {
@@ -1437,9 +1460,18 @@ function toRuntimeQuestion(item: BankSoalItem, rand: () => number): RuntimeQuest
   }
   // MCQ atau SJT — acak urutan opsi per pelamar agar tidak bisa hafal "jawabannya A"
   let rawOpsi: OpsiSoal[] = Array.isArray(item.opsi) ? item.opsi : [];
-  if (item.tipe === 'MCQ' && typeof item.correctIndex === 'number' && rawOpsi.length > 0 && rawOpsi.every((o) => o.score === undefined)) {
-    rawOpsi = rawOpsi.map((o, idx) => ({ ...o, score: idx === item.correctIndex ? 1 : 0 }));
-  }
+  const allMissingScore = rawOpsi.every((o) => o.score === undefined);
+  rawOpsi = rawOpsi.map((o, idx) => {
+    const score =
+      item.tipe === 'MCQ' && typeof item.correctIndex === 'number' && allMissingScore
+        ? idx === item.correctIndex
+          ? 1
+          : 0
+        : Number(o.score) || 0;
+    const cleanOpt: OpsiSoal = { id: String(o.id || `o${idx}`), label: String(o.label || ''), score };
+    if (o.fatal) cleanOpt.fatal = true;
+    return cleanOpt;
+  });
   return {
     id: item.id,
     modul: item.modul,
@@ -1512,9 +1544,10 @@ export function sanitizeQuestionForClient(
   index: number,
   total: number,
   servedAt: number,
-  deadlineAt: number
+  deadlineAt: number,
+  serverNow: number = Date.now()
 ): ClientQuestionPayload {
-  return {
+  const payload: ClientQuestionPayload = {
     index,
     total,
     id: q.id,
@@ -1522,11 +1555,15 @@ export function sanitizeQuestionForClient(
     modulLabel: q.modulLabel,
     tipe: q.tipe,
     pertanyaan: q.pertanyaan,
-    opsi: q.opsi?.map((o) => ({ id: o.id, label: o.label })),
     durationSec: q.durationSec,
     servedAt,
     deadlineAt,
+    serverNow,
   };
+  if (q.opsi && q.opsi.length > 0) {
+    payload.opsi = q.opsi.map((o) => ({ id: o.id, label: o.label }));
+  }
+  return payload;
 }
 
 // ============================================================================
@@ -1592,7 +1629,7 @@ export function gradeAnswer(
   const durationMs = Math.max(0, payload.answeredAt - payload.servedAt);
   if (q.tipe === 'ESAI') {
     const cleanText = String(payload.essayText || '').trim().slice(0, 1200);
-    return {
+    const out: JawabanTersimpan = {
       questionId: q.id,
       modul: q.modul,
       pertanyaan: q.pertanyaan,
@@ -1604,8 +1641,11 @@ export function gradeAnswer(
       timedOut: payload.timedOut,
       earnedScore: 0,
       maxScore: 0,
-      typingMetrics: payload.typingMetrics,
     };
+    if (payload.typingMetrics) {
+      out.typingMetrics = payload.typingMetrics;
+    }
+    return out;
   }
 
   const chosen = (q.opsi || []).find((o) => o.id === payload.selectedOptionId) || null;
@@ -1896,25 +1936,28 @@ export function buildCandidateSummary(params: {
       ? `Ujian dihentikan otomatis karena sistem mendeteksi pelanggaran aturan layar (${params.terminatedReason || 'keluar dari halaman ujian'}). Jawaban yang sudah masuk tetap tercatat untuk ditinjau tim URBAN Gaming Lampung.`
       : `Terima kasih, ${params.nama}. Jawaban dan hasil tesmu sudah langsung masuk ke tim URBAN Gaming Lampung. Kalau cocok dengan kebutuhan kami, kamu akan dihubungi lewat WhatsApp untuk jadwal ngobrol langsung di toko.`;
 
-  return {
+  const summary: RingkasanUntukPelamar = {
     nama: params.nama,
     posisiLabel: POSISI_LABEL[params.posisi],
     mode: params.mode,
     status: params.status,
-    terminatedReason: params.terminatedReason,
     answeredCount: params.scores.answeredCount,
     totalQuestions: params.scores.totalQuestions,
     totalDurationSec: params.scores.totalDurationSec,
     tampilkanSkor: params.tampilkanSkor,
-    skorRingkas: params.tampilkanSkor
-      ? {
-          penalaranKonsolGame: params.scores.teknisPs,
-          ketelitianKasir: params.scores.ketelitian,
-          penalaranSituasi: params.scores.psikologiSjt,
-          kesesuaianUmum,
-        }
-      : undefined,
     kelayakanRingkas,
     pesanPenutup,
   };
+  if (params.terminatedReason) {
+    summary.terminatedReason = params.terminatedReason;
+  }
+  if (params.tampilkanSkor) {
+    summary.skorRingkas = {
+      penalaranKonsolGame: params.scores.teknisPs,
+      ketelitianKasir: params.scores.ketelitian,
+      penalaranSituasi: params.scores.psikologiSjt,
+      kesesuaianUmum,
+    };
+  }
+  return summary;
 }

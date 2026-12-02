@@ -256,7 +256,7 @@ exports.rekrutmenSeedBankSoal = (0, https_1.onCall)(async (request) => {
         existing.docs.forEach((d) => batch.delete(d.ref));
     }
     rekrutmenEngine_1.DEFAULT_BANK_SOAL.forEach((item) => {
-        batch.set(col.doc(item.id), { ...item, updatedAt: now });
+        batch.set(col.doc(item.id), (0, rekrutmenEngine_1.stripUndefinedDeep)({ ...item, updatedAt: now }));
     });
     await batch.commit();
     return { success: true, seeded: rekrutmenEngine_1.DEFAULT_BANK_SOAL.length };
@@ -353,7 +353,7 @@ exports.rekrutmenVerifyToken = (0, https_1.onRequest)({ cors: true, memory: '256
                 countedAsStrike: false,
             };
             const existingViolations = Array.isArray(s.violations) ? s.violations : [];
-            await sessionRef.update({ violations: [...existingViolations, reloadEvent] }).catch(() => null);
+            await sessionRef.update((0, rekrutmenEngine_1.stripUndefinedDeep)({ violations: [...existingViolations, reloadEvent] })).catch(() => null);
             const questions = Array.isArray(rt.questions) ? rt.questions : [];
             const q = questions[rt.currentIndex];
             if (!q) {
@@ -373,7 +373,7 @@ exports.rekrutmenVerifyToken = (0, https_1.onRequest)({ cors: true, memory: '256
                 strikeCount: Number(s.strikeCount || 0),
                 maxStrikes: Number(s.maxStrikes || 3),
                 kebijakanStrike: s.kebijakanStrike || 'STANDAR',
-                question: (0, rekrutmenEngine_1.sanitizeQuestionForClient)(q, rt.currentIndex, questions.length, rt.currentServedAt, rt.currentDeadlineAt),
+                question: (0, rekrutmenEngine_1.sanitizeQuestionForClient)(q, rt.currentIndex, questions.length, rt.currentServedAt, rt.currentDeadlineAt, now),
             });
             return;
         }
@@ -516,7 +516,7 @@ exports.rekrutmenStartSession = (0, https_1.onRequest)({ cors: true, memory: '51
             const sessionSecret = crypto.randomBytes(32).toString('hex');
             const firstQ = questions[0];
             const firstDeadline = now + firstQ.durationSec * 1000;
-            tx.update(sessionRef, {
+            tx.update(sessionRef, (0, rekrutmenEngine_1.stripUndefinedDeep)({
                 status: 'IN_PROGRESS',
                 inviteToken: null, // Token teks dihapus begitu mulai dipakai
                 startedAt: now,
@@ -536,8 +536,8 @@ exports.rekrutmenStartSession = (0, https_1.onRequest)({ cors: true, memory: '51
                     : null,
                 answers: [],
                 violations: [],
-            });
-            tx.set(sessionRef.collection('private').doc('runtime'), {
+            }));
+            tx.set(sessionRef.collection('private').doc('runtime'), (0, rekrutmenEngine_1.stripUndefinedDeep)({
                 sessionSecretHash: sha256(sessionSecret),
                 deviceBindHash,
                 ipHash,
@@ -546,7 +546,7 @@ exports.rekrutmenStartSession = (0, https_1.onRequest)({ cors: true, memory: '51
                 currentIndex: 0,
                 currentServedAt: now,
                 currentDeadlineAt: firstDeadline,
-            });
+            }));
             if (selfieDataUrl) {
                 tx.set(sessionRef.collection('private').doc('selfie'), {
                     dataUrl: selfieDataUrl,
@@ -555,7 +555,7 @@ exports.rekrutmenStartSession = (0, https_1.onRequest)({ cors: true, memory: '51
             }
             return {
                 sessionSecret,
-                firstQuestion: (0, rekrutmenEngine_1.sanitizeQuestionForClient)(firstQ, 0, questions.length, now, firstDeadline),
+                firstQuestion: (0, rekrutmenEngine_1.sanitizeQuestionForClient)(firstQ, 0, questions.length, now, firstDeadline, now),
                 totalQuestions: questions.length,
                 maxStrikes: Number(s.maxStrikes || 3),
                 kebijakanStrike: s.kebijakanStrike || 'STANDAR',
@@ -652,15 +652,20 @@ exports.rekrutmenSubmitAnswer = (0, https_1.onRequest)({ cors: true, memory: '51
             // Idempoten: jika jaringan sempat putus dan client retry untuk soal yang sudah tersimpan
             if (questionIndex < rt.currentIndex) {
                 const curQ = questions[rt.currentIndex];
+                if (!curQ) {
+                    return { done: true, candidateSummary: s.candidateSummary || null };
+                }
                 return {
                     done: false,
-                    question: (0, rekrutmenEngine_1.sanitizeQuestionForClient)(curQ, rt.currentIndex, questions.length, rt.currentServedAt, rt.currentDeadlineAt),
+                    question: (0, rekrutmenEngine_1.sanitizeQuestionForClient)(curQ, rt.currentIndex, questions.length, rt.currentServedAt, rt.currentDeadlineAt, now),
                 };
             }
             if (questionIndex !== rt.currentIndex) {
                 throw new Error('OUT_OF_SYNC');
             }
             const activeQ = questions[rt.currentIndex];
+            if (!activeQ)
+                throw new Error('OUT_OF_SYNC');
             const deadlineAt = Number(rt.currentDeadlineAt || now);
             const lateMs = now - deadlineAt;
             // Toleransi 4 detik untuk jeda sinyal 4G; jika > 18 detik dianggap habis waktu tanpa jawaban
@@ -672,24 +677,26 @@ exports.rekrutmenSubmitAnswer = (0, https_1.onRequest)({ cors: true, memory: '51
                 servedAt: Number(rt.currentServedAt || now),
                 answeredAt: now,
                 timedOut: effectiveTimedOut,
-                typingMetrics: typingMetrics
+                ...(typingMetrics
                     ? {
-                        keystrokes: Math.max(0, Number(typingMetrics.keystrokes) || 0),
-                        maxJump: Math.max(0, Number(typingMetrics.maxJump) || 0),
-                        pasteBlocked: Math.max(0, Number(typingMetrics.pasteBlocked) || 0),
-                        suspiciousJump: Boolean(typingMetrics.suspiciousJump),
+                        typingMetrics: {
+                            keystrokes: Math.max(0, Number(typingMetrics.keystrokes) || 0),
+                            maxJump: Math.max(0, Number(typingMetrics.maxJump) || 0),
+                            pasteBlocked: Math.max(0, Number(typingMetrics.pasteBlocked) || 0),
+                            suspiciousJump: Boolean(typingMetrics.suspiciousJump),
+                        },
                     }
-                    : undefined,
+                    : {}),
             });
             const answers = Array.isArray(s.answers) ? [...s.answers, graded] : [graded];
             const nextIndex = rt.currentIndex + 1;
             if (nextIndex < questions.length) {
                 const nextQ = questions[nextIndex];
                 const nextDeadline = now + nextQ.durationSec * 1000;
-                tx.update(sessionRef, {
+                tx.update(sessionRef, (0, rekrutmenEngine_1.stripUndefinedDeep)({
                     answers,
                     currentIndex: nextIndex,
-                });
+                }));
                 tx.update(runtimeRef, {
                     currentIndex: nextIndex,
                     currentServedAt: now,
@@ -697,7 +704,7 @@ exports.rekrutmenSubmitAnswer = (0, https_1.onRequest)({ cors: true, memory: '51
                 });
                 return {
                     done: false,
-                    question: (0, rekrutmenEngine_1.sanitizeQuestionForClient)(nextQ, nextIndex, questions.length, now, nextDeadline),
+                    question: (0, rekrutmenEngine_1.sanitizeQuestionForClient)(nextQ, nextIndex, questions.length, now, nextDeadline, now),
                 };
             }
             // Soal terakhir selesai -> hitung rapor penuh di server
@@ -723,7 +730,7 @@ exports.rekrutmenSubmitAnswer = (0, https_1.onRequest)({ cors: true, memory: '51
                 profil: s.profil || null,
                 tampilkanSkor: konfig.tampilkanSkorPelamar,
             });
-            tx.update(sessionRef, {
+            tx.update(sessionRef, (0, rekrutmenEngine_1.stripUndefinedDeep)({
                 answers,
                 currentIndex: questions.length,
                 status: 'COMPLETED',
@@ -731,7 +738,7 @@ exports.rekrutmenSubmitAnswer = (0, https_1.onRequest)({ cors: true, memory: '51
                 scores,
                 candidateSummary,
                 ownerReviewed: false,
-            });
+            }));
             const badge = scores.recommendation === 'RECOMMEND'
                 ? 'Direkomendasikan'
                 : scores.recommendation === 'REVIEW'
@@ -826,10 +833,10 @@ exports.rekrutmenLogEvent = (0, https_1.onRequest)({ cors: true, memory: '256MiB
             const ev = {
                 type,
                 at: now,
-                durationMs,
                 questionIndex: questionIndex ?? rt.currentIndex,
-                detail,
                 countedAsStrike,
+                ...(durationMs !== undefined ? { durationMs } : {}),
+                ...(detail ? { detail } : {}),
             };
             const violations = Array.isArray(s.violations) ? [...s.violations, ev] : [ev];
             let strikeCount = Number(s.strikeCount || 0);
@@ -868,7 +875,7 @@ exports.rekrutmenLogEvent = (0, https_1.onRequest)({ cors: true, memory: '256MiB
                     profil: s.profil || null,
                     tampilkanSkor: konfig.tampilkanSkorPelamar,
                 });
-                tx.update(sessionRef, {
+                tx.update(sessionRef, (0, rekrutmenEngine_1.stripUndefinedDeep)({
                     violations,
                     strikeCount,
                     status: 'TERMINATED',
@@ -877,7 +884,7 @@ exports.rekrutmenLogEvent = (0, https_1.onRequest)({ cors: true, memory: '256MiB
                     scores,
                     candidateSummary,
                     ownerReviewed: false,
-                });
+                }));
                 pushPayload = {
                     judul: `Ujian Dihentikan · ${s.nama}`,
                     isi: `Diskualifikasi otomatis: ${terminatedReason} (${rekrutmenEngine_1.POSISI_LABEL[s.posisi]}).`,
@@ -891,7 +898,7 @@ exports.rekrutmenLogEvent = (0, https_1.onRequest)({ cors: true, memory: '256MiB
                     candidateSummary,
                 };
             }
-            tx.update(sessionRef, { violations, strikeCount });
+            tx.update(sessionRef, (0, rekrutmenEngine_1.stripUndefinedDeep)({ violations, strikeCount }));
             return {
                 strikeCount,
                 maxStrikes,

@@ -693,7 +693,7 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
         <>
           <Card
             title="Bank Soal URBAN Gaming"
-            subtitle="Soal dijaga 100% di server. Modul Ketelitian Kasir dibuat otomatis dengan angka acak tiap pelamar."
+            subtitle="Tersimpan & dinilai di server"
             icon={<BookOpen />}
             iconColor="indigo"
             accessory={
@@ -914,7 +914,7 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
         open={inviteOpen}
         onClose={() => setInviteOpen(false)}
         title={lastCreated ? "Link Undangan Siap Dikirim" : "Undang Pelamar Baru"}
-        subtitle={lastCreated ? "1 link hanya berlaku untuk 1 orang dan 1 kali pengerjaan." : "Pilih posisi dan mode ujian."}
+        subtitle={lastCreated ? "Berlaku 1 orang & 1 kali pakai" : "Pilih posisi dan mode ujian"}
         icon={<Send />}
         iconColor="purple"
         size="md"

@@ -12,6 +12,7 @@ exports.DEFAULT_BANK_SOAL = exports.MAX_GPS_TOLERANCE_METERS = exports.MAX_ONSIT
 exports.hitungJarakMeter = hitungJarakMeter;
 exports.maxStrikesDariKebijakan = maxStrikesDariKebijakan;
 exports.generateParametricKetelitian = generateParametricKetelitian;
+exports.stripUndefinedDeep = stripUndefinedDeep;
 exports.buildExamQuestions = buildExamQuestions;
 exports.sanitizeQuestionForClient = sanitizeQuestionForClient;
 exports.evaluateProfileFlags = evaluateProfileFlags;
@@ -1119,9 +1120,31 @@ function generateParametricKetelitian(seed, count) {
 // ============================================================================
 // PENYUSUN PAKET SOAL PER KANDIDAT (REMOTE vs ONSITE)
 // ============================================================================
+/**
+ * Pembersih rekursif nilai `undefined` sebelum menulis dokumen ke Firestore.
+ * Firestore menolak properti dengan nilai `undefined` secara eksplisit.
+ */
+function stripUndefinedDeep(value) {
+    if (value === undefined)
+        return undefined;
+    if (value === null || typeof value !== 'object')
+        return value;
+    if (Array.isArray(value)) {
+        return value
+            .filter((item) => item !== undefined)
+            .map((item) => stripUndefinedDeep(item));
+    }
+    const out = {};
+    for (const [k, v] of Object.entries(value)) {
+        if (v === undefined)
+            continue;
+        out[k] = stripUndefinedDeep(v);
+    }
+    return out;
+}
 function toRuntimeQuestion(item, rand) {
     if (item.tipe === 'LIKERT') {
-        return {
+        const q = {
             id: item.id,
             modul: item.modul,
             modulLabel: exports.MODUL_LABEL[item.modul],
@@ -1130,9 +1153,11 @@ function toRuntimeQuestion(item, rand) {
             opsi: buildLikertOptions(Boolean(item.reverse), item.fatalIndexes),
             durationSec: item.durationSec || 15,
             tag: item.tag || 'NORMAL',
-            pairId: item.pairId,
             reverse: Boolean(item.reverse),
         };
+        if (item.pairId)
+            q.pairId = item.pairId;
+        return q;
     }
     if (item.tipe === 'ESAI') {
         return {
@@ -1146,9 +1171,18 @@ function toRuntimeQuestion(item, rand) {
     }
     // MCQ atau SJT — acak urutan opsi per pelamar agar tidak bisa hafal "jawabannya A"
     let rawOpsi = Array.isArray(item.opsi) ? item.opsi : [];
-    if (item.tipe === 'MCQ' && typeof item.correctIndex === 'number' && rawOpsi.length > 0 && rawOpsi.every((o) => o.score === undefined)) {
-        rawOpsi = rawOpsi.map((o, idx) => ({ ...o, score: idx === item.correctIndex ? 1 : 0 }));
-    }
+    const allMissingScore = rawOpsi.every((o) => o.score === undefined);
+    rawOpsi = rawOpsi.map((o, idx) => {
+        const score = item.tipe === 'MCQ' && typeof item.correctIndex === 'number' && allMissingScore
+            ? idx === item.correctIndex
+                ? 1
+                : 0
+            : Number(o.score) || 0;
+        const cleanOpt = { id: String(o.id || `o${idx}`), label: String(o.label || ''), score };
+        if (o.fatal)
+            cleanOpt.fatal = true;
+        return cleanOpt;
+    });
     return {
         id: item.id,
         modul: item.modul,
@@ -1198,8 +1232,8 @@ function buildExamQuestions(posisi, mode, customBank, seed) {
     const esaiList = [...esaiGen, ...esaiPos].map((q) => toRuntimeQuestion(q, rand));
     return [...integritasShuffled, ...sjtList, ...ketelitianList, ...psList, ...esaiList];
 }
-function sanitizeQuestionForClient(q, index, total, servedAt, deadlineAt) {
-    return {
+function sanitizeQuestionForClient(q, index, total, servedAt, deadlineAt, serverNow = Date.now()) {
+    const payload = {
         index,
         total,
         id: q.id,
@@ -1207,11 +1241,15 @@ function sanitizeQuestionForClient(q, index, total, servedAt, deadlineAt) {
         modulLabel: q.modulLabel,
         tipe: q.tipe,
         pertanyaan: q.pertanyaan,
-        opsi: q.opsi?.map((o) => ({ id: o.id, label: o.label })),
         durationSec: q.durationSec,
         servedAt,
         deadlineAt,
+        serverNow,
     };
+    if (q.opsi && q.opsi.length > 0) {
+        payload.opsi = q.opsi.map((o) => ({ id: o.id, label: o.label }));
+    }
+    return payload;
 }
 // ============================================================================
 // EVALUASI PROFIL POSISI, SKOR 4 PILAR, LIE SCALE, TRUST SCORE & HARD GATE
@@ -1276,7 +1314,7 @@ function gradeAnswer(q, payload) {
     const durationMs = Math.max(0, payload.answeredAt - payload.servedAt);
     if (q.tipe === 'ESAI') {
         const cleanText = String(payload.essayText || '').trim().slice(0, 1200);
-        return {
+        const out = {
             questionId: q.id,
             modul: q.modul,
             pertanyaan: q.pertanyaan,
@@ -1288,8 +1326,11 @@ function gradeAnswer(q, payload) {
             timedOut: payload.timedOut,
             earnedScore: 0,
             maxScore: 0,
-            typingMetrics: payload.typingMetrics,
         };
+        if (payload.typingMetrics) {
+            out.typingMetrics = payload.typingMetrics;
+        }
+        return out;
     }
     const chosen = (q.opsi || []).find((o) => o.id === payload.selectedOptionId) || null;
     const maxScore = Math.max(0, ...(q.opsi || []).map((o) => Number(o.score) || 0));
@@ -1555,26 +1596,29 @@ function buildCandidateSummary(params) {
     const pesanPenutup = params.status === 'TERMINATED'
         ? `Ujian dihentikan otomatis karena sistem mendeteksi pelanggaran aturan layar (${params.terminatedReason || 'keluar dari halaman ujian'}). Jawaban yang sudah masuk tetap tercatat untuk ditinjau tim URBAN Gaming Lampung.`
         : `Terima kasih, ${params.nama}. Jawaban dan hasil tesmu sudah langsung masuk ke tim URBAN Gaming Lampung. Kalau cocok dengan kebutuhan kami, kamu akan dihubungi lewat WhatsApp untuk jadwal ngobrol langsung di toko.`;
-    return {
+    const summary = {
         nama: params.nama,
         posisiLabel: exports.POSISI_LABEL[params.posisi],
         mode: params.mode,
         status: params.status,
-        terminatedReason: params.terminatedReason,
         answeredCount: params.scores.answeredCount,
         totalQuestions: params.scores.totalQuestions,
         totalDurationSec: params.scores.totalDurationSec,
         tampilkanSkor: params.tampilkanSkor,
-        skorRingkas: params.tampilkanSkor
-            ? {
-                penalaranKonsolGame: params.scores.teknisPs,
-                ketelitianKasir: params.scores.ketelitian,
-                penalaranSituasi: params.scores.psikologiSjt,
-                kesesuaianUmum,
-            }
-            : undefined,
         kelayakanRingkas,
         pesanPenutup,
     };
+    if (params.terminatedReason) {
+        summary.terminatedReason = params.terminatedReason;
+    }
+    if (params.tampilkanSkor) {
+        summary.skorRingkas = {
+            penalaranKonsolGame: params.scores.teknisPs,
+            ketelitianKasir: params.scores.ketelitian,
+            penalaranSituasi: params.scores.psikologiSjt,
+            kesesuaianUmum,
+        };
+    }
+    return summary;
 }
 //# sourceMappingURL=rekrutmenEngine.js.map

@@ -202,6 +202,7 @@ export default function ExamPortal({ token }: { token: string }) {
     prevLen: 0,
   });
   const autoSubmittedForIndexRef = useRef<number>(-1);
+  const submittingRef = useRef<boolean>(false);
   const questionRef = useRef<SoalUntukPelamar | null>(null);
   questionRef.current = question;
 
@@ -486,7 +487,7 @@ export default function ExamPortal({ token }: { token: string }) {
   const handleSubmitCurrent = useCallback(
     async (forcedTimeout = false) => {
       const q = questionRef.current;
-      if (!q || !meta || !sessionSecret || submittingAnswer) return;
+      if (!q || !meta || !sessionSecret || submittingRef.current) return;
 
       if (!forcedTimeout) {
         if (q.tipe !== "ESAI" && !selectedOption) {
@@ -499,6 +500,7 @@ export default function ExamPortal({ token }: { token: string }) {
         }
       }
 
+      submittingRef.current = true;
       setSubmittingAnswer(true);
       try {
         const res = await apiSubmitAnswer({
@@ -537,20 +539,29 @@ export default function ExamPortal({ token }: { token: string }) {
         notify(err?.message || "Sinyal sedang tidak stabil. Coba ketuk lagi.", "negative");
         autoSubmittedForIndexRef.current = -1;
       } finally {
+        submittingRef.current = false;
         setSubmittingAnswer(false);
       }
     },
-    [meta, sessionSecret, deviceBindHash, selectedOption, essayText, submittingAnswer, token]
+    [meta, sessionSecret, deviceBindHash, selectedOption, essayText, token]
   );
 
-  // ---------- Countdown Timer Berbasis Deadline Server ----------
+  // ---------- Countdown Timer Tahan Selisih Jam HP (Berbasis Selisih Server) ----------
+  const localDeadlineRef = useRef<number>(0);
+  useEffect(() => {
+    if (stage !== "ACTIVE" || !question) return;
+    const serverRefNow = question.serverNow ?? question.servedAt;
+    const remainingFromServerMs = Math.max(0, question.deadlineAt - serverRefNow);
+    localDeadlineRef.current = Date.now() + remainingFromServerMs;
+  }, [stage, question?.index, question?.id, question?.deadlineAt, question?.serverNow, question?.servedAt]);
+
   useEffect(() => {
     if (stage !== "ACTIVE" || !question) return;
     const tick = () => {
-      const remMs = question.deadlineAt - Date.now();
+      const remMs = localDeadlineRef.current - Date.now();
       const remSec = Math.max(0, Math.ceil(remMs / 1000));
       setSecondsLeft(remSec);
-      if (remMs <= 0 && autoSubmittedForIndexRef.current !== question.index) {
+      if (remMs <= 0 && autoSubmittedForIndexRef.current !== question.index && !submittingRef.current) {
         autoSubmittedForIndexRef.current = question.index;
         handleSubmitCurrent(true);
       }
@@ -1038,17 +1049,20 @@ export default function ExamPortal({ token }: { token: string }) {
           {meta.wajibSelfie && (
             <Card
               title="Foto Selfie Awal"
-              subtitle="Pastikan wajah terlihat jelas di tempat terang. Foto hanya disimpan sementara untuk pencocokan saat interview."
+              subtitle="1 foto verifikasi sebelum mulai"
               icon={<Camera />}
               iconColor="teal"
             >
               <canvas ref={canvasRef} className="hidden" />
+              <p className="mb-3.5 text-footnote text-label-2 leading-relaxed">
+                Pastikan wajah terlihat jelas di tempat terang. Foto hanya disimpan sementara untuk pencocokan identitas saat interview.
+              </p>
 
               {selfieDataUrl ? (
                 <div className="space-y-3">
                   <div className="relative mx-auto w-full max-w-[280px] aspect-square overflow-hidden rounded-card ring-1 ring-edge">
                     <img src={selfieDataUrl} alt="Selfie verifikasi" className="h-full w-full object-cover" />
-                    <div className="absolute bottom-2.5 left-2.5">
+                    <div className="absolute bottom-2.5 left-2.5 rounded-full bg-white/92 dark:bg-[#1C1C1E]/90 backdrop-blur-md shadow-sm">
                       <Pill tone="positive" icon={<Check />}>
                         Foto siap
                       </Pill>
@@ -1104,11 +1118,14 @@ export default function ExamPortal({ token }: { token: string }) {
           {meta.mode === "ONSITE" && (
             <Card
               title="Cek Lokasi Toko URBAN Gaming"
-              subtitle="Tes verifikasi ini khusus dikerjakan di dalam area toko Jl. Purnawirawan Raya."
+              subtitle="Radius 50m area toko"
               icon={<MapPin />}
               iconColor="orange"
             >
               <div className="space-y-3">
+                <p className="text-footnote text-label-2 leading-relaxed">
+                  Tes verifikasi ini khusus dikerjakan di dalam area toko Jl. Purnawirawan Raya No.114, Bandar Lampung.
+                </p>
                 {gpsState.matched ? (
                   <Notice tone="info">
                     Lokasi cocok! Terbaca <b>{gpsState.distance} meter</b> dari toko URBAN Gaming (akurasi ±{gpsState.accuracy}m).
