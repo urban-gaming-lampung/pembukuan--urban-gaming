@@ -9,7 +9,7 @@ import { KartuStok, StatusChip, TileStok, LABEL_STATUS, DOT_STATUS } from "./com
 import {
   ALASAN_SHORT, StokLog, StokRow, StokStatus, buildStokRows, defaultMinStok, fmtWaktu, gantiNamaKategoriStok, isStale, pindahBarangStok,
   pulihkanStokJualanDariRiwayat, rapikanNamaStok, restockText, saveMinStok, shortName, soldMap, useMinStok, useStokLog, STALE_DAYS, kunciStok } from "../lib/stokJualan";
-import { buildStokReport } from "../lib/stokReport";
+import { buildStokReport, compareNatural } from "../lib/stokReport";
 
 /**
  * STOK JUALAN — pantau & atur kategori (owner & admin, mobile-first).
@@ -173,7 +173,7 @@ const StokJualan: React.FC<{ isOwner?: boolean; onAturStok?: () => void }> = ({ 
       kategori: c.kategori,
       items: visible
         .filter((r) => r.kategori === c.kategori)
-        .sort((a, b) => STATUS_RANK[a.status] - STATUS_RANK[b.status] || a.jumlah - b.jumlah),
+        .sort((a, b) => STATUS_RANK[a.status] - STATUS_RANK[b.status] || compareNatural(a.item, b.item)),
     }))
     .filter((g) => g.items.length);
 

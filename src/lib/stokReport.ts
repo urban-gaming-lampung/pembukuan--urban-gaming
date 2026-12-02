@@ -134,6 +134,18 @@ export function matchReport(lines: ReportLine[], master: MasterCat[]): MatchedLi
 // Buat laporan (kebalikan dari parse) — untuk disalin ke WhatsApp
 // ============================================================
 
+/** Urutan natural A–Z / 1–10 (mis. PS2 < PS3 < PS4 < PS5, 9.00 < 13.00, SERI 71 < SERI 72). */
+const naturalKey = (s: string) =>
+  String(s || "")
+    .normalize("NFKD")
+    .replace(/[–—]/g, "-")
+    .replace(/\s+/g, " ")
+    .trim();
+
+export function compareNatural(a: string, b: string): number {
+  return naturalKey(a).localeCompare(naturalKey(b), "id", { numeric: true, sensitivity: "base" });
+}
+
 export function buildStokReport(
   master: MasterCat[],
   jualan: Record<string, Record<string, { jumlah?: number; catatan?: string; dalamPerjalanan?: number }>>,
@@ -149,7 +161,7 @@ export function buildStokReport(
     const isUnit = /unit|konsol/i.test(c.kategori);
     const readyLines: string[] = [];
     let total = 0;
-    c.items.forEach((i) => {
+    [...c.items].sort(compareNatural).forEach((i) => {
       const v = jualan?.[c.kategori]?.[i];
       const n = Math.max(0, Math.round(Number(v?.jumlah) || 0));
       if (n <= 0) return; // Stok habis (0) tidak dimasukkan agar laporan usaha ringkas & mudah dibaca

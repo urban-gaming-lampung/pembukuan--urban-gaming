@@ -16,6 +16,7 @@ import { usePsBonusFifo } from "../lib/barangJualan";
 import { alokasiBonusPsFifo } from "../lib/psBonusFifo";
 import KondisiSwitch from "./KondisiSwitch";
 import { getMinStok, otwEfektif, renameJualanItem, statusOf, useMinStok, kunciStok } from "../lib/stokJualan";
+import { compareNatural } from "../lib/stokReport";
 import { rupiah, formatRibuanInput } from "../lib/format";
 import { resolveProductThumb } from "../lib/servisThumbnails";
 
@@ -671,9 +672,9 @@ export default function POSModal({ open, onClose, isSuperAdminOrOwner, adminName
       result = result.filter((p) => kondisiProduk(p) === activeKondisi && getSubCategory(p) === activeJualanSub);
     }
     
-    // Barang ready di atas, stok habis di bawah; masing-masing urut nama
+    // Barang ready di atas, stok habis di bawah; masing-masing urut natural A-Z / 1-10
     const habis = (p: Product) => (stokBadge(p)?.tone === "habis" ? 1 : 0);
-    return result.sort((a, b) => habis(a) - habis(b) || a.name.localeCompare(b.name));
+    return result.sort((a, b) => habis(a) - habis(b) || compareNatural(a.name, b.name));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [products, games, activeSub, activeJualanSub, activeKondisi, activeIsiGameSub, searchQuery, stokData, stokCats, dipesan]);
 

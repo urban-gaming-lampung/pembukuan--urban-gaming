@@ -10,6 +10,7 @@
 import type JsPDF from "jspdf";
 import type { HistoryItem, RowHarian, RowJajanan, RowJasaAks, RowSewa } from "./types";
 import type { MasterStokCategories, StokData, StokKategori } from "../hooks/useStokData";
+import { compareNatural } from "./stokReport";
 import type { KunciRincian } from "./tampilRincian";
 import { formatK, rpShort, rupiah, tanggalAngka, toInt } from "./format";
 import { totalPemasukanHarian } from "./keuangan";
@@ -1486,7 +1487,8 @@ export function buildLaporanPdf(JsPDFCtor: typeof JsPDF, opts: PdfBuildOptions):
           highlight?: RGB;
         }[] = [];
 
-        cat.items.forEach((item) => {
+        const orderedItems = skipZeroInHemat ? [...cat.items].sort(compareNatural) : cat.items;
+        orderedItems.forEach((item) => {
           const itemData = bucket?.[cat.kategori]?.[item] || { jumlah: 0 };
           const val = Math.max(0, toInt(itemData.jumlah));
           sum += val;

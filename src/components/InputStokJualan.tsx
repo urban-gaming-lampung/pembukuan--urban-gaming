@@ -4,6 +4,7 @@ import useStokData from "../hooks/useStokData";
 import type { StokItemValue, StokKategori } from "../hooks/useStokData";
 import { toLocalYmd } from "../lib/dateLocal";
 import { getMinStok, otwEfektif, pulihkanStokJualanDariRiwayat, removeJualanItem, statusOf, StokLog, useMinStok, useStokLog, kunciStok } from "../lib/stokJualan";
+import { compareNatural } from "../lib/stokReport";
 import { ambilSeri, Kondisi, kondisiProduk, kondisiStok, lepasSeri, namaJualan, pasangSeri, PILIH_SAAT_CHECKOUT, produkPakaiSeri, produkSubKategori, rapikanSeri, stokBeririsan, StokRef, SubKategoriJualan, syncProdukKeStok } from "../lib/posSales";
 import KondisiSwitch from "./KondisiSwitch";
 import {
@@ -252,9 +253,9 @@ export default function InputStokJualan() {
     else if (filter === "dalamPerjalanan") l = dalamPerjalananList;
     else if (filter !== "semua" && filter !== "yatim" && filter !== "konfirmasi") l = products.filter((p) => subOf(p) === filter);
     if (q) l = l.filter((p) => p.name.toLowerCase().includes(q) || keteranganOfProduk(p).toLowerCase().includes(q));
-    // Barang ready di atas, stok habis di bawah; masing-masing urut nama
+    // Barang ready di atas, stok habis di bawah; masing-masing urut natural A-Z / 1-10
     const habis = (p: (typeof l)[number]) => (stokView(p.stokRef, cats, data, minMap).tone === "habis" ? 1 : 0);
-    return [...l].sort((a, b) => habis(a) - habis(b) || a.name.localeCompare(b.name, "id"));
+    return [...l].sort((a, b) => habis(a) - habis(b) || compareNatural(a.name, b.name));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [products, filter, q, modalMap, cats, data, minMap, dalamPerjalananList]);
   const grouped = useMemo(() => {

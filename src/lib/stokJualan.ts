@@ -13,6 +13,7 @@ import { useEffect, useState } from "react";
 import { collection, deleteField, doc, FieldPath, getDocFromServer, getDocs, getDocsFromServer, limit, onSnapshot, orderBy, query, runTransaction, serverTimestamp, setDoc, type Transaction, where, writeBatch } from "firebase/firestore";
 import { auth, db } from "./firebase";
 import type { StokItemValue, StokKategori } from "../hooks/useStokData";
+import { compareNatural } from "./stokReport";
 
 export type StokStatus = "habis" | "menipis" | "aman";
 
@@ -156,7 +157,7 @@ export function restockText(rows: StokRow[]): string {
   byCat.forEach((list, kat) => {
     lines.push(`*${kat}*`);
     list
-      .sort((a, b) => a.jumlah - b.jumlah)
+      .sort((a, b) => a.jumlah - b.jumlah || compareNatural(a.item, b.item))
       .forEach((r) => lines.push(`- ${r.item}: sisa ${r.jumlah}${r.status === "habis" ? " (HABIS)" : ""} → beli ${Math.max(1, r.kurang)}`));
     lines.push("");
   });
