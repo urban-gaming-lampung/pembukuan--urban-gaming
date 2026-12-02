@@ -17,4 +17,4 @@ export type TabUtama = "USAHA RENTAL" | "UPDATE STOK" | "MONITORING" | "ANALITIK
 export type SegmenMonitoring = "status" | "booking" | "device" | "stiker";
 
 /** Halaman di dalam menu Lainnya (owner). */
-export type HalamanLainnya = "TRANSAKSI" | "PEGAWAI" | "REQUEST" | "LOG";
+export type HalamanLainnya = "TRANSAKSI" | "PEGAWAI" | "REKRUTMEN" | "REQUEST" | "LOG";

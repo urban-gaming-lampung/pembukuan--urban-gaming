@@ -27,6 +27,7 @@ const GalleryModal = lazy(() => import("./components/GalleryModal"));
 const HalamanMonitoring = lazy(() => import("./components/HalamanMonitoring"));
 import HalamanLainnyaDaftar, { JUDUL_LAINNYA, KembaliLainnya, MENU_LAINNYA } from "./components/HalamanLainnya";
 import useRequestEditPending from "./hooks/useRequestEditPending";
+import useRekrutmenUnread from "./hooks/useRekrutmenUnread";
 import { jumlahPerhatianBooking, sinkronDpBooking, useBookingSewa } from "./lib/bookingSewa";
 import type { HalamanLainnya, TabUtama } from "./lib/navigasi";
 import LiveCursors from "./components/LiveCursors";
@@ -243,6 +244,19 @@ export default function App() {
   // ===== NAVIGASI SATU LAPIS (lihat src/lib/navigasi.ts) =====
   const [halLainnya, setHalLainnya] = useState<HalamanLainnya | null>(null);
   const requestPending = useRequestEditPending(isSuperAdminOrOwner);
+  const rekrutmenUnread = useRekrutmenUnread(isSuperAdminOrOwner);
+  useEffect(() => {
+    if (!isSuperAdminOrOwner) return;
+    const cekHash = () => {
+      if (window.location.hash.toLowerCase() === "#rekrutmen") {
+        setActiveTab("LAINNYA");
+        setHalLainnya("REKRUTMEN");
+      }
+    };
+    cekHash();
+    window.addEventListener("hashchange", cekHash);
+    return () => window.removeEventListener("hashchange", cekHash);
+  }, [isSuperAdminOrOwner, setActiveTab]);
   // Booking sewa (Monitoring › Booking): satu listener untuk daftar & titik di tab Monitoring
   const bookingSewa = useBookingSewa(!!user);
   const perhatianBooking = jumlahPerhatianBooking(bookingSewa.list, Date.now());
@@ -295,13 +309,13 @@ export default function App() {
     if (isSuperAdminOrOwner) {
       items.push({ key: "UPDATE STOK", label: "Stok", icon: <Package />, color: "orange" });
       items.push({ key: "ANALITIK", label: "Analitik", icon: <BarChart3 />, color: "indigo" });
-      items.push({ key: "LAINNYA", label: "Lainnya", icon: <Ellipsis />, color: "gray", dot: requestPending > 0 });
+      items.push({ key: "LAINNYA", label: "Lainnya", icon: <Ellipsis />, color: "gray", dot: requestPending > 0 || rekrutmenUnread > 0 });
     } else {
       // Pada akun admin, menu Stok diganti menjadi Analitik (kinerja, gaji & bonus)
       items.push({ key: "ANALITIK", label: "Analitik", icon: <BarChart3 />, color: "indigo" });
     }
     return items;
-  }, [isSuperAdminOrOwner, requestPending, perhatianBooking]);
+  }, [isSuperAdminOrOwner, requestPending, rekrutmenUnread, perhatianBooking]);
 
   // Laptop: isi menu Lainnya + Pengaturan tampil langsung di sidebar (tanpa ikon pengaturan di header desktop)
   const sidebarSections = useMemo<NavSection[]>(() => {
@@ -319,12 +333,17 @@ export default function App() {
           label: m.judul,
           icon: m.icon,
           color: m.warna,
-          badge: m.key === "REQUEST" && requestPending > 0 ? requestPending : undefined,
+          badge:
+            m.key === "REQUEST" && requestPending > 0
+              ? requestPending
+              : m.key === "REKRUTMEN" && rekrutmenUnread > 0
+              ? rekrutmenUnread
+              : undefined,
         })),
       },
       appSection,
     ];
-  }, [isSuperAdminOrOwner, navItems, requestPending]);
+  }, [isSuperAdminOrOwner, navItems, requestPending, rekrutmenUnread]);
 
   const pilihTab = (k: string) => {
     if (k === "ACTION:SETTINGS") {
@@ -514,13 +533,17 @@ export default function App() {
                 />
               </Suspense>
             ) : isSuperAdminOrOwner && activeTab === "LAINNYA" && !subLainnya ? (
-              <HalamanLainnyaDaftar pending={requestPending} onBuka={setHalLainnya} onPengaturan={() => setOpenSettings(true)} />
+              <HalamanLainnyaDaftar pending={requestPending} rekrutmenBaru={rekrutmenUnread} onBuka={setHalLainnya} onPengaturan={() => setOpenSettings(true)} />
             ) : isSuperAdminOrOwner && (activeTab === "ANALITIK" || activeTab === "LAINNYA") ? (
               <div className="space-y-3">
                 {subLainnya && <KembaliLainnya onKembali={() => setHalLainnya(null)} />}
                 <Suspense fallback={tabFallback}>
                   <PageOwner
                     bagian={subLainnya ?? "ANALITIK"}
+                    onBukaPegawai={() => {
+                      setActiveTab("LAINNYA");
+                      setHalLainnya("PEGAWAI");
+                    }}
                     totalHarian={totalHarian} totalJajanan={totalJajanan}
                     totalJasaAks={totalJasaAks} totalSewa={totalSewa}
                     totalCash={totalCash}

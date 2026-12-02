@@ -310,3 +310,14 @@ export * from './prosperoEden';
 
 // Pengingat sewa otomatis (push notification ke HP karyawan & owner)
 export { pengingatSewaOtomatis } from './pengingatSewa';
+
+// Sistem Rekrutmen & Ujian Anti-Curang (URBAN Gaming Lampung)
+export {
+  rekrutmenCreateInvite,
+  rekrutmenSeedBankSoal,
+  rekrutmenVerifyToken,
+  rekrutmenStartSession,
+  rekrutmenSubmitAnswer,
+  rekrutmenLogEvent,
+  rekrutmenCleanupDaily,
+} from './rekrutmen';

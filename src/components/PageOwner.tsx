@@ -7,6 +7,7 @@ import { HistoryItem, RowSewa } from "../lib/types";
 import { rupiah, formatDateShort, toInt } from "../lib/format";
 import { Amount, Button, Card, ChartTip, EmptyState, Eyebrow, konfirmasi, MOTION, Notice, notify, Pill, Sheet, SubTabs } from "../ui";
 import TabPegawai from "./TabPegawai";
+import HalamanRekrutmen from "./HalamanRekrutmen";
 import AnalitikUsaha from "./AnalitikUsaha";
 import InputTransaksi from "./InputTransaksi";
 import AnalitikKeseluruhan from "./AnalitikKeseluruhan";
@@ -21,10 +22,11 @@ import { ResponsiveContainer, Tooltip, Cell, PieChart, Pie } from "recharts";
 import { toLocalYmd } from "../lib/dateLocal";
 
 /** Bagian halaman owner yang ditampilkan (dipilih dari tab bar › Analitik / Lainnya). */
-export type BagianOwner = "ANALITIK" | "TRANSAKSI" | "PEGAWAI" | "REQUEST" | "LOG";
+export type BagianOwner = "ANALITIK" | "TRANSAKSI" | "PEGAWAI" | "REKRUTMEN" | "REQUEST" | "LOG";
 
 type PageOwnerProps = {
   bagian: BagianOwner;
+  onBukaPegawai?: () => void;
   totalHarian: number;
   totalJajanan: number;
   totalJasaAks: number;
@@ -50,6 +52,7 @@ type PageOwnerProps = {
 
 const PageOwner: React.FC<PageOwnerProps> = ({
   bagian,
+  onBukaPegawai,
   totalHarian,
   totalJajanan,
   totalJasaAks,
@@ -1095,6 +1098,13 @@ const PageOwner: React.FC<PageOwnerProps> = ({
               <HistoryPembukuan items={filteredHistory} isOwner={true} />
             </>
           )}
+        </div>
+      )}
+
+      {/* Lainnya › Rekrutmen */}
+      {bagian === "REKRUTMEN" && (
+        <div className="space-y-4 sm:space-y-6">
+          <HalamanRekrutmen onBukaPegawai={onBukaPegawai} />
         </div>
       )}
 

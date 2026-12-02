@@ -269,6 +269,29 @@ service cloud.firestore {
     }
 
     // ==========================================
+    // Sistem Rekrutmen & Ujian Anti-Curang (Owner / Super Admin Only)
+    // Pelamar TIDAK punya akses langsung ke Firestore (semua lewat Cloud Functions).
+    // ==========================================
+    match /rekrutmen_config/{docId} {
+      allow read, write: if isSalaryAdmin();
+    }
+
+    match /rekrutmen_bank_soal/{soalId} {
+      allow read, write: if isSalaryAdmin();
+    }
+
+    match /rekrutmen_sessions/{sessionId} {
+      allow read, write: if isSalaryAdmin();
+      match /{sub=**} {
+        allow read, write: if isSalaryAdmin();
+      }
+    }
+
+    match /rekrutmen_token_index/{tokenHash} {
+      allow read, write: if false;
+    }
+
+    // ==========================================
     // Aturan Share Screenshots (ProsperoEden) — tidak diubah
     // ==========================================
     match /posts/{postId} {

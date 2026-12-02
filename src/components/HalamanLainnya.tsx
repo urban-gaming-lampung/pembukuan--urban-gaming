@@ -1,5 +1,5 @@
 import React from "react";
-import { ArrowLeftRight, ChevronLeft, ClipboardEdit, Settings, Terminal, Users } from "lucide-react";
+import { ArrowLeftRight, ChevronLeft, ClipboardEdit, Settings, Terminal, UserCheck, Users } from "lucide-react";
 import { ListGroup, ListRow, Pill, SectionHeader, type WarnaIkon } from "../ui";
 import type { HalamanLainnya } from "../lib/navigasi";
 
@@ -7,6 +7,7 @@ import type { HalamanLainnya } from "../lib/navigasi";
 export const MENU_LAINNYA: { key: HalamanLainnya; judul: string; sub: string; icon: React.ReactNode; warna: WarnaIkon }[] = [
   { key: "TRANSAKSI", judul: "Transaksi", sub: "Pengeluaran & pemasukan owner", icon: <ArrowLeftRight />, warna: "blue" },
   { key: "PEGAWAI", judul: "Pegawai", sub: "Ringkasan, absensi, gaji, akun", icon: <Users />, warna: "indigo" },
+  { key: "REKRUTMEN", judul: "Rekrutmen", sub: "Tes calon pegawai, bank soal & hasil", icon: <UserCheck />, warna: "purple" },
   { key: "REQUEST", judul: "Request edit", sub: "Permintaan ubah dari admin", icon: <ClipboardEdit />, warna: "orange" },
   { key: "LOG", judul: "Log aktivitas", sub: "Riwayat simpan, ubah & hapus pembukuan", icon: <Terminal />, warna: "gray" },
 ];
@@ -19,9 +20,10 @@ export const JUDUL_LAINNYA = Object.fromEntries(MENU_LAINNYA.map((m) => [m.key, 
  */
 const HalamanLainnyaDaftar: React.FC<{
   pending: number;
+  rekrutmenBaru?: number;
   onBuka: (h: HalamanLainnya) => void;
   onPengaturan: () => void;
-}> = ({ pending, onBuka, onPengaturan }) => (
+}> = ({ pending, rekrutmenBaru = 0, onBuka, onPengaturan }) => (
   <div className="animate-in fade-in duration-200">
     <SectionHeader title="Owner" />
     <ListGroup>
@@ -32,7 +34,13 @@ const HalamanLainnyaDaftar: React.FC<{
           iconColor={m.warna}
           title={m.judul}
           subtitle={m.sub}
-          value={m.key === "REQUEST" && pending > 0 ? <Pill tone="warning" aria-label={`${pending} menunggu persetujuan`}>{pending}</Pill> : undefined}
+          value={
+            m.key === "REQUEST" && pending > 0 ? (
+              <Pill tone="warning" aria-label={`${pending} menunggu persetujuan`}>{pending}</Pill>
+            ) : m.key === "REKRUTMEN" && rekrutmenBaru > 0 ? (
+              <Pill tone="tint" aria-label={`${rekrutmenBaru} hasil tes baru`}>{rekrutmenBaru}</Pill>
+            ) : undefined
+          }
           onClick={() => onBuka(m.key)}
         />
       ))}
