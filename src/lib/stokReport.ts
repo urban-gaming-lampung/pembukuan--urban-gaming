@@ -136,7 +136,7 @@ export function matchReport(lines: ReportLine[], master: MasterCat[]): MatchedLi
 
 export function buildStokReport(
   master: MasterCat[],
-  jualan: Record<string, Record<string, { jumlah?: number; catatan?: string }>>,
+  jualan: Record<string, Record<string, { jumlah?: number; catatan?: string; dalamPerjalanan?: number }>>,
   tanggal = new Date()
 ): string {
   const out: string[] = [
@@ -155,7 +155,11 @@ export function buildStokReport(
       if (n <= 0) return; // Stok habis (0) tidak dimasukkan agar laporan usaha ringkas & mudah dibaca
       total += n;
       const note = String(v?.catatan || "").trim();
-      readyLines.push(`• ${i} - ${n}${isUnit ? " Unit" : ""}${note ? ` (${note})` : ""}`);
+      const otw = Math.min(n, Math.max(0, Math.round(Number(v?.dalamPerjalanan) || 0)));
+      const parts: string[] = [];
+      if (note) parts.push(note);
+      if (otw > 0) parts.push(`⚠️ ${otw} UNIT DALAM PERJALANAN`);
+      readyLines.push(`• ${i} - ${n}${isUnit ? " Unit" : ""}${parts.length ? ` (${parts.join(" · ")})` : ""}`);
     });
     if (!readyLines.length) return;
     adaReady = true;

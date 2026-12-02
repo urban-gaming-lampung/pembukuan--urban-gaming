@@ -125,6 +125,8 @@ export type StokItemValue = {
   lastEditTs?: number;
   /** catatan barang, mis. "servis", "di pakai rental 4" */
   catatan?: string;
+  /** jumlah unit yang masih dalam perjalanan dari supplier (belum sampai di toko) */
+  dalamPerjalanan?: number;
 };
 
 export type StokData = {

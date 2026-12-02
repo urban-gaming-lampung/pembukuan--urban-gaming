@@ -238,7 +238,7 @@ const PdfExporter = forwardRef<PdfExporterHandle, Props>(function PdfExporter(
     const anchor = dariYmd(data.tanggal) || new Date();
     const text = buildStokReport(
       masterCategories?.jualan || [],
-      (stokData?.jualan || {}) as Record<string, Record<string, { jumlah?: number; catatan?: string }>>,
+      (stokData?.jualan || {}) as Record<string, Record<string, { jumlah?: number; catatan?: string; dalamPerjalanan?: number }>>,
       anchor
     );
     const ok = await salinTeks(text);

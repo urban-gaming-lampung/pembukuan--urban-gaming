@@ -1,18 +1,18 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Plus, Minus, X, ChevronRight, Camera, Package, Sparkles, Trash2, Loader2, AlertTriangle, Link2Off, History, ArrowLeftRight, TrendingUp, ShieldCheck, Wallet } from "lucide-react";
+import { Plus, Minus, X, ChevronRight, Camera, Package, Sparkles, Trash2, Loader2, AlertTriangle, Link2Off, History, ArrowLeftRight, TrendingUp, ShieldCheck, Wallet, Truck } from "lucide-react";
 import useStokData from "../hooks/useStokData";
 import type { StokItemValue, StokKategori } from "../hooks/useStokData";
 import { toLocalYmd } from "../lib/dateLocal";
-import { getMinStok, pulihkanStokJualanDariRiwayat, removeJualanItem, statusOf, StokLog, useMinStok, useStokLog, kunciStok } from "../lib/stokJualan";
+import { getMinStok, otwEfektif, pulihkanStokJualanDariRiwayat, removeJualanItem, statusOf, StokLog, useMinStok, useStokLog, kunciStok } from "../lib/stokJualan";
 import { ambilSeri, Kondisi, kondisiProduk, kondisiStok, lepasSeri, namaJualan, pasangSeri, PILIH_SAAT_CHECKOUT, produkPakaiSeri, produkSubKategori, rapikanSeri, stokBeririsan, StokRef, SubKategoriJualan, syncProdukKeStok } from "../lib/posSales";
 import KondisiSwitch from "./KondisiSwitch";
 import {
-  bersihkanProdukBonusLama, hapusBarangJualan, KATEGORI_PENGELUARAN_STOK, koreksiJumlahStok, kurangiStokMasukSalahInput, ModalMap, pratinjauOtomatis, ProdukJualan, PsBonusBatch, rencanaKurangiStokMasuk,
-  simpanBarangJualan, sinkronBackfillPsBonusFifo, StokMasuk, uploadFotoProduk, useModalProduk, useProdukJualan, usePsBonusFifo, useSemuaStokMasuk, useStokMasuk,
+  bersihkanDalamPerjalananItem, bersihkanProdukBonusLama, dariTukarTambah, hapusBarangJualan, KATEGORI_PENGELUARAN_STOK, koreksiJumlahStok, kurangiStokMasukSalahInput, ModalMap, pratinjauOtomatis, ProdukJualan, PsBonusBatch, rencanaKurangiStokMasuk,
+  setStatusPerjalananBatch, simpanBarangJualan, sinkronBackfillPsBonusFifo, StokMasuk, uploadFotoProduk, useModalProduk, useProdukJualan, usePsBonusFifo, useSemuaStokMasuk, useStokMasuk,
 } from "../lib/barangJualan";
 import { hitungEstimasiLabaStok, ringkasanModalAktifProduk } from "../lib/akuntansiUsaha";
 import { inferPakaiBoxBonus, isUnitPsBaruRef } from "../lib/psBonusFifo";
-import StokMasukSheet, { BonusStikPicker, buildBonusStikByBox, digits, fmtDigits } from "./StokMasukSheet";
+import StokMasukSheet, { BonusStikPicker, buildBonusStikByBox, digits, fmtDigits, StatusPengirimanToggle } from "./StokMasukSheet";
 import { refAda, StokRefSelect } from "./StokRefSelect";
 import { persen, rupiah } from "../lib/format";
 import { TukarTambah, useTukarTambah } from "../lib/tukarTambah";
@@ -54,6 +54,15 @@ function stokView(r: StokRef | null | undefined, cats: StokKategori[], data: Dat
   return { n, tone: statusOf(n, getMinStok(minMap, r.kategori, r.item)) };
 }
 
+function otwProduk(r: StokRef | null | undefined, cats: StokKategori[], data: Data): number {
+  if (!r || !refAda(r, cats)) return 0;
+  if (r.item === PILIH_SAAT_CHECKOUT) {
+    const items = cats.find((c) => c.kategori === r.kategori)?.items || [];
+    return items.reduce((s, it) => s + otwEfektif(data?.[r.kategori]?.[it]), 0);
+  }
+  return otwEfektif(data?.[r.kategori]?.[r.item]);
+}
+
 const StokPill: React.FC<{ v: StokView }> = ({ v }) => {
   if (v.tone === "none") return <Pill tone="neutral" icon={<Link2Off className="w-3 h-3" />}>Tanpa stok</Pill>;
   if (v.tone === "belum") return <Pill tone="neutral">Stok ?</Pill>;
@@ -67,7 +76,7 @@ const Thumb: React.FC<{ url?: string; size?: number }> = ({ url, size = 44 }) =>
   </div>
 );
 
-type Filter = "semua" | SubKategoriJualan | "tanpaModal" | "konfirmasi" | "yatim";
+type Filter = "semua" | SubKategoriJualan | "dalamPerjalanan" | "tanpaModal" | "konfirmasi" | "yatim";
 type EditorInit = { produk: ProdukJualan | null; nama?: string; stokRef?: StokRef | null; sub?: SubKategoriJualan; kondisi?: Kondisi };
 
 export default function InputStokJualan() {
@@ -193,6 +202,19 @@ export default function InputStokJualan() {
 
   const tanpaModal = products.filter((p) => modalOf(p.id) === null);
   const tanpaModalSemua = semuaProduk.filter((p) => modalOf(p.id) === null);
+  const dalamPerjalananList = useMemo(
+    () => products.filter((p) => otwProduk(p.stokRef, cats, data) > 0),
+    [products, cats, data]
+  );
+  const dalamPerjalananSemua = useMemo(
+    () => semuaProduk.filter((p) => otwProduk(p.stokRef, cats, data) > 0),
+    [semuaProduk, cats, data]
+  );
+  const totalUnitDalamPerjalanan = useMemo(() => {
+    let total = 0;
+    cats.forEach((c) => c.items.forEach((it) => { total += otwEfektif(data?.[c.kategori]?.[it]); }));
+    return total;
+  }, [cats, data]);
   const stokBelum = useMemo(
     () =>
       products
@@ -208,17 +230,25 @@ export default function InputStokJualan() {
     }
     setFilter("tanpaModal");
   };
+  const lihatDalamPerjalanan = () => {
+    if (!dalamPerjalananList.length) {
+      const lain: Kondisi = kondisi === "BARU" ? "SEKEN" : "BARU";
+      if (dalamPerjalananSemua.some((p) => kondisiProduk(p) === lain)) setKondisi(lain);
+    }
+    setFilter("dalamPerjalanan");
+  };
   const q = cari.trim().toLowerCase();
   const list = useMemo(() => {
     let l = products;
     if (filter === "tanpaModal") l = tanpaModal;
+    else if (filter === "dalamPerjalanan") l = dalamPerjalananList;
     else if (filter !== "semua" && filter !== "yatim" && filter !== "konfirmasi") l = products.filter((p) => subOf(p) === filter);
     if (q) l = l.filter((p) => p.name.toLowerCase().includes(q));
     // Barang ready di atas, stok habis di bawah; masing-masing urut nama
     const habis = (p: (typeof l)[number]) => (stokView(p.stokRef, cats, data, minMap).tone === "habis" ? 1 : 0);
     return [...l].sort((a, b) => habis(a) - habis(b) || a.name.localeCompare(b.name, "id"));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [products, filter, q, modalMap, cats, data, minMap]);
+  }, [products, filter, q, modalMap, cats, data, minMap, dalamPerjalananList]);
   const grouped = useMemo(() => {
     if (filter !== "semua") return [{ key: "", items: list }];
     return SUBS.map((s) => ({ key: s.label, items: list.filter((p) => subOf(p) === s.key) })).filter((g) => g.items.length);
@@ -231,6 +261,9 @@ export default function InputStokJualan() {
   const chips: { key: Filter; label: string; n?: number; warn?: boolean }[] = [
     { key: "semua", label: "Semua", n: products.length },
     ...SUBS.map((s) => ({ key: s.key as Filter, label: s.label, n: products.filter((p) => subOf(p) === s.key).length })).filter((c) => c.n > 0 || filter === c.key),
+    ...(dalamPerjalananSemua.length > 0 || filter === "dalamPerjalanan"
+      ? [{ key: "dalamPerjalanan" as Filter, label: "Dalam perjalanan", n: dalamPerjalananSemua.length, warn: dalamPerjalananSemua.length > 0 }]
+      : []),
     { key: "tanpaModal", label: "Tanpa modal", n: tanpaModalSemua.length, warn: tanpaModalSemua.length > 0 },
     { key: "konfirmasi", label: "Konfirmasi stok", n: konfirmasiCount, warn: konfirmasiCount > 0 },
     { key: "yatim", label: "Stok tanpa produk", n: yatimSemua.length, warn: yatimSemua.length > 0 },
@@ -238,6 +271,7 @@ export default function InputStokJualan() {
 
   const renderProdukRow = (p: ProdukJualan) => {
     const svRow = stokView(p.stokRef, cats, data, minMap);
+    const otwRow = otwProduk(p.stokRef, cats, data);
     const stokQty = typeof svRow.n === "number" ? svRow.n : undefined;
     const ringModal = ringkasanModalAktifProduk(p.id, stokMasukList, stokQty, modalOf(p.id));
     const m = ringModal ? ringModal.modalSatuan : modalOf(p.id);
@@ -265,7 +299,14 @@ export default function InputStokJualan() {
             )}
           </div>
         </div>
-        <StokPill v={svRow} />
+        <div className="flex flex-col items-end gap-1 shrink-0">
+          <StokPill v={svRow} />
+          {otwRow > 0 && (
+            <Pill tone="warning" icon={<Truck className="w-3 h-3" />} className="tabular-nums">
+              {otwRow} di jalan
+            </Pill>
+          )}
+        </div>
         <ChevronRight className="w-4 h-4 text-label-3 shrink-0" />
       </button>
     );
@@ -606,6 +647,20 @@ export default function InputStokJualan() {
         </Notice>
       )}
 
+      {dalamPerjalananSemua.length > 0 && filter !== "dalamPerjalanan" && (
+        <button
+          type="button"
+          onClick={lihatDalamPerjalanan}
+          className="w-full rounded-tile bg-warning/[0.12] border border-warning/25 px-4 py-3 flex items-center gap-3 text-left transition-opacity active:opacity-75"
+        >
+          <Truck className="w-4 h-4 text-warning shrink-0" />
+          <p className="flex-1 text-footnote leading-snug text-label">
+            <b className="font-semibold">{dalamPerjalananSemua.length} produk ({totalUnitDalamPerjalanan} unit)</b> masih dalam perjalanan · ketuk untuk tandai sudah sampai
+          </p>
+          <ChevronRight className="w-4 h-4 text-warning/80 shrink-0" />
+        </button>
+      )}
+
       {menunggu.length > 0 && filter !== "konfirmasi" && (
         <button
           type="button"
@@ -643,6 +698,9 @@ export default function InputStokJualan() {
                 } else if (c.key === "tanpaModal" && !tanpaModal.length && tanpaModalSemua.length) {
                   const lain: Kondisi = kondisi === "BARU" ? "SEKEN" : "BARU";
                   if (tanpaModalSemua.some((p) => kondisiProduk(p) === lain)) setKondisi(lain);
+                } else if (c.key === "dalamPerjalanan" && !dalamPerjalananList.length && dalamPerjalananSemua.length) {
+                  const lain: Kondisi = kondisi === "BARU" ? "SEKEN" : "BARU";
+                  if (dalamPerjalananSemua.some((p) => kondisiProduk(p) === lain)) setKondisi(lain);
                 }
                 setFilter(c.key);
               }}
@@ -738,8 +796,16 @@ export default function InputStokJualan() {
         </section>
       ) : list.length === 0 ? (
         <EmptyState
-          icon={<Package />}
-          title={q ? "Tidak ditemukan." : filter === "tanpaModal" ? "Semua barang sudah punya harga modal" : "Belum ada barang."}
+          icon={filter === "dalamPerjalanan" ? <Truck /> : <Package />}
+          title={
+            q
+              ? "Tidak ditemukan."
+              : filter === "dalamPerjalanan"
+                ? "Semua barang sudah sampai di toko"
+                : filter === "tanpaModal"
+                  ? "Semua barang sudah punya harga modal"
+                  : "Belum ada barang."
+          }
         />
       ) : (
         grouped.map((g) => (
@@ -856,10 +922,12 @@ const BarangJualanSheet: React.FC<{
   const [modalMasuk, setModalMasuk] = useState("");
   const [tanggal, setTanggal] = useState(toLocalYmd());
   const [catat, setCatat] = useState(true);
+  const [dalamPerjalanan, setDalamPerjalanan] = useState(false);
   const [varian, setVarian] = useState("");
   const [bonusQty, setBonusQty] = useState(() => p?.defaultBonusStik?.qty || 0);
   const [bonusPakaiBox, setBonusPakaiBox] = useState(() => inferPakaiBoxBonus(p?.defaultBonusStik));
   const [saving, setSaving] = useState(false);
+  const [busyOtwId, setBusyOtwId] = useState<string>("");
   const [confirmHapusOpen, setConfirmHapusOpen] = useState(false);
   const [err, setErr] = useState("");
   const [info, setInfo] = useState("");
@@ -899,9 +967,48 @@ const BarangJualanSheet: React.FC<{
 
   // Riwayat stok masuk (catatan yang bisa diedit) + stok masuk lama dari menu Stok (hanya dilihat)
   // Catatan stok masuk menempel pada barang stoknya (termasuk dari produk lain / yang sudah dihapus)
-  const { list: riwayatMasuk } = useStokMasuk(p?.id, p?.stokRef ?? null);
+  const { list: riwayatMasuk, loading: loadingRiwayatMasuk } = useStokMasuk(p?.id, p?.stokRef ?? null);
   const [editMasuk, setEditMasuk] = useState<StokMasuk | null>(null);
   const [semuaRiwayat, setSemuaRiwayat] = useState(false);
+  const otwBatches = useMemo(
+    () => riwayatMasuk.filter((r) => Boolean(r.dalamPerjalanan) && !dariTukarTambah(r)),
+    [riwayatMasuk]
+  );
+  const refTersimpan = p?.stokRef ?? efektif;
+  const otwDiData = otwProduk(refTersimpan, cats, data);
+  const tandaiBatchSampai = async (b: StokMasuk) => {
+    setBusyOtwId(b.id);
+    setErr("");
+    setInfo("");
+    try {
+      const r = await setStatusPerjalananBatch(b, false);
+      setInfo(`+${r.qty} ${b.item} ditandai sudah sampai di toko ✓`);
+    } catch (e: any) {
+      setErr(e?.message || String(e));
+    } finally {
+      setBusyOtwId("");
+    }
+  };
+  const bersihkanOtwYatim = async () => {
+    if (!refTersimpan) return;
+    setBusyOtwId("__all__");
+    setErr("");
+    setInfo("");
+    try {
+      if (refTersimpan.item === PILIH_SAAT_CHECKOUT) {
+        const itemsKat = cats.find((c) => c.kategori === refTersimpan.kategori)?.items || [];
+        const targets = itemsKat.filter((it) => otwEfektif(data?.[refTersimpan.kategori]?.[it]) > 0);
+        await Promise.all(targets.map((it) => bersihkanDalamPerjalananItem({ kategori: refTersimpan.kategori, item: it })));
+      } else {
+        await bersihkanDalamPerjalananItem(refTersimpan);
+      }
+      setInfo("Status pengiriman diperbarui · sudah sampai di toko ✓");
+    } catch (e: any) {
+      setErr(e?.message || String(e));
+    } finally {
+      setBusyOtwId("");
+    }
+  };
   const masukLain: StokLog[] =
     p && efektif
       ? logs
@@ -979,11 +1086,19 @@ const BarangJualanSheet: React.FC<{
         modalAwal,
         jumlah,
         qty > 0
-          ? { qty, modalSatuan: modalMasukN, tanggal, catatPengeluaran: catat, varian: varian || undefined, bonusStik: isPsBaru ? bonusSpec : undefined }
+          ? {
+              qty,
+              modalSatuan: modalMasukN,
+              tanggal,
+              catatPengeluaran: catat,
+              varian: varian || undefined,
+              bonusStik: isPsBaru ? bonusSpec : undefined,
+              dalamPerjalanan,
+            }
           : undefined
       );
       onDone(
-        `${p ? "Perubahan disimpan" : "Barang ditambahkan"}${r.dibuat ? " · stok baru dibuat" : ""}${qty > 0 ? ` · stok +${qty}${catat && modalMasukN > 0 ? " · pengeluaran dicatat" : ""}` : ""}`
+        `${p ? "Perubahan disimpan" : "Barang ditambahkan"}${r.dibuat ? " · stok baru dibuat" : ""}${qty > 0 ? ` · stok +${qty}${dalamPerjalanan ? " (dalam perjalanan)" : ""}${catat && modalMasukN > 0 ? " · pengeluaran dicatat" : ""}` : ""}`
       );
     } catch (e: any) {
       setErr(e?.message || String(e));
@@ -1306,6 +1421,7 @@ const BarangJualanSheet: React.FC<{
                       </div>
                       <Toggle on={catat} onChange={setCatat} label="Catat ke pengeluaran" />
                     </div>
+                    <StatusPengirimanToggle on={dalamPerjalanan} onChange={setDalamPerjalanan} qty={qty} disabled={saving} />
                   </div>
                 )}
                 {isPsBaru && (
@@ -1322,6 +1438,70 @@ const BarangJualanSheet: React.FC<{
                   />
                 )}
               </div>
+            </Card>
+          )}
+
+          {/* Status pengiriman (bila masih ada unit dalam perjalanan) */}
+          {p && (otwBatches.length > 0 || (!loadingRiwayatMasuk && otwDiData > 0)) && (
+            <Card
+              accent="orange"
+              title="Masih dalam perjalanan"
+              icon={<Truck className="w-4 h-4" />}
+              iconColor="orange"
+              accessory={
+                <Pill tone="warning" className="tabular-nums">
+                  {otwDiData || otwBatches.reduce((s, x) => s + x.qty, 0)} unit
+                </Pill>
+              }
+            >
+              <div className="divide-y divide-sep">
+                {otwBatches.length > 0 ? (
+                  otwBatches.map((b) => {
+                    const [by, bm, bd] = b.tanggal.split("-").map(Number);
+                    const tglB = by ? new Date(by, bm - 1, bd) : new Date(b.ts);
+                    return (
+                      <div key={b.id} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
+                        <div className="min-w-0">
+                          <div className="text-subhead font-semibold text-label truncate">
+                            <span className="text-warning tabular-nums">{b.qty} unit</span> · {b.item}
+                          </div>
+                          <div className="text-caption text-label-2 truncate">
+                            Beli {tglB.toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" })} · matikan jika sudah sampai
+                          </div>
+                        </div>
+                        <Toggle
+                          on
+                          tone="warning"
+                          disabled={busyOtwId === b.id || saving}
+                          label={`Tandai ${b.item} sudah sampai`}
+                          onChange={() => tandaiBatchSampai(b)}
+                        />
+                      </div>
+                    );
+                  })
+                ) : (
+                  <div className="flex items-center justify-between gap-3 py-1">
+                    <div className="min-w-0">
+                      <div className="text-subhead font-semibold text-label">
+                        {otwDiData} unit belum ditandai sampai
+                      </div>
+                      <div className="text-caption text-label-2">
+                        Matikan saklar bila paket sudah tiba di toko
+                      </div>
+                    </div>
+                    <Toggle
+                      on
+                      tone="warning"
+                      disabled={busyOtwId === "__all__" || saving}
+                      label="Tandai sudah sampai"
+                      onChange={bersihkanOtwYatim}
+                    />
+                  </div>
+                )}
+              </div>
+              <Footnote className="mt-2">
+                Selama masih aktif, karyawan yang menyalin Laporan Usaha otomatis melihat catatan <b className="text-label">(⚠️ {otwDiData || otwBatches.reduce((s, x) => s + x.qty, 0)} UNIT DALAM PERJALANAN)</b>.
+              </Footnote>
             </Card>
           )}
 
@@ -1354,7 +1534,12 @@ const BarangJualanSheet: React.FC<{
                         <div className="text-caption2 text-label-2 mt-0.5">{tgl.toLocaleDateString("id-ID", { month: "short" })}</div>
                       </div>
                       <div className="flex-1 min-w-0">
-                        <div className="text-subhead text-label"><b className="text-positive tabular-nums">+{r.qty}</b> {r.item}</div>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-subhead text-label"><b className="text-positive tabular-nums">+{r.qty}</b> {r.item}</span>
+                          {r.dalamPerjalanan && (
+                            <Pill tone="warning" icon={<Truck className="w-3 h-3" />}>Dalam perjalanan</Pill>
+                          )}
+                        </div>
                         <div className="text-caption text-label-2 truncate">
                           {r.modalSatuan > 0 ? `${rupiah(r.modalSatuan)}/pcs · total ${rupiah(r.modalSatuan * r.qty)}` : "Tanpa harga modal"}
                           {r.catatPengeluaran ? " · masuk pengeluaran" : ""}
@@ -1399,7 +1584,7 @@ const BarangJualanSheet: React.FC<{
                 </div>
               )}
               {riwayatMasuk.length > 0 && (
-                <Footnote className="mt-1">Ketuk untuk mengubah jumlah, modal, tanggal, atau menghapus. Stok &amp; pengeluaran ikut menyesuaikan.</Footnote>
+                <Footnote className="mt-1">Ketuk untuk mengubah jumlah, modal, tanggal, status pengiriman (dalam perjalanan / sudah sampai), atau menghapus. Stok &amp; pengeluaran ikut menyesuaikan.</Footnote>
               )}
             </Card>
           )}

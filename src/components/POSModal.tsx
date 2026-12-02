@@ -15,7 +15,7 @@ import { dipesanDari, hapusStokOtomatisBilaYatim, hariKeJatuhTempo, Kondisi, kon
 import { usePsBonusFifo } from "../lib/barangJualan";
 import { alokasiBonusPsFifo } from "../lib/psBonusFifo";
 import KondisiSwitch from "./KondisiSwitch";
-import { getMinStok, renameJualanItem, statusOf, useMinStok, kunciStok } from "../lib/stokJualan";
+import { getMinStok, otwEfektif, renameJualanItem, statusOf, useMinStok, kunciStok } from "../lib/stokJualan";
 import { rupiah, formatRibuanInput } from "../lib/format";
 import { resolveProductThumb } from "../lib/servisThumbnails";
 
@@ -597,19 +597,27 @@ export default function POSModal({ open, onClose, isSuperAdminOrOwner, adminName
       if (!items.length) return null;
       if (!items.some((it) => stokData?.[r.kategori]?.[it])) return { label: "Stok ?", tone: "belum" };
       const n = items.reduce((s, it) => s + Math.max(0, Math.round(Number(stokData?.[r.kategori]?.[it]?.jumlah) || 0)), 0);
+      const otw = items.reduce((s, it) => s + otwEfektif(stokData?.[r.kategori]?.[it]), 0);
       const d = items.reduce((s, it) => s + (dipesan.get(`${r.kategori}||${it}`) || 0), 0);
-      const bebas = n - d;
-      return { label: n > 0 ? `Stok ${n}${d ? ` · ${d} dipesan` : ""}` : "Habis", tone: bebas > 0 ? "aman" : n > 0 ? "menipis" : "habis" };
+      const bebas = n - d - otw;
+      const otwSuffix = otw > 0 ? (otw >= n ? " · dlm perjalanan" : ` · ${otw} dlm perjalanan`) : "";
+      return {
+        label: n > 0 ? `Stok ${n}${d ? ` · ${d} dipesan` : ""}${otwSuffix}` : "Habis",
+        tone: bebas > 0 ? "aman" : n > 0 ? "menipis" : "habis",
+      };
     }
     const v = stokData?.[r.kategori]?.[r.item];
     const diMaster = stokCats.some((c) => c.kategori === r.kategori && c.items.includes(r.item));
     if (!v && !diMaster) return null;
     if (!v) return { label: "Stok ?", tone: "belum" };
     const n = Math.max(0, Math.round(Number(v?.jumlah) || 0));
+    const otw = otwEfektif(v);
     const d = dipesan.get(kunciStok(r)) || 0;
+    const diTokoBebas = n - d - otw;
+    const otwSuffix = otw > 0 ? (otw >= n ? " · dlm perjalanan" : ` · ${otw} dlm perjalanan`) : "";
     return {
-      label: n > 0 ? `Stok ${n}${d ? ` · ${d} dipesan` : ""}` : d ? `Habis · ${d} dipesan` : "Habis",
-      tone: n === 0 ? "habis" : n - d <= 0 ? "menipis" : statusOf(n - d, getMinStok(minStokMap, r.kategori, r.item)),
+      label: n > 0 ? `Stok ${n}${d ? ` · ${d} dipesan` : ""}${otwSuffix}` : d ? `Habis · ${d} dipesan` : "Habis",
+      tone: n === 0 ? "habis" : diTokoBebas <= 0 ? "menipis" : statusOf(diTokoBebas, getMinStok(minStokMap, r.kategori, r.item)),
     };
   };
 

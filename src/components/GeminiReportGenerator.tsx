@@ -64,7 +64,7 @@ export default function GeminiReportGenerator({
       const teksRental = buatLaporanHarian(history, currentDate, currentData);
       const teksUsaha = buildStokReport(
         masterCategories?.jualan || [],
-        (stokData?.jualan || {}) as Record<string, Record<string, { jumlah?: number; catatan?: string }>>,
+        (stokData?.jualan || {}) as Record<string, Record<string, { jumlah?: number; catatan?: string; dalamPerjalanan?: number }>>,
         anchorDate
       );
       setRentalReport(teksRental);

@@ -11,7 +11,10 @@ import { addDoc, arrayUnion, collection, deleteDoc, doc, getDoc, getDocFromServe
 import { getDownloadURL, ref as storageRef, uploadBytes } from "firebase/storage";
 import { auth, db, storage } from "./firebase";
 import type { StokKategori } from "../hooks/useStokData";
-import { applyMasterChanges, commitStokChanges, prepareStokWrites, renameJualanItem, writeStokInTx, kunciStok } from "./stokJualan";
+import {
+  applyMasterChanges, commitStokChanges, patchDalamPerjalanan, prepareStokWrites,
+  renameJualanItem, type StokLog, type StokPatch, writeStokInTx, kunciStok,
+} from "./stokJualan";
 import type { StokItemValue } from "../hooks/useStokData";
 import { rupiah } from "./format";
 import {
@@ -160,7 +163,15 @@ export type BarangJualanInput = {
   /** Aturan bonus stik bawaan khusus unit PS Baru (angka + pakaiBox) */
   defaultBonusStik?: BonusStikSpec | null;
 };
-export type StokMasukInput = { qty: number; modalSatuan: number; tanggal: string; catatPengeluaran: boolean; varian?: string; bonusStik?: BonusStikSpec | null };
+export type StokMasukInput = {
+  qty: number;
+  modalSatuan: number;
+  tanggal: string;
+  catatPengeluaran: boolean;
+  varian?: string;
+  bonusStik?: BonusStikSpec | null;
+  dalamPerjalanan?: boolean;
+};
 
 /**
  * Simpan barang jualan + hubungan stok + harga modal + (opsional) stok masuk & pengeluaran.
@@ -259,6 +270,7 @@ export async function simpanBarangJualan(
       tanggal: masuk.tanggal,
       catatPengeluaran: masuk.catatPengeluaran,
       bonusStik: cleanBonusStik(masuk.bonusStik),
+      dalamPerjalanan: Boolean(masuk.dalamPerjalanan),
     });
   }
 
@@ -297,10 +309,31 @@ export type StokMasuk = {
   tukarTambahId?: string;
   /** Khusus unit PS Baru: stik bonus etalase per 1 unit PS pada batch ini. */
   bonusStik?: BonusStikSpec | null;
+  /** True bila barang sudah dibeli dari supplier namun masih dalam perjalanan (belum tiba di toko). */
+  dalamPerjalanan?: boolean;
 };
 /** Catatan stok masuk dari tukar tambah — dikelola lewat notanya, bukan diedit manual. */
 export const dariTukarTambah = (r: Pick<StokMasuk, "sumber">) => r.sumber === "TUKAR_TAMBAH";
-export type StokMasukData = { qty: number; modalSatuan: number; tanggal: string; catatPengeluaran: boolean; bonusStik?: BonusStikSpec | null };
+export type StokMasukData = {
+  qty: number;
+  modalSatuan: number;
+  tanggal: string;
+  catatPengeluaran: boolean;
+  bonusStik?: BonusStikSpec | null;
+  dalamPerjalanan?: boolean;
+};
+
+/** Hitung selisih jumlah unit `dalamPerjalanan` saat satu batch stok masuk dibuat / diubah / dihapus. */
+export function hitungDeltaDalamPerjalanan(
+  prevQty: number,
+  prevDalamPerjalanan: boolean | undefined,
+  nextQty: number,
+  nextDalamPerjalanan: boolean | undefined
+): number {
+  const prev = prevDalamPerjalanan ? Math.max(0, Math.round(prevQty)) : 0;
+  const next = nextDalamPerjalanan ? Math.max(0, Math.round(nextQty)) : 0;
+  return next - prev;
+}
 
 const tglLabel = (ymd: string) => {
   const [y, m, d] = ymd.split("-").map(Number);
@@ -486,6 +519,8 @@ export function rencanaKurangiStokMasuk(list: StokMasuk[], kurang: number) {
 /** Catat barang masuk: stok bertambah, riwayat stok, catatan stok masuk & (opsional) pengeluaran — satu transaksi. */
 export async function tambahStokMasuk(p: { id: string; nama: string }, target: StokRef, d: StokMasukData): Promise<string> {
   if (!(d.qty > 0)) throw new Error("Jumlah stok masuk harus lebih dari 0.");
+  const qty = Math.round(d.qty);
+  const dalamPerjalanan = Boolean(d.dalamPerjalanan);
   const oleh = auth.currentUser?.email || "owner";
   const now = Date.now();
   const stokDoc = doc(db, "data", "stok");
@@ -498,7 +533,18 @@ export async function tambahStokMasuk(p: { id: string; nama: string }, target: S
   await runTransaction(db, async (tx) => {
     const [s, fSnap] = await Promise.all([tx.get(stokDoc), trackFifo ? tx.get(fifoDoc) : Promise.resolve(null)]);
     const jualan = (s.data()?.jualan || {}) as Record<string, Record<string, StokItemValue>>;
-    const w = prepareStokWrites(jualan, [{ ...target, delta: d.qty }], "masuk", `${catatanStokMasuk(p.nama)}${d.modalSatuan > 0 ? ` · modal ${rupiah(d.modalSatuan)}/pcs` : ""}`, oleh, now);
+    const w = prepareStokWrites(
+      jualan,
+      [{ ...target, delta: qty }],
+      "masuk",
+      `${catatanStokMasuk(p.nama)}${d.modalSatuan > 0 ? ` · modal ${rupiah(d.modalSatuan)}/pcs` : ""}${dalamPerjalanan ? " · dalam perjalanan" : ""}`,
+      oleh,
+      now
+    );
+    if (dalamPerjalanan) {
+      const curOtw = Math.max(0, Math.round(Number(jualan?.[target.kategori]?.[target.item]?.dalamPerjalanan) || 0));
+      patchDalamPerjalanan(w.patch, target.kategori, target.item, curOtw + qty);
+    }
     writeStokInTx(tx, w, { produkId: p.id, stokMasukId: masukRef.id });
     if (trackFifo) {
       const existing = fSnap && fSnap.exists() && Array.isArray((fSnap.data() as any)?.batches) ? ((fSnap.data() as any).batches as PsBonusBatch[]) : [];
@@ -509,15 +555,15 @@ export async function tambahStokMasuk(p: { id: string; nama: string }, target: S
         item: target.item,
         tanggal: d.tanggal,
         ts: now,
-        qtyAwal: d.qty,
+        qtyAwal: qty,
         bonusStik,
       });
       tx.set(fifoDoc, { batches: nextBatches }, { merge: true });
     }
     if (expRef) {
       tx.set(expRef, {
-        nama: namaPengeluaran(p.nama, target.item, d.qty),
-        harga: Math.round(d.modalSatuan * d.qty),
+        nama: namaPengeluaran(p.nama, target.item, qty),
+        harga: Math.round(d.modalSatuan * qty),
         kategori: KATEGORI_PENGELUARAN_STOK,
         bisnis: "USAHA", // belanja stok jualan = pengeluaran model usaha (toko)
         tanggal: d.tanggal,
@@ -526,15 +572,16 @@ export async function tambahStokMasuk(p: { id: string; nama: string }, target: S
         produkId: p.id,
         stokMasukId: masukRef.id,
         stok: target,
-        qty: d.qty,
+        qty,
         modalSatuan: d.modalSatuan,
       });
     }
     tx.set(masukRef, {
       produkId: p.id, produkNama: p.nama, kategori: target.kategori, item: target.item,
-      qty: d.qty, modalSatuan: d.modalSatuan, tanggal: d.tanggal, catatPengeluaran: !!expRef,
+      qty, modalSatuan: d.modalSatuan, tanggal: d.tanggal, catatPengeluaran: !!expRef,
       expenseId: expRef ? expRef.id : null, ts: now, oleh,
       ...(bonusStik ? { bonusStik } : {}),
+      ...(dalamPerjalanan ? { dalamPerjalanan: true } : {}),
     });
   });
   await sinkronModalProdukDariStok(p.id).catch((e) => console.warn("sinkron modal:", e));
@@ -543,17 +590,20 @@ export async function tambahStokMasuk(p: { id: string; nama: string }, target: S
 
 /**
  * Ubah catatan stok masuk: pengeluaran ikut diperbarui. Selisih jumlah disesuaikan ke stok,
- * kecuali `ikutStok` false (jumlah stok sudah dikoreksi sendiri).
+ * kecuali `ikutStok` false (jumlah stok sudah dikoreksi sendiri). Status `dalamPerjalanan`
+ * selalu disinkronkan secara atomik ke `data/stok.jualan`.
  */
-export async function ubahStokMasuk(rec: StokMasuk, d: StokMasukData, produkNama: string, ikutStok = true): Promise<{ selisih: number }> {
+export async function ubahStokMasuk(rec: StokMasuk, d: StokMasukData, produkNama: string, ikutStok = true): Promise<{ selisih: number; dalamPerjalanan: boolean }> {
   if (!(d.qty > 0)) throw new Error("Jumlah harus lebih dari 0. Untuk membatalkan, pakai Hapus.");
+  const nextQty = Math.round(d.qty);
   const oleh = auth.currentUser?.email || "owner";
   const now = Date.now();
   const stokDoc = doc(db, "data", "stok");
   const fifoDoc = doc(db, "data", "ps_bonus_fifo");
   const recRef = doc(db, "stok_masuk", rec.id);
-  const selisih = Math.round(d.qty) - rec.qty;
   const bonusStik = cleanBonusStik(d.bonusStik);
+  let appliedSelisih = 0;
+  let appliedDalamPerjalanan = Boolean(d.dalamPerjalanan ?? rec.dalamPerjalanan);
   await runTransaction(db, async (tx) => {
     const [s, r, e, fSnap] = await Promise.all([
       tx.get(stokDoc),
@@ -562,25 +612,43 @@ export async function ubahStokMasuk(rec: StokMasuk, d: StokMasukData, produkNama
       tx.get(fifoDoc),
     ]);
     if (!r.exists()) throw new Error("Catatan stok masuk sudah tidak ada.");
+    const rData = r.data() as Omit<StokMasuk, "id">;
+    const kat = rData.kategori || rec.kategori;
+    const item = rData.item || rec.item;
+    const prevQty = Math.max(0, Math.round(Number(rData.qty) || 0));
+    const selisih = nextQty - prevQty;
+    appliedSelisih = ikutStok ? selisih : 0;
+    const nextDalamPerjalanan = d.dalamPerjalanan !== undefined ? Boolean(d.dalamPerjalanan) : Boolean(rData.dalamPerjalanan);
+    appliedDalamPerjalanan = nextDalamPerjalanan;
+    const deltaOtw = hitungDeltaDalamPerjalanan(prevQty, rData.dalamPerjalanan, nextQty, nextDalamPerjalanan);
+
     const jualan = (s.data()?.jualan || {}) as Record<string, Record<string, StokItemValue>>;
-    if (selisih !== 0 && ikutStok) {
-      const w = prepareStokWrites(jualan, [{ kategori: rec.kategori, item: rec.item, delta: selisih }], "koreksi", `Edit stok masuk ${tglLabel(rec.tanggal)}: ${rec.qty} → ${d.qty}`, oleh, now);
+    const w =
+      selisih !== 0 && ikutStok
+        ? prepareStokWrites(jualan, [{ kategori: kat, item, delta: selisih }], "koreksi", `Edit stok masuk ${tglLabel(rec.tanggal)}: ${prevQty} → ${nextQty}`, oleh, now)
+        : { patch: {} as StokPatch, logs: [] as Omit<StokLog, "id">[], touched: 0 };
+    if (deltaOtw !== 0) {
+      const curOtw = Math.max(0, Math.round(Number(jualan?.[kat]?.[item]?.dalamPerjalanan) || 0));
+      patchDalamPerjalanan(w.patch, kat, item, Math.max(0, curOtw + deltaOtw));
+    }
+    if (Object.keys(w.patch).length || w.logs.length) {
       writeStokInTx(tx, w, { produkId: rec.produkId, stokMasukId: rec.id });
     }
+
     const existingBatches = fSnap.exists() && Array.isArray((fSnap.data() as any)?.batches) ? ((fSnap.data() as any).batches as PsBonusBatch[]) : [];
-    const curFisik = Math.max(0, Math.round(Number(jualan?.[rec.kategori]?.[rec.item]?.jumlah) || 0));
+    const curFisik = Math.max(0, Math.round(Number(jualan?.[kat]?.[item]?.jumlah) || 0));
     const fisikSesudah = selisih !== 0 && ikutStok ? Math.max(0, curFisik + selisih) : curFisik;
-    if (isUnitPsBaruRef(rec) || !!bonusStik || existingBatches.some((b) => b.id === rec.id)) {
+    if (isUnitPsBaruRef({ kategori: kat, item }) || !!bonusStik || existingBatches.some((b) => b.id === rec.id)) {
       const nextBatches = ubahPsBonusBatch(
         existingBatches,
         {
           id: rec.id,
           produkId: rec.produkId,
-          kategori: rec.kategori,
-          item: rec.item,
+          kategori: kat,
+          item,
           tanggal: d.tanggal,
           ts: rec.ts,
-          qtyAwal: d.qty,
+          qtyAwal: nextQty,
           bonusStik,
         },
         fisikSesudah
@@ -590,33 +658,35 @@ export async function ubahStokMasuk(rec: StokMasuk, d: StokMasukData, produkNama
     const mau = d.catatPengeluaran && d.modalSatuan > 0;
     let expenseId: string | null = e && e.exists() ? rec.expenseId : null;
     const dataExp = {
-      nama: namaPengeluaran(produkNama, rec.item, d.qty),
-      harga: Math.round(d.modalSatuan * d.qty),
+      nama: namaPengeluaran(produkNama, item, nextQty),
+      harga: Math.round(d.modalSatuan * nextQty),
       tanggal: d.tanggal,
-      qty: d.qty,
+      qty: nextQty,
       modalSatuan: d.modalSatuan,
     };
     if (mau && expenseId) tx.update(doc(db, "owner_expenses", expenseId), dataExp);
     else if (mau) {
       const ref = doc(collection(db, "owner_expenses"));
-      tx.set(ref, { ...dataExp, kategori: KATEGORI_PENGELUARAN_STOK, bisnis: "USAHA", timestamp: now, sumber: "input_stok", produkId: rec.produkId, stokMasukId: rec.id, stok: { kategori: rec.kategori, item: rec.item } });
+      tx.set(ref, { ...dataExp, kategori: KATEGORI_PENGELUARAN_STOK, bisnis: "USAHA", timestamp: now, sumber: "input_stok", produkId: rec.produkId, stokMasukId: rec.id, stok: { kategori: kat, item } });
       expenseId = ref.id;
     } else if (expenseId) {
       tx.delete(doc(db, "owner_expenses", expenseId));
       expenseId = null;
     }
     tx.update(recRef, {
-      qty: d.qty, modalSatuan: d.modalSatuan, tanggal: d.tanggal, catatPengeluaran: mau, expenseId, produkNama, updatedAt: now,
+      qty: nextQty, modalSatuan: d.modalSatuan, tanggal: d.tanggal, catatPengeluaran: mau, expenseId, produkNama, updatedAt: now,
       bonusStik: bonusStik ?? null,
+      dalamPerjalanan: nextDalamPerjalanan,
     });
   });
   await sinkronModalProdukDariStok(rec.produkId, rec.modalSatuan).catch((e) => console.warn("sinkron modal:", e));
-  return { selisih: ikutStok ? selisih : 0 };
+  return { selisih: appliedSelisih, dalamPerjalanan: appliedDalamPerjalanan };
 }
 
 /**
  * Hapus catatan stok masuk (salah input): pengeluarannya dihapus, stok dikurangi lagi —
- * kecuali `ikutStok` false (jumlah stok sudah dikoreksi sendiri).
+ * kecuali `ikutStok` false (jumlah stok sudah dikoreksi sendiri). Jumlah `dalamPerjalanan`
+ * ikut berkurang otomatis bila catatan ini masih berstatus dalam perjalanan.
  */
 export async function hapusStokMasuk(rec: StokMasuk, ikutStok = true): Promise<void> {
   const oleh = auth.currentUser?.email || "owner";
@@ -632,9 +702,20 @@ export async function hapusStokMasuk(rec: StokMasuk, ikutStok = true): Promise<v
       tx.get(fifoDoc),
     ]);
     if (!r.exists()) throw new Error("Catatan stok masuk sudah tidak ada.");
-    if (ikutStok) {
-      const jualan = (s.data()?.jualan || {}) as Record<string, Record<string, StokItemValue>>;
-      const w = prepareStokWrites(jualan, [{ kategori: rec.kategori, item: rec.item, delta: -rec.qty }], "koreksi", `Hapus stok masuk ${tglLabel(rec.tanggal)} (+${rec.qty})`, oleh, now);
+    const rData = r.data() as Omit<StokMasuk, "id">;
+    const kat = rData.kategori || rec.kategori;
+    const item = rData.item || rec.item;
+    const rQty = Math.max(0, Math.round(Number(rData.qty) || 0));
+    const jualan = (s.data()?.jualan || {}) as Record<string, Record<string, StokItemValue>>;
+    const w =
+      ikutStok && rQty > 0
+        ? prepareStokWrites(jualan, [{ kategori: kat, item, delta: -rQty }], "koreksi", `Hapus stok masuk ${tglLabel(rec.tanggal)} (+${rQty})`, oleh, now)
+        : { patch: {} as StokPatch, logs: [] as Omit<StokLog, "id">[], touched: 0 };
+    if (rData.dalamPerjalanan && rQty > 0) {
+      const curOtw = Math.max(0, Math.round(Number(jualan?.[kat]?.[item]?.dalamPerjalanan) || 0));
+      patchDalamPerjalanan(w.patch, kat, item, Math.max(0, curOtw - rQty));
+    }
+    if (Object.keys(w.patch).length || w.logs.length) {
       writeStokInTx(tx, w, { produkId: rec.produkId, stokMasukId: rec.id });
     }
     const existingBatches = fSnap.exists() && Array.isArray((fSnap.data() as any)?.batches) ? ((fSnap.data() as any).batches as PsBonusBatch[]) : [];
@@ -645,6 +726,74 @@ export async function hapusStokMasuk(rec: StokMasuk, ikutStok = true): Promise<v
     tx.delete(recRef);
   });
   await sinkronModalProdukDariStok(rec.produkId).catch((e) => console.warn("sinkron modal:", e));
+}
+
+/**
+ * Ubah status pengiriman (masih dalam perjalanan / sudah sampai) untuk satu catatan stok masuk
+ * dalam satu transaksi atomik tanpa menyentuh pengeluaran atau jumlah stok.
+ */
+export async function setStatusPerjalananBatch(
+  rec: Pick<StokMasuk, "id" | "kategori" | "item">,
+  dalamPerjalanan: boolean
+): Promise<{ qty: number; dalamPerjalanan: boolean; changed: boolean }> {
+  const now = Date.now();
+  const stokDoc = doc(db, "data", "stok");
+  const recRef = doc(db, "stok_masuk", rec.id);
+  let res = { qty: 0, dalamPerjalanan: Boolean(dalamPerjalanan), changed: false };
+  await runTransaction(db, async (tx) => {
+    const [s, r] = await Promise.all([tx.get(stokDoc), tx.get(recRef)]);
+    if (!r.exists()) throw new Error("Catatan stok masuk sudah tidak ada.");
+    const rData = r.data() as Omit<StokMasuk, "id">;
+    const kat = rData.kategori || rec.kategori;
+    const item = rData.item || rec.item;
+    const qty = Math.max(0, Math.round(Number(rData.qty) || 0));
+    const nextFlag = Boolean(dalamPerjalanan);
+    const deltaOtw = hitungDeltaDalamPerjalanan(qty, rData.dalamPerjalanan, qty, nextFlag);
+    if (deltaOtw === 0) {
+      res = { qty, dalamPerjalanan: nextFlag, changed: false };
+      return;
+    }
+    const jualan = (s.data()?.jualan || {}) as Record<string, Record<string, StokItemValue>>;
+    const curOtw = Math.max(0, Math.round(Number(jualan?.[kat]?.[item]?.dalamPerjalanan) || 0));
+    const patch = patchDalamPerjalanan({}, kat, item, Math.max(0, curOtw + deltaOtw));
+    writeStokInTx(tx, { patch, logs: [] });
+    tx.update(recRef, { dalamPerjalanan: nextFlag, updatedAt: now });
+    res = { qty, dalamPerjalanan: nextFlag, changed: true };
+  });
+  return res;
+}
+
+/**
+ * Tandai seluruh unit "dalam perjalanan" untuk satu barang stok sebagai sudah sampai di toko
+ * (menyetel `dalamPerjalanan: false` pada batch terkait dan `0` pada `data/stok.jualan`).
+ */
+export async function bersihkanDalamPerjalananItem(ref: StokRef): Promise<number> {
+  if (ref.item === PILIH_SAAT_CHECKOUT) return 0;
+  const now = Date.now();
+  const snap = await getDocs(query(collection(db, "stok_masuk"), where("kategori", "==", ref.kategori)));
+  const batchRefs = snap.docs
+    .filter((d) => {
+      const x = d.data() as Omit<StokMasuk, "id">;
+      return x.item === ref.item && Boolean(x.dalamPerjalanan);
+    })
+    .map((d) => d.ref);
+  const stokDoc = doc(db, "data", "stok");
+  let cleared = 0;
+  await runTransaction(db, async (tx) => {
+    const s = await tx.get(stokDoc);
+    const batchSnaps = await Promise.all(batchRefs.map((br) => tx.get(br)));
+    const jualan = (s.data()?.jualan || {}) as Record<string, Record<string, StokItemValue>>;
+    const curOtw = Math.max(0, Math.round(Number(jualan?.[ref.kategori]?.[ref.item]?.dalamPerjalanan) || 0));
+    cleared = curOtw;
+    const patch = patchDalamPerjalanan({}, ref.kategori, ref.item, 0);
+    writeStokInTx(tx, { patch, logs: [] });
+    batchSnaps.forEach((bs) => {
+      if (bs.exists() && bs.data()?.dalamPerjalanan) {
+        tx.update(bs.ref, { dalamPerjalanan: false, updatedAt: now });
+      }
+    });
+  });
+  return cleared;
 }
 
 /**
@@ -677,6 +826,11 @@ export async function kurangiStokMasukSalahInput(ref: StokRef, kurang: number, n
     });
     const jualan = (s.data()?.jualan || {}) as Record<string, Record<string, StokItemValue>>;
     const w = prepareStokWrites(jualan, [{ kategori: ref.kategori, item: ref.item, delta: -n }], "koreksi", `Salah input stok masuk · ${nama}`, oleh, now);
+    const otwTurun = cek.reduce((sum, { l, r }) => sum + (r.data()?.dalamPerjalanan ? l.ambil : 0), 0);
+    if (otwTurun > 0) {
+      const curOtw = Math.max(0, Math.round(Number(jualan?.[ref.kategori]?.[ref.item]?.dalamPerjalanan) || 0));
+      patchDalamPerjalanan(w.patch, ref.kategori, ref.item, Math.max(0, curOtw - otwTurun));
+    }
     writeStokInTx(tx, w);
     let fifoBatches = fSnap.exists() && Array.isArray((fSnap.data() as any)?.batches) ? ((fSnap.data() as any).batches as PsBonusBatch[]) : [];
     let fifoTouched = false;

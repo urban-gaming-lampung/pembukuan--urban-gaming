@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, CheckCircle, ChevronRight, Clock, Copy, History, Loader2, Minus, Plus, ShoppingCart, TrendingUp, X } from "lucide-react";
+import { AlertCircle, CheckCircle, ChevronRight, Clock, Copy, History, Loader2, Minus, Plus, ShoppingCart, TrendingUp, Truck, X } from "lucide-react";
 import useStokData, { type StokKategori } from "../hooks/useStokData";
 import { Kondisi, kondisiStok, stokBeririsan } from "../lib/posSales";
 import { useProdukJualan } from "../lib/barangJualan";
 import KondisiSwitch from "./KondisiSwitch";
-import { Button, Card, EmptyState, Eyebrow, notify, Pill, SearchField, SelectField, Sheet, TextField } from "../ui";
+import { Button, Card, EmptyState, Eyebrow, Notice, notify, Pill, SearchField, SelectField, Sheet, TextField } from "../ui";
 import { KartuStok, StatusChip, TileStok, LABEL_STATUS, DOT_STATUS } from "./common/StokUI";
 import {
   ALASAN_SHORT, StokLog, StokRow, StokStatus, buildStokRows, defaultMinStok, fmtWaktu, gantiNamaKategoriStok, isStale, pindahBarangStok,
@@ -324,8 +324,13 @@ const StokJualan: React.FC<{ isOwner?: boolean; onAturStok?: () => void }> = ({ 
                             <span className="text-subhead font-semibold text-label truncate">{r.item}</span>
                           </div>
                           {note && <div className="text-caption2 italic text-warning truncate pl-4">“{note}”</div>}
-                          <div className="mt-0.5 pl-4 flex items-center gap-1.5 min-w-0">
+                          <div className="mt-0.5 pl-4 flex items-center flex-wrap gap-1.5 min-w-0">
                             {r.status !== "aman" && <StatusChip status={r.status} kurang={r.kurang} />}
+                            {r.dalamPerjalanan > 0 && (
+                              <Pill tone="warning" icon={<Truck className="w-3 h-3" />} className="tabular-nums shrink-0">
+                                {r.dalamPerjalanan} di jalan
+                              </Pill>
+                            )}
                             <span className="text-caption2 text-label-3 truncate">
                               min {r.min}{sold ? ` · ${sold} laku/30h` : ""} · <span className={isStale(r.lastTs) ? "text-warning" : ""}>{fmtWaktu(r.lastTs)}</span>
                               {isOwner && !produkDari(r).length ? " · tanpa produk" : ""}
@@ -489,6 +494,15 @@ const ItemSheet: React.FC<{
             <div className="text-caption2 font-semibold text-label-2 mt-1">masuk 30h</div>
           </div>
         </div>
+
+        {row.dalamPerjalanan > 0 && (
+          <Notice tone="warning">
+            <b className="font-semibold text-label">{row.dalamPerjalanan} unit masih dalam perjalanan</b> dari supplier (di toko:{" "}
+            <b className="font-semibold text-label tabular-nums">{Math.max(0, row.jumlah - row.dalamPerjalanan)} unit</b>). Saat salin Laporan Usaha akan otomatis tertulis{" "}
+            <b className="font-semibold text-label">(⚠️ {row.dalamPerjalanan} UNIT DALAM PERJALANAN)</b>.
+            {isOwner ? " Ubah status menjadi Sudah sampai lewat Stok › Atur stok." : ""}
+          </Notice>
+        )}
 
         <Card>
           <div className="text-footnote font-bold text-label">Dijual di kasir sebagai</div>

@@ -54,6 +54,8 @@ export type StokRow = {
   kategori: string;
   item: string;
   jumlah: number;
+  /** Jumlah unit yang masih dalam perjalanan dari supplier (terkunci 0..jumlah). */
+  dalamPerjalanan: number;
   min: number;
   status: StokStatus;
   kurang: number; // berapa lagi untuk mencapai stok minimum
@@ -61,6 +63,14 @@ export type StokRow = {
   lastBy?: string;
   lastDelta?: number;
 };
+
+/** Jumlah unit efektif yang masih dalam perjalanan (selalu 0..jumlah stok). */
+export function otwEfektif(v?: Pick<StokItemValue, "jumlah" | "dalamPerjalanan"> | null): number {
+  if (!v) return 0;
+  const jumlah = Math.max(0, Math.round(Number(v.jumlah) || 0));
+  const raw = Math.max(0, Math.round(Number(v.dalamPerjalanan) || 0));
+  return Math.min(jumlah, raw);
+}
 
 export type MinStokMap = Record<string, Record<string, number>>;
 
@@ -104,6 +114,7 @@ export function buildStokRows(
         kategori: cat.kategori,
         item,
         jumlah,
+        dalamPerjalanan: otwEfektif(v),
         min,
         status: statusOf(jumlah, min),
         kurang: Math.max(0, min - jumlah),
@@ -208,6 +219,21 @@ export function prepareStokWrites(
     if (delta !== 0) logs.push({ kategori: c.kategori, item: c.item, delta, sebelum, sesudah, alasan, catatan: catatan.trim(), oleh, ts: now });
   }
   return { patch, logs, touched };
+}
+
+/** Gabungkan pembaruan field `dalamPerjalanan` ke dalam StokPatch sebelum ditulis dalam 1 transaksi. */
+export function patchDalamPerjalanan(
+  patch: StokPatch,
+  kategori: string,
+  item: string,
+  nextOtw: number
+): StokPatch {
+  const safe = Math.max(0, Math.round(nextOtw));
+  (patch[kategori] ||= {})[item] = {
+    ...((patch[kategori] || {})[item] || {}),
+    dalamPerjalanan: safe,
+  };
+  return patch;
 }
 
 /** Tulis hasil prepareStokWrites di dalam transaksi Firestore yang sedang berjalan. */

@@ -1,8 +1,14 @@
 import React from "react";
 import { cx } from "../foundations/cn";
 
-/** Saklar resmi Apple iOS 27 (track 64×28, pill knob 38×24). Hijau sistem saat aktif. */
-export const Toggle: React.FC<{ on: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }> = ({ on, onChange, label, disabled }) => (
+/** Saklar resmi Apple iOS 27 (track 64×28, pill knob 38×24). Hijau sistem (default) atau oranye sistem saat aktif. */
+export const Toggle: React.FC<{
+  on: boolean;
+  onChange: (v: boolean) => void;
+  label: string;
+  disabled?: boolean;
+  tone?: "positive" | "warning";
+}> = ({ on, onChange, label, disabled, tone = "positive" }) => (
   <button
     type="button"
     role="switch"
@@ -12,7 +18,11 @@ export const Toggle: React.FC<{ on: boolean; onChange: (v: boolean) => void; lab
     onClick={() => onChange(!on)}
     className={cx(
       "group relative h-[28px] w-[64px] shrink-0 rounded-full transition-colors duration-200 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-tint/35",
-      on ? "bg-[#34C759] dark:bg-[#30D158]" : "bg-[#3C3C43]/30 dark:bg-[#EBEBF5]/30"
+      on
+        ? tone === "warning"
+          ? "bg-[#FF8D28] dark:bg-[#FF9230]"
+          : "bg-[#34C759] dark:bg-[#30D158]"
+        : "bg-[#3C3C43]/30 dark:bg-[#EBEBF5]/30"
     )}
   >
     <span

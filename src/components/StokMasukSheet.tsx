@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { Check, Gift, Minus, Package, Plus } from "lucide-react";
+import { Check, Gift, Minus, Package, Plus, Truck } from "lucide-react";
 import useStokData, { type StokItemValue, type StokKategori } from "../hooks/useStokData";
 import {
   BonusStikSpec,
@@ -233,6 +233,49 @@ export const BonusStikPicker: React.FC<{
   );
 };
 
+/** Saklar status pengiriman (Masih dalam perjalanan / Sudah sampai) — dipakai di Stok Masuk & Edit Barang. */
+export const StatusPengirimanToggle: React.FC<{
+  on: boolean;
+  onChange: (v: boolean) => void;
+  qty: number;
+  disabled?: boolean;
+}> = ({ on, onChange, qty, disabled }) => {
+  const n = Math.max(0, Math.round(Number(qty) || 0));
+  return (
+    <div className="border-t border-sep pt-3 space-y-2">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <Truck className={`w-4 h-4 shrink-0 ${on ? "text-warning" : "text-label-3"}`} />
+            <span className="text-subhead font-semibold text-label">Status pengiriman</span>
+            <Pill tone={on ? "warning" : "positive"}>
+              {on ? "Masih dalam perjalanan" : "Sudah sampai"}
+            </Pill>
+          </div>
+          <div className="text-caption text-label-2 leading-snug mt-0.5">
+            {on
+              ? `Aktif: ${n > 0 ? `${n} unit` : "barang"} belum sampai di toko`
+              : "Sudah sampai di toko · tampil normal di Laporan Usaha"}
+          </div>
+        </div>
+        <Toggle
+          on={on}
+          onChange={onChange}
+          disabled={disabled}
+          tone="warning"
+          label="Masih dalam perjalanan"
+        />
+      </div>
+      {on && n > 0 && (
+        <div className="rounded-field bg-warning/[0.10] dark:bg-warning/[0.16] ring-1 ring-inset ring-warning/25 px-3 py-2 text-caption text-label-2 leading-snug">
+          Saat karyawan salin Laporan Usaha akan otomatis diberi catatan:{" "}
+          <b className="font-semibold text-label">(⚠️ {n} UNIT DALAM PERJALANAN)</b>
+        </div>
+      )}
+    </div>
+  );
+};
+
 /**
  * Lembar ubah / hapus SATU catatan stok masuk — satu komponen untuk Atur Stok › Edit Barang
  * dan histori Pengeluaran (baris "Dari stok masuk"). Pengeluarannya selalu ikut; jumlah stok
@@ -260,6 +303,7 @@ const StokMasukSheet: React.FC<{
   const [modal, setModal] = useState(String(rec.modalSatuan || ""));
   const [tanggal, setTanggal] = useState(rec.tanggal);
   const [catat, setCatat] = useState(rec.catatPengeluaran);
+  const [dalamPerjalanan, setDalamPerjalanan] = useState(Boolean(rec.dalamPerjalanan));
   const [bonusQty, setBonusQty] = useState(rec.bonusStik?.qty || 0);
   const [bonusPakaiBox, setBonusPakaiBox] = useState(() => inferPakaiBoxBonus(rec.bonusStik));
   const [ikutStok, setIkutStok] = useState(true);
@@ -272,11 +316,13 @@ const StokMasukSheet: React.FC<{
   const psNamaAcuan = produkNama || rec.produkNama || rec.item;
   const bonusSpec = isPsBaru ? buildBonusStikByBox(bonusQty, bonusPakaiBox, psNamaAcuan, cats) : null;
   const selisih = qty - rec.qty;
+  const statusPerjalananBerubah = dalamPerjalanan !== Boolean(rec.dalamPerjalanan);
   const berubah =
     qty !== rec.qty ||
     modalN !== rec.modalSatuan ||
     tanggal !== rec.tanggal ||
     catat !== rec.catatPengeluaran ||
+    statusPerjalananBerubah ||
     (isPsBaru && !sameBonusStik(rec.bonusStik, bonusSpec));
   const stokSekarang = Math.max(0, Math.round(Number(data?.[rec.kategori]?.[rec.item]?.jumlah) || 0));
   const field = "w-full h-11 px-3.5 py-0 rounded-field bg-fill text-[16px] sm:text-subhead font-medium text-label placeholder:text-label-3 focus:outline-none focus:bg-surface focus:ring-2 focus:ring-tint/35";
@@ -288,17 +334,30 @@ const StokMasukSheet: React.FC<{
     try {
       const r = await ubahStokMasuk(
         rec,
-        { qty, modalSatuan: modalN, tanggal, catatPengeluaran: catat, bonusStik: isPsBaru ? bonusSpec : undefined },
+        {
+          qty,
+          modalSatuan: modalN,
+          tanggal,
+          catatPengeluaran: catat,
+          bonusStik: isPsBaru ? bonusSpec : undefined,
+          dalamPerjalanan,
+        },
         namaUntukPengeluaran,
         ikutStok
       );
-      onDone(`Stok masuk diperbarui${r.selisih ? ` · stok ${r.selisih > 0 ? "+" : "−"}${Math.abs(r.selisih)}` : ""} ✓`);
+      const statusMsg = statusPerjalananBerubah
+        ? r.dalamPerjalanan
+          ? " · ditandai dalam perjalanan"
+          : " · ditandai sudah sampai"
+        : "";
+      onDone(`Stok masuk diperbarui${r.selisih ? ` · stok ${r.selisih > 0 ? "+" : "−"}${Math.abs(r.selisih)}` : ""}${statusMsg} ✓`);
     } catch (e: any) { setErr(e?.message || String(e)); setBusy(""); }
   };
   const hapus = async () => {
     const efekStok = ikutStok ? `Stok ${rec.item} berkurang ${rec.qty} (${stokSekarang} → ${Math.max(0, stokSekarang - rec.qty)})` : `Stok ${rec.item} tetap ${stokSekarang}`;
     const efekUang = rec.catatPengeluaran ? `\nPengeluaran ${rupiah(rec.qty * (rec.modalSatuan || 0))} ikut dihapus.` : "";
-    if (!(await konfirmasi(`${efekStok}.${efekUang}`, { judul: `Hapus stok masuk +${rec.qty}?`, ya: "Hapus", bahaya: true }))) return;
+    const efekOtw = rec.dalamPerjalanan ? `\nStatus dalam perjalanan (${rec.qty} unit) ikut dihapus.` : "";
+    if (!(await konfirmasi(`${efekStok}.${efekUang}${efekOtw}`, { judul: `Hapus stok masuk +${rec.qty}?`, ya: "Hapus", bahaya: true }))) return;
     setBusy("hapus"); setErr("");
     try { await hapusStokMasuk(rec, ikutStok); onDone(`Stok masuk dihapus${ikutStok ? ` · stok −${rec.qty}` : ""} ✓`); }
     catch (e: any) { setErr(e?.message || String(e)); setBusy(""); }
@@ -395,6 +454,7 @@ const StokMasukSheet: React.FC<{
               </div>
               <Toggle on={catat} onChange={setCatat} label="Catat ke pengeluaran" />
             </div>
+            <StatusPengirimanToggle on={dalamPerjalanan} onChange={setDalamPerjalanan} qty={qty} disabled={!!busy} />
             {isPsBaru && (
               <BonusStikPicker
                 qty={bonusQty}
