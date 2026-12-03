@@ -667,3 +667,107 @@ export function buildInviteWaMessage(params: {
     .filter((line) => line !== null)
     .join("\n");
 }
+
+const ALAMAT_TOKO_URBAN =
+  "URBAN Gaming Lampung, Jl. Purnawirawan Raya No.114, Gn. Terang, Langkapura, Bandar Lampung";
+
+export const DECISION_WA_META: Record<
+  KeputusanOwner,
+  { label: string; buttonLabel: string; tone: "positive" | "warning" | "negative" | "tint" | "neutral" }
+> = {
+  BELUM: { label: "Belum diputuskan", buttonLabel: "Chat WhatsApp", tone: "neutral" },
+  INTERVIEW: { label: "Undang Interview", buttonLabel: "Chat WA · Undang Interview", tone: "tint" },
+  TES_TOKO: { label: "Tes Ulang Toko", buttonLabel: "Chat WA · Tes Ulang Toko", tone: "warning" },
+  DITERIMA: { label: "Diterima Kerja", buttonLabel: "Chat WA · Diterima Kerja", tone: "positive" },
+  DITOLAK: { label: "Ditolak", buttonLabel: "Chat WA · Info Hasil", tone: "negative" },
+};
+
+/**
+ * Template pesan WhatsApp otomatis mengikuti Keputusan Owner di Detail Rapor.
+ * Bahasa humanis, sopan, langsung bisa dikirim, dan TIDAK membocorkan catatan pribadi,
+ * batas umur internal, Lie Scale, maupun red-flag psikometri.
+ */
+export function buildDecisionWaMessage(params: {
+  nama: string;
+  posisi: PosisiRekrutmen;
+  decision: KeputusanOwner;
+  sessionStatus?: StatusSesi;
+}): string {
+  const pos = POSISI_MAP[params.posisi];
+  const nama = params.nama.trim();
+
+  if (params.decision === "INTERVIEW") {
+    const dokumen =
+      params.posisi === "jaga_antar"
+        ? "e-KTP asli dan SIM C aktif"
+        : "e-KTP asli";
+    return [
+      `Halo ${nama},`,
+      ``,
+      `Kabar baik, hasil tes seleksi kamu untuk posisi *${pos.label}* di *URBAN Gaming Lampung* dinyatakan *lolos ke tahap interview langsung di toko*.`,
+      ``,
+      `Lokasi interview:`,
+      ALAMAT_TOKO_URBAN,
+      ``,
+      `Saat datang nanti mohon bawa ${dokumen} ya. Kira-kira besok atau lusa jam berapa kamu bisa hadir ke toko? Balas chat ini supaya kita jadwalkan ya.`,
+      ``,
+      `Terima kasih, ditunggu kehadirannya!`,
+    ].join("\n");
+  }
+
+  if (params.decision === "TES_TOKO") {
+    const dokumen =
+      params.posisi === "jaga_antar"
+        ? "HP pribadi (GPS aktif), e-KTP asli, dan SIM C"
+        : "HP pribadi (GPS aktif) dan e-KTP asli";
+    return [
+      `Halo ${nama},`,
+      ``,
+      `Terima kasih sudah mengerjakan tes seleksi posisi *${pos.label}* di *URBAN Gaming Lampung*. Hasil kamu masuk tahap pertimbangan lanjut.`,
+      ``,
+      `Kami ingin mengundang kamu datang langsung ke toko untuk *tes verifikasi singkat (±5 menit)* sekaligus ngobrol sebentar.`,
+      ``,
+      `Lokasi toko:`,
+      ALAMAT_TOKO_URBAN,
+      ``,
+      `Mohon bawa ${dokumen} ya. Kira-kira kapan dan jam berapa kamu bisa mampir ke toko? Langsung balas pesan ini ya.`,
+    ].join("\n");
+  }
+
+  if (params.decision === "DITERIMA") {
+    return [
+      `Halo ${nama},`,
+      ``,
+      `Selamat ya! Setelah melalui tahapan seleksi dan interview, kamu dinyatakan *diterima* untuk bergabung bersama tim *URBAN Gaming Lampung* di posisi *${pos.label}*.`,
+      ``,
+      `Silakan balas pesan ini untuk konfirmasi kesediaan ya, biar kita langsung atur jadwal mulai kerja dan briefing awal di toko (${ALAMAT_TOKO_URBAN}).`,
+      ``,
+      `Selamat bergabung, semangat kerja bareng!`,
+    ].join("\n");
+  }
+
+  if (params.decision === "DITOLAK") {
+    return [
+      `Halo ${nama},`,
+      ``,
+      `Terima kasih sudah meluangkan waktu untuk melamar dan mengikuti tahapan seleksi posisi *${pos.label}* di *URBAN Gaming Lampung*.`,
+      ``,
+      `Setelah kami pertimbangkan seluruh tahapan seleksi, mohon maaf untuk saat ini kamu belum bisa kami lanjutkan ke tahap berikutnya karena kami memilih kandidat yang paling sesuai dengan kebutuhan tim saat ini.`,
+      ``,
+      `Sekali lagi terima kasih banyak atas antusiasmenya, semoga segera mendapat kesempatan kerja yang terbaik ya.`,
+    ].join("\n");
+  }
+
+  // BELUM diputuskan
+  if (params.sessionStatus === "COMPLETED") {
+    return [
+      `Halo ${nama},`,
+      ``,
+      `Terima kasih sudah menyelesaikan tes seleksi posisi *${pos.label}* di *URBAN Gaming Lampung*. Hasil tes kamu sudah kami terima dan saat ini masih dalam tahap peninjauan tim kami.`,
+      ``,
+      `Nanti akan kami kabari lagi lewat WhatsApp begitu ada perkembangan selanjutnya ya. Terima kasih!`,
+    ].join("\n");
+  }
+
+  return `Halo ${nama}, saya dari *URBAN Gaming Lampung* terkait lamaran posisi *${pos.label}*. Apakah ada yang ingin ditanyakan?`;
+}

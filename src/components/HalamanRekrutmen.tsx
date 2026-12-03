@@ -37,10 +37,12 @@ import {
 import { auth, db } from "../lib/firebase";
 import { bukaWa, formatWa, rapikanWa, waValid } from "../lib/wa";
 import {
+  DECISION_WA_META,
   DEFAULT_KONFIG_REKRUTMEN,
   MODUL_LABEL,
   POSISI_LIST,
   POSISI_MAP,
+  buildDecisionWaMessage,
   buildExamUrl,
   buildInviteWaMessage,
   hitungUmurTahun,
@@ -1520,88 +1522,139 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
               )}
 
               {/* Keputusan & Catatan Owner */}
-              <Card title="Keputusan & Tindak Lanjut Owner">
-                <div className="space-y-3">
-                  <SelectField
-                    label="Status keputusan"
-                    value={ownerDecisionDraft}
-                    onChange={(e) => setOwnerDecisionDraft(e.target.value as KeputusanOwner)}
-                  >
-                    {KEPUTUSAN_OPTIONS.map((o) => (
-                      <option key={o.key} value={o.key}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </SelectField>
+              {(() => {
+                const decMeta = DECISION_WA_META[ownerDecisionDraft];
+                const decMsg = buildDecisionWaMessage({
+                  nama: s.nama,
+                  posisi: s.posisi,
+                  decision: ownerDecisionDraft,
+                  sessionStatus: s.status,
+                });
+                const hasUnsavedDecision =
+                  ownerDecisionDraft !== (s.ownerDecision || "BELUM") ||
+                  ownerNotesDraft.trim() !== (s.ownerNotes || "");
+                const handleOpenDecisionWa = () => {
+                  if (hasUnsavedDecision) {
+                    void updateDoc(doc(db, "rekrutmen_sessions", s.id), {
+                      ownerDecision: ownerDecisionDraft,
+                      ownerNotes: ownerNotesDraft.trim(),
+                      ownerReviewed: true,
+                    }).catch(() => null);
+                  }
+                  bukaWa(s.wa, decMsg);
+                };
 
-                  <TextAreaField
-                    label="Catatan pribadi owner (hasil interview / kesan)"
-                    placeholder="Contoh: Orangnya sopan, siap shift sore, lanjut tes ulang 5 menit di toko besok jam 14.00."
-                    rows={3}
-                    value={ownerNotesDraft}
-                    onChange={(e) => setOwnerNotesDraft(e.target.value)}
-                  />
-
-                  <Button variant="filled" size="md" block loading={savingReview} onClick={handleSaveReview}>
-                    Simpan Keputusan
-                  </Button>
-
-                  <div className="pt-2 border-t border-sep grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <Button
-                      variant="gray"
-                      size="md"
-                      icon={<MessageCircle />}
-                      onClick={() => bukaWa(s.wa, `Halo ${s.nama}, saya dari URBAN Gaming Lampung terkait hasil tes lamaran posisi ${POSISI_MAP[s.posisi].label}.`)}
-                    >
-                      Chat WhatsApp
-                    </Button>
-
-                    {s.mode === "REMOTE" && (
-                      <Button
-                        variant="tinted"
-                        size="md"
-                        icon={<MapPin />}
-                        onClick={() => {
-                          setSelectedId(null);
-                          openInviteModal({
-                            nama: s.nama,
-                            wa: s.wa,
-                            posisi: s.posisi,
-                            mode: "ONSITE",
-                            parentSessionId: s.id,
-                          });
-                        }}
+                return (
+                  <Card title="Keputusan & Tindak Lanjut Owner">
+                    <div className="space-y-3">
+                      <SelectField
+                        label="Status keputusan"
+                        value={ownerDecisionDraft}
+                        onChange={(e) => setOwnerDecisionDraft(e.target.value as KeputusanOwner)}
                       >
-                        Buat Tes Ulang Toko (5 mnt)
-                      </Button>
-                    )}
+                        {KEPUTUSAN_OPTIONS.map((o) => (
+                          <option key={o.key} value={o.key}>
+                            {o.label}
+                          </option>
+                        ))}
+                      </SelectField>
 
-                    {onBukaPegawai && (
-                      <Button
-                        variant="tinted"
-                        size="md"
-                        icon={<UserPlus />}
-                        onClick={() => {
-                          setSelectedId(null);
-                          onBukaPegawai();
-                          notify(`Buka tab Akun di menu Pegawai untuk mendaftarkan akun ${s.nama}.`, "info");
-                        }}
-                      >
-                        Jadikan Pegawai
-                      </Button>
-                    )}
+                      <TextAreaField
+                        label="Catatan pribadi owner (hasil interview / kesan)"
+                        placeholder="Contoh: Orangnya sopan, siap shift sore, lanjut tes ulang 5 menit di toko besok jam 14.00."
+                        rows={3}
+                        value={ownerNotesDraft}
+                        onChange={(e) => setOwnerNotesDraft(e.target.value)}
+                      />
 
-                    <Button
-                      variant="destructive"
-                      size="md"
-                      icon={<Trash2 />}
-                      onClick={() => handleDeleteSession(s)}
-                    >
-                      Hapus Data
-                    </Button>
-                  </div>
-                </div>
-              </Card>
+                      <Button variant="filled" size="md" block loading={savingReview} onClick={handleSaveReview}>
+                        Simpan Keputusan
+                      </Button>
+
+                      {/* Pratinjau otomatis template pesan WA sesuai keputusan yang dipilih */}
+                      <div className={cx(tile, "p-3 space-y-1.5")}>
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-caption font-semibold text-label-2">Template pesan WhatsApp</p>
+                          <Pill tone={decMeta.tone}>{decMeta.label}</Pill>
+                        </div>
+                        <p className="text-caption text-label whitespace-pre-wrap leading-relaxed max-h-36 overflow-y-auto select-all">
+                          {decMsg}
+                        </p>
+                      </div>
+
+                      <div className="pt-2 border-t border-sep grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <Button
+                          variant="tinted"
+                          size="md"
+                          icon={<MessageCircle />}
+                          onClick={handleOpenDecisionWa}
+                        >
+                          {decMeta.buttonLabel}
+                        </Button>
+
+                        <Button
+                          variant="gray"
+                          size="md"
+                          icon={<Copy />}
+                          onClick={async () => {
+                            const ok = await salinTeks(decMsg);
+                            notify(
+                              ok ? `Template "${decMeta.label}" disalin. Siap ditempel ke WhatsApp.` : "Gagal menyalin pesan.",
+                              ok ? "positive" : "warning"
+                            );
+                          }}
+                        >
+                          Salin Pesan
+                        </Button>
+
+                        {s.mode === "REMOTE" && (
+                          <Button
+                            variant="tinted"
+                            size="md"
+                            icon={<MapPin />}
+                            onClick={() => {
+                              setSelectedId(null);
+                              openInviteModal({
+                                nama: s.nama,
+                                wa: s.wa,
+                                posisi: s.posisi,
+                                mode: "ONSITE",
+                                parentSessionId: s.id,
+                              });
+                            }}
+                          >
+                            Buat Tes Ulang Toko (5 mnt)
+                          </Button>
+                        )}
+
+                        {onBukaPegawai && (
+                          <Button
+                            variant="tinted"
+                            size="md"
+                            icon={<UserPlus />}
+                            onClick={() => {
+                              setSelectedId(null);
+                              onBukaPegawai();
+                              notify(`Buka tab Akun di menu Pegawai untuk mendaftarkan akun ${s.nama}.`, "info");
+                            }}
+                          >
+                            Jadikan Pegawai
+                          </Button>
+                        )}
+
+                        <Button
+                          variant="destructive"
+                          size="md"
+                          icon={<Trash2 />}
+                          onClick={() => handleDeleteSession(s)}
+                        >
+                          Hapus Data
+                        </Button>
+                      </div>
+                    </div>
+                  </Card>
+                );
+              })()}
             </div>
           );
         })()}
