@@ -22,6 +22,18 @@ export type RekomendasiKandidat = "RECOMMEND" | "REVIEW" | "REJECT";
 
 export type KeputusanOwner = "BELUM" | "INTERVIEW" | "TES_TOKO" | "DITERIMA" | "DITOLAK";
 
+export type ModeInterview = "DARING" | "TOKO";
+
+export interface JadwalInterview {
+  mode: ModeInterview;
+  /** Format YYYY-MM-DD */
+  tanggal?: string;
+  /** Format HH:MM (24 jam WIB) */
+  jam?: string;
+  /** Khusus DARING: mis. "Video Call WhatsApp", "Google Meet", atau link meeting */
+  mediaDaring?: string;
+}
+
 export type ModulSoal =
   | "INTEGRITAS"
   | "SJT"
@@ -251,6 +263,7 @@ export interface SesiRekrutmen {
   ownerReviewed?: boolean;
   ownerDecision?: KeputusanOwner;
   ownerNotes?: string;
+  interviewSchedule?: JadwalInterview | null;
   linkedAccountEmail?: string | null;
   parentSessionId?: string | null;
 }
@@ -671,6 +684,28 @@ export function buildInviteWaMessage(params: {
 const ALAMAT_TOKO_URBAN =
   "URBAN Gaming Lampung, Jl. Purnawirawan Raya No.114, Gn. Terang, Langkapura, Bandar Lampung";
 
+export function formatHariTanggalIndo(ymd?: string | null): string | null {
+  if (!ymd || !/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return null;
+  const [y, m, d] = ymd.split("-").map(Number);
+  const dt = new Date(y, m - 1, d);
+  if (isNaN(dt.getTime())) return null;
+  return dt.toLocaleDateString("id-ID", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+}
+
+export function formatJamWib(hhmm?: string | null): string | null {
+  if (!hhmm || !/^\d{1,2}:\d{2}$/.test(hhmm.trim())) return null;
+  const [hRaw, mRaw] = hhmm.trim().split(":");
+  const h = Number(hRaw);
+  const m = Number(mRaw);
+  if (!Number.isInteger(h) || !Number.isInteger(m) || h < 0 || h > 23 || m < 0 || m > 59) return null;
+  return `${String(h).padStart(2, "0")}.${String(m).padStart(2, "0")} WIB`;
+}
+
 export const DECISION_WA_META: Record<
   KeputusanOwner,
   { label: string; buttonLabel: string; tone: "positive" | "warning" | "negative" | "tint" | "neutral" }
@@ -683,7 +718,7 @@ export const DECISION_WA_META: Record<
 };
 
 /**
- * Template pesan WhatsApp otomatis mengikuti Keputusan Owner di Detail Rapor.
+ * Template pesan WhatsApp otomatis mengikuti Keputusan Owner & jadwal interview di Detail Rapor.
  * Bahasa humanis, sopan, langsung bisa dikirim, dan TIDAK membocorkan catatan pribadi,
  * batas umur internal, Lie Scale, maupun red-flag psikometri.
  */
@@ -692,26 +727,81 @@ export function buildDecisionWaMessage(params: {
   posisi: PosisiRekrutmen;
   decision: KeputusanOwner;
   sessionStatus?: StatusSesi;
+  interviewSchedule?: JadwalInterview | null;
 }): string {
   const pos = POSISI_MAP[params.posisi];
   const nama = params.nama.trim();
+  const sched = params.interviewSchedule || null;
+  const tglText = formatHariTanggalIndo(sched?.tanggal);
+  const jamText = formatJamWib(sched?.jam);
 
   if (params.decision === "INTERVIEW") {
+    const mode: ModeInterview = sched?.mode === "DARING" ? "DARING" : "TOKO";
     const dokumen =
       params.posisi === "jaga_antar"
         ? "e-KTP asli dan SIM C aktif"
         : "e-KTP asli";
+
+    if (mode === "DARING") {
+      const mediaRaw = (sched?.mediaDaring || "").trim();
+      const isUrl = /^https?:\/\//i.test(mediaRaw);
+      const detailLines: string[] = [];
+      if (tglText) detailLines.push(`Hari/Tanggal: *${tglText}*`);
+      if (jamText) detailLines.push(`Waktu: *${jamText}*`);
+      if (isUrl) {
+        detailLines.push(`Media: *Online (Daring)*`);
+        detailLines.push(`Link: ${mediaRaw}`);
+      } else {
+        detailLines.push(`Media: *${mediaRaw || "Video Call WhatsApp"}*`);
+      }
+
+      const penutupJadwal =
+        tglText && jamText
+          ? `Tolong balas chat ini untuk konfirmasi apakah kamu siap hadir sesuai jadwal di atas ya. Terima kasih!`
+          : tglText
+          ? `Kira-kira jam berapa di tanggal tersebut kamu senggang? Balas chat ini biar kita kunci jamnya ya. Terima kasih!`
+          : jamText
+          ? `Kira-kira hari apa kamu bisa di jam tersebut? Balas chat ini biar kita jadwalkan ya. Terima kasih!`
+          : `Kira-kira besok atau lusa jam berapa kamu senggang? Balas chat ini supaya kita jadwalkan ya. Terima kasih!`;
+
+      return [
+        `Halo ${nama},`,
+        ``,
+        `Kabar baik, hasil tes seleksi kamu untuk posisi *${pos.label}* di *URBAN Gaming Lampung* dinyatakan *lolos ke tahap interview online (daring)*.`,
+        ``,
+        `Detail jadwal interview:`,
+        ...detailLines,
+        ``,
+        `Saat interview nanti pastikan berada di tempat yang tenang dengan sinyal stabil, dan siapkan ${dokumen} untuk ditunjukkan sebentar di kamera ya.`,
+        ``,
+        penutupJadwal,
+      ].join("\n");
+    }
+
+    // Mode TOKO (Langsung ke Toko)
+    const detailLines: string[] = [];
+    if (tglText) detailLines.push(`Hari/Tanggal: *${tglText}*`);
+    if (jamText) detailLines.push(`Waktu: *${jamText}*`);
+    detailLines.push(`Lokasi: ${ALAMAT_TOKO_URBAN}`);
+
+    const penutupJadwal =
+      tglText && jamText
+        ? `Tolong balas chat ini untuk konfirmasi kehadiran sesuai jadwal di atas ya. Terima kasih, ditunggu di toko!`
+        : tglText
+        ? `Kira-kira jam berapa di tanggal tersebut kamu bisa datang ke toko? Balas chat ini biar kita jadwalkan ya.`
+        : jamText
+        ? `Kira-kira hari apa kamu bisa hadir di jam tersebut? Balas chat ini biar kita jadwalkan ya.`
+        : `Kira-kira besok atau lusa jam berapa kamu bisa hadir ke toko? Balas chat ini supaya kita jadwalkan ya.`;
+
     return [
       `Halo ${nama},`,
       ``,
       `Kabar baik, hasil tes seleksi kamu untuk posisi *${pos.label}* di *URBAN Gaming Lampung* dinyatakan *lolos ke tahap interview langsung di toko*.`,
       ``,
-      `Lokasi interview:`,
-      ALAMAT_TOKO_URBAN,
+      `Detail interview:`,
+      ...detailLines,
       ``,
-      `Saat datang nanti mohon bawa ${dokumen} ya. Kira-kira besok atau lusa jam berapa kamu bisa hadir ke toko? Balas chat ini supaya kita jadwalkan ya.`,
-      ``,
-      `Terima kasih, ditunggu kehadirannya!`,
+      `Saat datang nanti mohon bawa ${dokumen} ya. ${penutupJadwal}`,
     ].join("\n");
   }
 
@@ -720,6 +810,18 @@ export function buildDecisionWaMessage(params: {
       params.posisi === "jaga_antar"
         ? "HP pribadi (GPS aktif), e-KTP asli, dan SIM C"
         : "HP pribadi (GPS aktif) dan e-KTP asli";
+    const detailLines: string[] = [];
+    if (tglText) detailLines.push(`Hari/Tanggal: *${tglText}*`);
+    if (jamText) detailLines.push(`Waktu: *${jamText}*`);
+    detailLines.push(`Lokasi: ${ALAMAT_TOKO_URBAN}`);
+
+    const penutupJadwal =
+      tglText && jamText
+        ? `Tolong balas pesan ini untuk konfirmasi kehadiran sesuai jadwal di atas ya.`
+        : tglText
+        ? `Kira-kira jam berapa di tanggal tersebut kamu bisa mampir ke toko? Langsung balas pesan ini ya.`
+        : `Kira-kira kapan dan jam berapa kamu bisa mampir ke toko? Langsung balas pesan ini ya.`;
+
     return [
       `Halo ${nama},`,
       ``,
@@ -727,10 +829,10 @@ export function buildDecisionWaMessage(params: {
       ``,
       `Kami ingin mengundang kamu datang langsung ke toko untuk *tes verifikasi singkat (±5 menit)* sekaligus ngobrol sebentar.`,
       ``,
-      `Lokasi toko:`,
-      ALAMAT_TOKO_URBAN,
+      `Detail jadwal:`,
+      ...detailLines,
       ``,
-      `Mohon bawa ${dokumen} ya. Kira-kira kapan dan jam berapa kamu bisa mampir ke toko? Langsung balas pesan ini ya.`,
+      `Mohon bawa ${dokumen} ya. ${penutupJadwal}`,
     ].join("\n");
   }
 

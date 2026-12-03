@@ -50,9 +50,11 @@ import {
   profilFieldsForPosisi,
   toneJawabanProfil,
   type BankSoalItem,
+  type JadwalInterview,
   type KebijakanStrike,
   type KeputusanOwner,
   type KonfigRekrutmen,
+  type ModeInterview,
   type ModeTes,
   type ModulSoal,
   type PosisiRekrutmen,
@@ -167,6 +169,25 @@ const KEPUTUSAN_OPTIONS: { key: KeputusanOwner; label: string }[] = [
   { key: "DITOLAK", label: "Ditolak" },
 ];
 
+const LS_INTERVIEW_MODE_KEY = "urban_rekrutmen_interview_mode";
+
+function loadDefaultInterviewMode(): ModeInterview {
+  try {
+    const v = localStorage.getItem(LS_INTERVIEW_MODE_KEY);
+    return v === "TOKO" ? "TOKO" : "DARING";
+  } catch {
+    return "DARING";
+  }
+}
+
+function saveDefaultInterviewMode(mode: ModeInterview) {
+  try {
+    localStorage.setItem(LS_INTERVIEW_MODE_KEY, mode);
+  } catch {
+    /* mode privat */
+  }
+}
+
 async function salinTeks(teks: string): Promise<boolean> {
   try {
     if (navigator.clipboard?.writeText) {
@@ -237,6 +258,10 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
   const [previewSelfieOpen, setPreviewSelfieOpen] = useState(false);
   const [ownerNotesDraft, setOwnerNotesDraft] = useState("");
   const [ownerDecisionDraft, setOwnerDecisionDraft] = useState<KeputusanOwner>("BELUM");
+  const [interviewModeDraft, setInterviewModeDraft] = useState<ModeInterview>(loadDefaultInterviewMode);
+  const [interviewTanggalDraft, setInterviewTanggalDraft] = useState("");
+  const [interviewJamDraft, setInterviewJamDraft] = useState("");
+  const [interviewMediaDraft, setInterviewMediaDraft] = useState("");
   const [savingReview, setSavingReview] = useState(false);
 
   // Bank Soal Editor
@@ -301,6 +326,11 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
     }
     setOwnerNotesDraft(selectedSession.ownerNotes || "");
     setOwnerDecisionDraft(selectedSession.ownerDecision || "BELUM");
+    const savedSched = selectedSession.interviewSchedule;
+    setInterviewModeDraft(savedSched?.mode === "TOKO" || savedSched?.mode === "DARING" ? savedSched.mode : loadDefaultInterviewMode());
+    setInterviewTanggalDraft(savedSched?.tanggal || "");
+    setInterviewJamDraft(savedSched?.jam || "");
+    setInterviewMediaDraft(savedSched?.mediaDaring || "");
 
     if (
       (selectedSession.status === "COMPLETED" || selectedSession.status === "TERMINATED") &&
@@ -446,15 +476,43 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
     }
   };
 
+  const buildCurrentSchedule = (decision: KeputusanOwner): JadwalInterview | null => {
+    if (decision === "INTERVIEW") {
+      const out: JadwalInterview = { mode: interviewModeDraft };
+      if (interviewTanggalDraft.trim()) out.tanggal = interviewTanggalDraft.trim();
+      if (interviewJamDraft.trim()) out.jam = interviewJamDraft.trim();
+      if (interviewModeDraft === "DARING" && interviewMediaDraft.trim()) {
+        out.mediaDaring = interviewMediaDraft.trim();
+      }
+      return out;
+    }
+    if (decision === "TES_TOKO") {
+      if (!interviewTanggalDraft.trim() && !interviewJamDraft.trim()) return null;
+      const out: JadwalInterview = { mode: "TOKO" };
+      if (interviewTanggalDraft.trim()) out.tanggal = interviewTanggalDraft.trim();
+      if (interviewJamDraft.trim()) out.jam = interviewJamDraft.trim();
+      return out;
+    }
+    return null;
+  };
+
+  const buildReviewPatch = (decision: KeputusanOwner) => {
+    const patch: Record<string, any> = {
+      ownerDecision: decision,
+      ownerNotes: ownerNotesDraft.trim(),
+      ownerReviewed: true,
+    };
+    if (decision === "INTERVIEW" || decision === "TES_TOKO") {
+      patch.interviewSchedule = buildCurrentSchedule(decision);
+    }
+    return patch;
+  };
+
   const handleSaveReview = async () => {
     if (!selectedSession) return;
     setSavingReview(true);
     try {
-      await updateDoc(doc(db, "rekrutmen_sessions", selectedSession.id), {
-        ownerDecision: ownerDecisionDraft,
-        ownerNotes: ownerNotesDraft.trim(),
-        ownerReviewed: true,
-      });
+      await updateDoc(doc(db, "rekrutmen_sessions", selectedSession.id), buildReviewPatch(ownerDecisionDraft));
       notify("Catatan dan keputusan disimpan.", "positive");
     } catch {
       notify("Gagal menyimpan keputusan.", "negative");
@@ -1524,22 +1582,37 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
               {/* Keputusan & Catatan Owner */}
               {(() => {
                 const decMeta = DECISION_WA_META[ownerDecisionDraft];
+                const currentSched = buildCurrentSchedule(ownerDecisionDraft);
+                const decLabel =
+                  ownerDecisionDraft === "INTERVIEW"
+                    ? interviewModeDraft === "DARING"
+                      ? "Interview Daring"
+                      : "Interview Toko"
+                    : decMeta.label;
+                const decBtnLabel =
+                  ownerDecisionDraft === "INTERVIEW"
+                    ? interviewModeDraft === "DARING"
+                      ? "Chat WA · Interview Daring"
+                      : "Chat WA · Interview Toko"
+                    : decMeta.buttonLabel;
                 const decMsg = buildDecisionWaMessage({
                   nama: s.nama,
                   posisi: s.posisi,
                   decision: ownerDecisionDraft,
                   sessionStatus: s.status,
+                  interviewSchedule: currentSched,
                 });
+                const savedSched = s.interviewSchedule || null;
+                const schedChanged =
+                  (ownerDecisionDraft === "INTERVIEW" || ownerDecisionDraft === "TES_TOKO") &&
+                  JSON.stringify(currentSched) !== JSON.stringify(savedSched);
                 const hasUnsavedDecision =
                   ownerDecisionDraft !== (s.ownerDecision || "BELUM") ||
-                  ownerNotesDraft.trim() !== (s.ownerNotes || "");
+                  ownerNotesDraft.trim() !== (s.ownerNotes || "") ||
+                  schedChanged;
                 const handleOpenDecisionWa = () => {
                   if (hasUnsavedDecision) {
-                    void updateDoc(doc(db, "rekrutmen_sessions", s.id), {
-                      ownerDecision: ownerDecisionDraft,
-                      ownerNotes: ownerNotesDraft.trim(),
-                      ownerReviewed: true,
-                    }).catch(() => null);
+                    void updateDoc(doc(db, "rekrutmen_sessions", s.id), buildReviewPatch(ownerDecisionDraft)).catch(() => null);
                   }
                   bukaWa(s.wa, decMsg);
                 };
@@ -1559,6 +1632,77 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
                         ))}
                       </SelectField>
 
+                      {/* Opsi Jadwal & Metode Interview (Daring / Langsung ke Toko) */}
+                      {ownerDecisionDraft === "INTERVIEW" && (
+                        <div className={cx(tile, "p-3.5 space-y-3")}>
+                          <div className="space-y-1.5">
+                            <FieldLabel className="mb-0">Metode interview</FieldLabel>
+                            <SubTabs
+                              size="sm"
+                              ariaLabel="Metode interview"
+                              value={interviewModeDraft}
+                              onChange={(next) => {
+                                setInterviewModeDraft(next);
+                                saveDefaultInterviewMode(next);
+                              }}
+                              options={[
+                                { key: "DARING", label: "Daring (Online)" },
+                                { key: "TOKO", label: "Langsung ke Toko" },
+                              ]}
+                            />
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <TextField
+                              type="date"
+                              label="Tanggal interview"
+                              inputClassName="w-full min-h-[44px]"
+                              value={interviewTanggalDraft}
+                              onChange={(e) => setInterviewTanggalDraft(e.target.value)}
+                            />
+                            <TextField
+                              type="time"
+                              label="Jam (WIB)"
+                              inputClassName="w-full min-h-[44px]"
+                              value={interviewJamDraft}
+                              onChange={(e) => setInterviewJamDraft(e.target.value)}
+                            />
+                          </div>
+
+                          {interviewModeDraft === "DARING" && (
+                            <TextField
+                              label="Media / Link daring (opsional)"
+                              placeholder="Kosong = Video Call WA, atau tempel link Meet/Zoom"
+                              value={interviewMediaDraft}
+                              onChange={(e) => setInterviewMediaDraft(e.target.value)}
+                            />
+                          )}
+                        </div>
+                      )}
+
+                      {/* Opsi Jadwal Tes Ulang di Toko */}
+                      {ownerDecisionDraft === "TES_TOKO" && (
+                        <div className={cx(tile, "p-3.5 space-y-2.5")}>
+                          <FieldLabel className="mb-0">Jadwal tes di toko (opsional)</FieldLabel>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <TextField
+                              type="date"
+                              label="Tanggal"
+                              inputClassName="w-full min-h-[44px]"
+                              value={interviewTanggalDraft}
+                              onChange={(e) => setInterviewTanggalDraft(e.target.value)}
+                            />
+                            <TextField
+                              type="time"
+                              label="Jam (WIB)"
+                              inputClassName="w-full min-h-[44px]"
+                              value={interviewJamDraft}
+                              onChange={(e) => setInterviewJamDraft(e.target.value)}
+                            />
+                          </div>
+                        </div>
+                      )}
+
                       <TextAreaField
                         label="Catatan pribadi owner (hasil interview / kesan)"
                         placeholder="Contoh: Orangnya sopan, siap shift sore, lanjut tes ulang 5 menit di toko besok jam 14.00."
@@ -1575,9 +1719,9 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
                       <div className={cx(tile, "p-3 space-y-1.5")}>
                         <div className="flex items-center justify-between gap-2">
                           <p className="text-caption font-semibold text-label-2">Template pesan WhatsApp</p>
-                          <Pill tone={decMeta.tone}>{decMeta.label}</Pill>
+                          <Pill tone={decMeta.tone}>{decLabel}</Pill>
                         </div>
-                        <p className="text-caption text-label whitespace-pre-wrap leading-relaxed max-h-36 overflow-y-auto select-all">
+                        <p className="text-caption text-label whitespace-pre-wrap leading-relaxed max-h-40 overflow-y-auto select-all">
                           {decMsg}
                         </p>
                       </div>
@@ -1589,7 +1733,7 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
                           icon={<MessageCircle />}
                           onClick={handleOpenDecisionWa}
                         >
-                          {decMeta.buttonLabel}
+                          {decBtnLabel}
                         </Button>
 
                         <Button
@@ -1599,7 +1743,7 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
                           onClick={async () => {
                             const ok = await salinTeks(decMsg);
                             notify(
-                              ok ? `Template "${decMeta.label}" disalin. Siap ditempel ke WhatsApp.` : "Gagal menyalin pesan.",
+                              ok ? `Template "${decLabel}" disalin. Siap ditempel ke WhatsApp.` : "Gagal menyalin pesan.",
                               ok ? "positive" : "warning"
                             );
                           }}
