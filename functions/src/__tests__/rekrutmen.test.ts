@@ -7,6 +7,7 @@ import {
   generateParametricKetelitian,
   gradeAnswer,
   hitungJarakMeter,
+  hitungUmurTahun,
   sanitizeQuestionForClient,
   stripUndefinedDeep,
   TOKO_COORD,
@@ -293,5 +294,54 @@ describe('rekrutmenEngine', () => {
     const cleaned = stripUndefinedDeep(dirty);
     assertFirestoreSafe(cleaned, 'stripUndefinedDeep');
     expect(cleaned).toEqual({ a: 1, nested: { c: 'ok', arr: [{ x: 1 }] } });
+  });
+
+  test('hitungUmurTahun & batas umur internal rahasia hanya menandai di rapor Owner, tidak bocor ke pelamar', () => {
+    const refNow = Date.UTC(2026, 11, 3, 5, 0, 0); // 3 Des 2026 WIB
+    expect(hitungUmurTahun('2000-05-10', refNow)).toBe(26);
+    expect(hitungUmurTahun('2000-12-20', refNow)).toBe(25);
+    expect(hitungUmurTahun('1995-01-01', refNow)).toBe(31);
+
+    const flags = evaluateProfileFlags(
+      'jaga_antar',
+      { tanggalLahir: '1995-01-01', pendidikanTerakhir: 'sedang_kuliah', domisili: 'bandar_lampung' },
+      { umurMin: 18, umurMaks: 27 }
+    );
+    expect(flags.some((f) => f.tone === 'bad' && f.label.includes('batas internal'))).toBe(true);
+    expect(flags.some((f) => f.tone === 'warn' && f.label.includes('kuliah'))).toBe(true);
+
+    // Pastikan ringkasan pelamar TIDAK membocorkan batas umur
+    const summary = buildCandidateSummary({
+      nama: 'Pelamar',
+      posisi: 'jaga_antar',
+      mode: 'REMOTE',
+      status: 'COMPLETED',
+      scores: {
+        integritas: 90,
+        psikologiSjt: 90,
+        ketelitian: 90,
+        teknisPs: 90,
+        totalGabungan: 90,
+        trustScore: 100,
+        lieScaleHits: 0,
+        lieScaleFlag: false,
+        consistencyPairsTotal: 3,
+        consistencyPairsMatched: 3,
+        consistencyScore: 100,
+        fatalFlags: [],
+        profileFlags: flags,
+        timingFlags: [],
+        answeredCount: 48,
+        totalQuestions: 48,
+        totalDurationSec: 600,
+        recommendation: 'REVIEW',
+        recommendationReason: 'Umur di luar batas internal',
+      },
+      profil: { tanggalLahir: '1995-01-01', pendidikanTerakhir: 'sma_smk', domisili: 'bandar_lampung' },
+      tampilkanSkor: true,
+    });
+    const serialized = JSON.stringify(summary).toLowerCase();
+    expect(serialized).not.toContain('batas');
+    expect(serialized).not.toContain('umur');
   });
 });

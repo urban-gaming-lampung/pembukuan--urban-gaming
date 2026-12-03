@@ -83,7 +83,7 @@ export interface SoalUntukPelamar {
 export interface ProfilFieldDef {
   key: string;
   label: string;
-  tipe: "select" | "text";
+  tipe: "select" | "text" | "date";
   wajib: boolean;
   placeholder?: string;
   hint?: string;
@@ -92,6 +92,8 @@ export interface ProfilFieldDef {
 }
 
 export interface ProfilJawaban {
+  tanggalLahir?: string;
+  pendidikanTerakhir?: string;
   domisili: string;
   kecamatan: string;
   punyaKtp: string;
@@ -263,6 +265,9 @@ export interface KonfigRekrutmen {
   bobotKetelitian: number;
   bobotTeknis: number;
   retensiFotoHari: number;
+  /** Batas umur internal rahasia (hanya untuk penanda di dashboard Owner, TIDAK tampil ke pelamar). */
+  umurMin?: number | null;
+  umurMaks?: number | null;
   updatedAt?: number;
 }
 
@@ -276,6 +281,8 @@ export const DEFAULT_KONFIG_REKRUTMEN: KonfigRekrutmen = {
   bobotKetelitian: 20,
   bobotTeknis: 20,
   retensiFotoHari: 30,
+  umurMin: null,
+  umurMaks: null,
 };
 
 export const POSISI_LIST: {
@@ -327,6 +334,26 @@ export const MODUL_LABEL: Record<ModulSoal, string> = {
  * Bahasa dibuat santai, jelas, dan langsung ke poin seperti obrolan rekrutmen toko.
  */
 export const PROFIL_FIELDS: ProfilFieldDef[] = [
+  {
+    key: "tanggalLahir",
+    label: "Tanggal lahir (sesuai KTP)",
+    tipe: "date",
+    wajib: true,
+  },
+  {
+    key: "pendidikanTerakhir",
+    label: "Pendidikan terakhir",
+    tipe: "select",
+    wajib: true,
+    opsi: [
+      { value: "smp", label: "SMP / Sederajat", tone: "ok" },
+      { value: "sma_smk", label: "SMA / SMK / MA / Sederajat", tone: "ok" },
+      { value: "d3", label: "D1 / D2 / D3", tone: "ok" },
+      { value: "s1", label: "S1 / D4 / Lebih tinggi", tone: "ok" },
+      { value: "sedang_kuliah", label: "Masih kuliah aktif", tone: "warn" },
+      { value: "lainnya", label: "Lainnya", tone: "ok" },
+    ],
+  },
   {
     key: "domisili",
     label: "Saat ini tinggal di mana?",
@@ -543,10 +570,34 @@ export function profilFieldsForPosisi(posisi: PosisiRekrutmen): ProfilFieldDef[]
   return PROFIL_FIELDS.filter((f) => !f.posisi || f.posisi.includes(posisi));
 }
 
+export function hitungUmurTahun(ymd?: string | null): number | null {
+  if (!ymd || !/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return null;
+  const [y, m, d] = ymd.split("-").map(Number);
+  if (!y || m < 1 || m > 12 || d < 1 || d > 31) return null;
+  const now = new Date();
+  let age = now.getFullYear() - y;
+  const curM = now.getMonth() + 1;
+  const curD = now.getDate();
+  if (curM < m || (curM === m && curD < d)) age -= 1;
+  return age >= 0 && age <= 100 ? age : null;
+}
+
+export function formatTanggalLahirDenganUmur(ymd?: string | null): string {
+  if (!ymd) return "—";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return ymd;
+  const [y, m, d] = ymd.split("-").map(Number);
+  const dt = new Date(y, m - 1, d);
+  if (isNaN(dt.getTime())) return ymd;
+  const tgl = dt.toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
+  const umur = hitungUmurTahun(ymd);
+  return umur !== null ? `${tgl} (${umur} tahun)` : tgl;
+}
+
 export function labelJawabanProfil(key: string, value: string | undefined): string {
   if (!value) return "—";
+  if (key === "tanggalLahir") return formatTanggalLahirDenganUmur(value);
   const def = PROFIL_FIELDS.find((f) => f.key === key);
-  if (!def || def.tipe === "text") return value;
+  if (!def || def.tipe === "text" || def.tipe === "date") return value;
   return def.opsi?.find((o) => o.value === value)?.label ?? value;
 }
 

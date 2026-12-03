@@ -43,6 +43,7 @@ import {
   POSISI_MAP,
   buildExamUrl,
   buildInviteWaMessage,
+  hitungUmurTahun,
   labelJawabanProfil,
   profilFieldsForPosisi,
   toneJawabanProfil,
@@ -677,6 +678,7 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
                 const pill = statusPillInfo(s);
                 const pos = POSISI_MAP[s.posisi];
                 const unread = (s.status === "COMPLETED" || s.status === "TERMINATED") && s.ownerReviewed === false;
+                const umur = hitungUmurTahun(s.profil?.tanggalLahir);
                 const scoreText = s.scores ? `Skor ${s.scores.totalGabungan} · Trust ${s.scores.trustScore}%` : null;
                 return (
                   <ListRow
@@ -702,6 +704,7 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
                     subtitle={
                       <span>
                         {pos?.pendek || s.posisi}
+                        {umur !== null ? ` · ${umur} thn` : ""}
                         {s.mode === "ONSITE" ? " · Tes Toko" : ""}
                         {scoreText ? ` · ${scoreText}` : ` · ${formatWa(s.wa)}`}
                       </span>
@@ -889,6 +892,41 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
                   <option value="60">Setelah 60 hari</option>
                 </SelectField>
               </div>
+            </div>
+          </Card>
+
+          <Card
+            title="Batas Umur Internal (Rahasia)"
+            subtitle="Hanya tampil sebagai penanda di dashboard Owner"
+          >
+            <p className="mb-3 text-caption text-label-2 leading-relaxed">
+              Kosongkan bila hanya ingin melihat umur pelamar tanpa penanda otomatis. Batas umur ini <b>tidak pernah ditampilkan</b> ke pelamar.
+            </p>
+            <div className="grid grid-cols-2 gap-3">
+              <TextField
+                label="Umur minimal (thn)"
+                type="number"
+                min={15}
+                max={60}
+                placeholder="Kosong = bebas"
+                value={konfig.umurMin ? String(konfig.umurMin) : ""}
+                onChange={(e) => {
+                  const v = e.target.value.trim();
+                  setKonfig((p) => ({ ...p, umurMin: v ? Number(v) : null }));
+                }}
+              />
+              <TextField
+                label="Umur maksimal (thn)"
+                type="number"
+                min={15}
+                max={65}
+                placeholder="Kosong = bebas"
+                value={konfig.umurMaks ? String(konfig.umurMaks) : ""}
+                onChange={(e) => {
+                  const v = e.target.value.trim();
+                  setKonfig((p) => ({ ...p, umurMaks: v ? Number(v) : null }));
+                }}
+              />
             </div>
           </Card>
 
@@ -1390,7 +1428,15 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
                   <div className="divide-y divide-sep">
                     {posFields.map((f) => {
                       const rawVal = String((s.profil as any)?.[f.key] || "");
-                      const tone = f.tipe === "select" ? toneJawabanProfil(f.key, rawVal) : "ok";
+                      let tone: "ok" | "warn" | "bad" = f.tipe === "select" ? toneJawabanProfil(f.key, rawVal) : "ok";
+                      if (f.key === "tanggalLahir") {
+                        const umur = hitungUmurTahun(rawVal);
+                        if (umur !== null) {
+                          if ((konfig.umurMin && umur < konfig.umurMin) || (konfig.umurMaks && umur > konfig.umurMaks)) {
+                            tone = "bad";
+                          }
+                        }
+                      }
                       return (
                         <div key={f.key} className="py-2.5 space-y-0.5">
                           <p className="text-caption text-label-2 leading-snug">{f.label}</p>

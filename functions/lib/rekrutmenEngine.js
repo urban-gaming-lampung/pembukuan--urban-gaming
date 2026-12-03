@@ -15,6 +15,7 @@ exports.generateParametricKetelitian = generateParametricKetelitian;
 exports.stripUndefinedDeep = stripUndefinedDeep;
 exports.buildExamQuestions = buildExamQuestions;
 exports.sanitizeQuestionForClient = sanitizeQuestionForClient;
+exports.hitungUmurTahun = hitungUmurTahun;
 exports.evaluateProfileFlags = evaluateProfileFlags;
 exports.gradeAnswer = gradeAnswer;
 exports.evaluateExamSession = evaluateExamSession;
@@ -1254,10 +1255,39 @@ function sanitizeQuestionForClient(q, index, total, servedAt, deadlineAt, server
 // ============================================================================
 // EVALUASI PROFIL POSISI, SKOR 4 PILAR, LIE SCALE, TRUST SCORE & HARD GATE
 // ============================================================================
-function evaluateProfileFlags(posisi, profil) {
+function hitungUmurTahun(ymd, nowMs = Date.now()) {
+    if (!ymd || !/^\d{4}-\d{2}-\d{2}$/.test(ymd))
+        return null;
+    const [y, m, d] = ymd.split('-').map(Number);
+    if (!y || m < 1 || m > 12 || d < 1 || d > 31)
+        return null;
+    const wib = new Date(nowMs + 7 * 3600000);
+    const curY = wib.getUTCFullYear();
+    const curM = wib.getUTCMonth() + 1;
+    const curD = wib.getUTCDate();
+    let age = curY - y;
+    if (curM < m || (curM === m && curD < d))
+        age -= 1;
+    return age >= 0 && age <= 100 ? age : null;
+}
+function evaluateProfileFlags(posisi, profil, konfig) {
     if (!profil)
         return [];
     const flags = [];
+    const umur = hitungUmurTahun(profil.tanggalLahir);
+    const umurMin = typeof konfig?.umurMin === 'number' && konfig.umurMin > 0 ? konfig.umurMin : null;
+    const umurMaks = typeof konfig?.umurMaks === 'number' && konfig.umurMaks > 0 ? konfig.umurMaks : null;
+    if (umur !== null) {
+        if (umurMin !== null && umur < umurMin) {
+            flags.push({ label: `Umur ${umur} tahun (di bawah batas internal ${umurMin} thn)`, tone: 'bad' });
+        }
+        else if (umurMaks !== null && umur > umurMaks) {
+            flags.push({ label: `Umur ${umur} tahun (di atas batas internal ${umurMaks} thn)`, tone: 'bad' });
+        }
+    }
+    if (profil.pendidikanTerakhir === 'sedang_kuliah') {
+        flags.push({ label: 'Masih kuliah aktif (cek kecocokan jadwal shift)', tone: 'warn' });
+    }
     if (profil.domisili === 'luar_kota')
         flags.push({ label: 'Domisili di luar Bandar Lampung', tone: 'bad' });
     else if (profil.domisili === 'sekitar_balam')
@@ -1473,7 +1503,7 @@ function evaluateExamSession(params) {
         teknisPs * cfg.bobotTeknis) /
         sumBobot);
     // 8. Evaluasi Profil Posisi
-    const profileFlags = evaluateProfileFlags(params.posisi, params.profil);
+    const profileFlags = evaluateProfileFlags(params.posisi, params.profil, cfg);
     const badProfileCount = profileFlags.filter((f) => f.tone === 'bad').length;
     // 9. Hard Gate Rekomendasi (Sistem Gugur Integritas & Keamanan)
     let recommendation = 'RECOMMEND';

@@ -436,6 +436,17 @@ export default function ExamPortal({ token }: { token: string }) {
         setProfilError(`Bagian "${f.label}" wajib diisi dulu ya.`);
         return;
       }
+      if (f.tipe === "date") {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(val)) {
+          setProfilError("Isi tanggal lahir sesuai KTP dengan benar ya.");
+          return;
+        }
+        const yr = Number(val.slice(0, 4));
+        if (yr < 1960 || yr > 2015) {
+          setProfilError("Isi tanggal lahir sesuai KTP dengan benar ya.");
+          return;
+        }
+      }
     }
     setProfilError("");
     setStage("VERIFIKASI");
@@ -977,6 +988,25 @@ export default function ExamPortal({ token }: { token: string }) {
                           </option>
                         ))}
                       </SelectField>
+                    );
+                  }
+                  if (f.tipe === "date") {
+                    return (
+                      <TextField
+                        key={f.key}
+                        type="date"
+                        min="1960-01-01"
+                        max="2015-12-31"
+                        label={f.label}
+                        hint={f.hint}
+                        required={f.wajib}
+                        inputClassName="w-full min-h-[44px]"
+                        value={val}
+                        onChange={(e) => {
+                          setProfil((prev) => ({ ...prev, [f.key]: e.target.value }));
+                          setProfilError("");
+                        }}
+                      />
                     );
                   }
                   return (
