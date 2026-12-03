@@ -40,6 +40,27 @@ import {
 
 const LINK_APP = 'https://urban-gaming-lampung.github.io/pembukuan--urban-gaming/';
 const TOKEN_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+/** Sesi IN_PROGRESS tanpa aktivitas > 2 jam otomatis ditutup sebagai ABANDONED (Ditinggal). */
+const STALE_IN_PROGRESS_MS = 2 * 3600 * 1000;
+
+function lastActivityOfSession(s: any): number {
+  let latest = Number(s?.lastActivityAt || 0);
+  const started = Number(s?.startedAt || 0);
+  if (started > latest) latest = started;
+  if (Array.isArray(s?.answers)) {
+    for (const a of s.answers) {
+      const t = Number(a?.answeredAt || 0);
+      if (t > latest) latest = t;
+    }
+  }
+  if (Array.isArray(s?.violations)) {
+    for (const v of s.violations) {
+      const t = Number(v?.at || 0);
+      if (t > latest) latest = t;
+    }
+  }
+  return latest;
+}
 
 function getDb() {
   return admin.firestore();
@@ -329,6 +350,11 @@ export const rekrutmenVerifyToken = onRequest({ cors: true, memory: '256MiB' }, 
       return;
     }
 
+    if (s.status === 'ABANDONED') {
+      res.status(410).json({ ok: false, code: 'ABANDONED', message: 'Sesi ujian sebelumnya ditutup otomatis karena ditinggalkan lebih dari 2 jam tanpa diselesaikan.' });
+      return;
+    }
+
     // Jika sudah selesai / diskualifikasi: izinkan lihat ringkasan akhir bila 4 digit WA atau sessionSecret cocok
     if (s.status === 'COMPLETED' || s.status === 'TERMINATED') {
       const runtimeSnap = await sessionRef.collection('private').doc('runtime').get();
@@ -356,8 +382,26 @@ export const rekrutmenVerifyToken = onRequest({ cors: true, memory: '256MiB' }, 
       return;
     }
 
-    // Jika sedang berlangsung (IN_PROGRESS): hanya boleh dilanjutkan di perangkat & tab yang sama
+    // Jika sedang berlangsung (IN_PROGRESS): cek dulu apakah sudah ditinggal > 2 jam
     if (s.status === 'IN_PROGRESS') {
+      const lastAct = lastActivityOfSession(s);
+      if (lastAct > 0 && now - lastAct > STALE_IN_PROGRESS_MS) {
+        await sessionRef
+          .update({
+            status: 'ABANDONED',
+            abandonedAt: now,
+            terminatedReason: 'Ujian ditinggalkan lebih dari 2 jam tanpa diselesaikan',
+            ownerReviewed: true,
+          })
+          .catch(() => null);
+        res.status(410).json({
+          ok: false,
+          code: 'ABANDONED',
+          message: 'Sesi ujian ditutup otomatis karena ditinggalkan lebih dari 2 jam tanpa diselesaikan.',
+        });
+        return;
+      }
+
       const runtimeRef = sessionRef.collection('private').doc('runtime');
       const runtimeSnap = await runtimeRef.get();
       const rt = runtimeSnap.exists ? (runtimeSnap.data() as any) : null;
@@ -559,6 +603,7 @@ export const rekrutmenStartSession = onRequest({ cors: true, memory: '512MiB' },
           status: 'IN_PROGRESS',
           inviteToken: null, // Token teks dihapus begitu mulai dipakai
           startedAt: now,
+          lastActivityAt: now,
           currentIndex: 0,
           totalQuestions: questions.length,
           hasSelfie: Boolean(selfieDataUrl),
@@ -756,6 +801,7 @@ export const rekrutmenSubmitAnswer = onRequest({ cors: true, memory: '512MiB' },
           stripUndefinedDeep({
             answers,
             currentIndex: nextIndex,
+            lastActivityAt: now,
           })
         );
         tx.update(runtimeRef, {
@@ -990,7 +1036,7 @@ export const rekrutmenLogEvent = onRequest({ cors: true, memory: '256MiB' }, asy
         };
       }
 
-      tx.update(sessionRef, stripUndefinedDeep({ violations, strikeCount }));
+      tx.update(sessionRef, stripUndefinedDeep({ violations, strikeCount, lastActivityAt: now }));
       return {
         strikeCount,
         maxStrikes,
@@ -1020,14 +1066,51 @@ export const rekrutmenLogEvent = onRequest({ cors: true, memory: '256MiB' }, asy
 });
 
 // ============================================================================
-// 3. DAILY CLEANUP SCHEDULER (Kedaluwarsa Token & Retensi Foto 30 Hari)
+// 3. CLEANUP SCHEDULERS (Sesi Ditinggal > 2 Jam, Kedaluwarsa Token & Retensi Foto)
 // ============================================================================
+
+async function closeStaleInProgressSessions(now: number): Promise<number> {
+  const db = getDb();
+  const snap = await db
+    .collection('rekrutmen_sessions')
+    .where('status', '==', 'IN_PROGRESS')
+    .limit(200)
+    .get();
+  if (snap.empty) return 0;
+
+  const staleDocs = snap.docs.filter((d) => {
+    const lastAct = lastActivityOfSession(d.data());
+    return lastAct > 0 && now - lastAct > STALE_IN_PROGRESS_MS;
+  });
+  if (!staleDocs.length) return 0;
+
+  const batch = db.batch();
+  staleDocs.forEach((d) => {
+    batch.update(d.ref, {
+      status: 'ABANDONED',
+      abandonedAt: now,
+      terminatedReason: 'Ujian ditinggalkan lebih dari 2 jam tanpa diselesaikan',
+      ownerReviewed: true,
+    });
+  });
+  await batch.commit();
+  console.log(`[rekrutmenCleanupStale] ${staleDocs.length} sesi IN_PROGRESS terbengkalai ditandai ABANDONED.`);
+  return staleDocs.length;
+}
+
+export const rekrutmenCleanupStale = onSchedule(
+  { schedule: '0 * * * *', timeZone: 'Asia/Jakarta', retryCount: 0, memory: '256MiB' },
+  async () => {
+    await closeStaleInProgressSessions(Date.now());
+  }
+);
 
 export const rekrutmenCleanupDaily = onSchedule(
   { schedule: '30 3 * * *', timeZone: 'Asia/Jakarta', retryCount: 0, memory: '256MiB' },
   async () => {
     const db = getDb();
     const now = Date.now();
+    await closeStaleInProgressSessions(now);
     const konfig = await loadKonfig();
     const retentionMs = Math.max(7, Number(konfig.retensiFotoHari) || 30) * 86400000;
 

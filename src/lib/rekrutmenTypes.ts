@@ -14,6 +14,7 @@ export type StatusSesi =
   | "IN_PROGRESS"
   | "COMPLETED"
   | "TERMINATED"
+  | "ABANDONED"
   | "EXPIRED"
   | "REVOKED";
 
@@ -213,8 +214,10 @@ export interface SesiRekrutmen {
   createdBy: string;
   expiresAt: number;
   startedAt?: number | null;
+  lastActivityAt?: number | null;
   completedAt?: number | null;
   terminatedAt?: number | null;
+  abandonedAt?: number | null;
   terminatedReason?: string | null;
   currentIndex?: number;
   totalQuestions?: number;

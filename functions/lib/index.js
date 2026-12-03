@@ -36,7 +36,7 @@ var __exportStar = (this && this.__exportStar) || function(m, exports) {
     for (var p in m) if (p !== "default" && !Object.prototype.hasOwnProperty.call(exports, p)) __createBinding(exports, m, p);
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.rekrutmenCleanupDaily = exports.rekrutmenLogEvent = exports.rekrutmenSubmitAnswer = exports.rekrutmenStartSession = exports.rekrutmenVerifyToken = exports.rekrutmenSeedBankSoal = exports.rekrutmenCreateInvite = exports.pengingatSewaOtomatis = exports.rotateMonthlyGame = exports.validateAndSubmitScore = exports.getServerTime = void 0;
+exports.rekrutmenCleanupDaily = exports.rekrutmenCleanupStale = exports.rekrutmenLogEvent = exports.rekrutmenSubmitAnswer = exports.rekrutmenStartSession = exports.rekrutmenVerifyToken = exports.rekrutmenSeedBankSoal = exports.rekrutmenCreateInvite = exports.pengingatSewaOtomatis = exports.rotateMonthlyGame = exports.validateAndSubmitScore = exports.getServerTime = void 0;
 exports.getJakartaMonthKey = getJakartaMonthKey;
 exports.getJakartaStartOfTodayMs = getJakartaStartOfTodayMs;
 const https_1 = require("firebase-functions/v2/https");
@@ -313,5 +313,6 @@ Object.defineProperty(exports, "rekrutmenVerifyToken", { enumerable: true, get: 
 Object.defineProperty(exports, "rekrutmenStartSession", { enumerable: true, get: function () { return rekrutmen_1.rekrutmenStartSession; } });
 Object.defineProperty(exports, "rekrutmenSubmitAnswer", { enumerable: true, get: function () { return rekrutmen_1.rekrutmenSubmitAnswer; } });
 Object.defineProperty(exports, "rekrutmenLogEvent", { enumerable: true, get: function () { return rekrutmen_1.rekrutmenLogEvent; } });
+Object.defineProperty(exports, "rekrutmenCleanupStale", { enumerable: true, get: function () { return rekrutmen_1.rekrutmenCleanupStale; } });
 Object.defineProperty(exports, "rekrutmenCleanupDaily", { enumerable: true, get: function () { return rekrutmen_1.rekrutmenCleanupDaily; } });
 //# sourceMappingURL=index.js.map

@@ -111,14 +111,42 @@ function fmtDurasi(sec?: number): string {
   return m > 0 ? `${m} mnt ${r} dtk` : `${r} dtk`;
 }
 
+const STALE_IN_PROGRESS_MS = 2 * 3600 * 1000;
+
+function lastActivityOf(s: SesiRekrutmen): number {
+  let latest = Number(s.lastActivityAt || 0);
+  if (s.startedAt && s.startedAt > latest) latest = s.startedAt;
+  if (Array.isArray(s.answers)) {
+    for (const a of s.answers) {
+      if (a.answeredAt > latest) latest = a.answeredAt;
+    }
+  }
+  if (Array.isArray(s.violations)) {
+    for (const v of s.violations) {
+      if (v.at > latest) latest = v.at;
+    }
+  }
+  return latest;
+}
+
+function isStaleInProgress(s: SesiRekrutmen): boolean {
+  if (s.status !== "IN_PROGRESS") return false;
+  const last = lastActivityOf(s);
+  return last > 0 && Date.now() - last > STALE_IN_PROGRESS_MS;
+}
+
 function statusPillInfo(s: SesiRekrutmen): { label: string; tone: "positive" | "warning" | "negative" | "tint" | "neutral" } {
   if (s.status === "PENDING") {
     if (Date.now() > s.expiresAt) return { label: "Kedaluwarsa", tone: "neutral" };
     return { label: "Menunggu", tone: "neutral" };
   }
   if (s.status === "IN_PROGRESS") {
+    if (isStaleInProgress(s)) {
+      return { label: `Ditinggal (${(s.currentIndex || 0)}/${s.totalQuestions || "?"})`, tone: "neutral" };
+    }
     return { label: `Mengerjakan ${(s.currentIndex || 0) + 1}/${s.totalQuestions || "?"}`, tone: "tint" };
   }
+  if (s.status === "ABANDONED") return { label: "Ditinggal", tone: "neutral" };
   if (s.status === "EXPIRED") return { label: "Kedaluwarsa", tone: "neutral" };
   if (s.status === "REVOKED") return { label: "Dibatalkan", tone: "neutral" };
   if (s.status === "TERMINATED") return { label: "Diskualifikasi", tone: "negative" };
@@ -298,8 +326,8 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
     let rejected = 0;
     for (const s of sessions) {
       if (s.status === "PENDING" && Date.now() <= s.expiresAt) activeOrPending++;
-      else if (s.status === "IN_PROGRESS") activeOrPending++;
-      else if (s.status === "TERMINATED" || s.scores?.recommendation === "REJECT") rejected++;
+      else if (s.status === "IN_PROGRESS" && !isStaleInProgress(s)) activeOrPending++;
+      else if (s.status === "TERMINATED" || s.status === "ABANDONED" || isStaleInProgress(s) || s.scores?.recommendation === "REJECT") rejected++;
       else if (s.scores?.recommendation === "RECOMMEND") recommend++;
     }
     return { total: sessions.length, recommend, activeOrPending, rejected };
@@ -309,8 +337,8 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
     const kw = cari.trim().toLowerCase();
     return sessions.filter((s) => {
       if (filterPeserta === "SELESAI" && s.status !== "COMPLETED") return false;
-      if (filterPeserta === "MENUNGGU" && !(s.status === "PENDING" || s.status === "IN_PROGRESS")) return false;
-      if (filterPeserta === "GUGUR" && !(s.status === "TERMINATED" || s.scores?.recommendation === "REJECT")) return false;
+      if (filterPeserta === "MENUNGGU" && !((s.status === "PENDING" && Date.now() <= s.expiresAt) || (s.status === "IN_PROGRESS" && !isStaleInProgress(s)))) return false;
+      if (filterPeserta === "GUGUR" && !(s.status === "TERMINATED" || s.status === "ABANDONED" || isStaleInProgress(s) || s.scores?.recommendation === "REJECT")) return false;
       if (kw) {
         const hay = `${s.nama} ${s.wa} ${POSISI_MAP[s.posisi]?.label || ""}`.toLowerCase();
         if (!hay.includes(kw)) return false;
@@ -1149,6 +1177,8 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
                   <p className="mt-2.5 text-subhead text-label-2">
                     {s.status === "PENDING"
                       ? `Belum mulai dikerjakan. Link aktif sampai ${fmtTanggalJam(s.expiresAt)} WIB.`
+                      : s.status === "ABANDONED" || isStaleInProgress(s)
+                      ? `Pelamar berhenti di soal ${s.currentIndex || 0} dari ${s.totalQuestions || "?"} dan meninggalkan ujian >2 jam.`
                       : s.status === "IN_PROGRESS"
                       ? `Sedang mengerjakan soal ${(s.currentIndex || 0) + 1} dari ${s.totalQuestions || "?"}.`
                       : `Status: ${pill.label}.`}

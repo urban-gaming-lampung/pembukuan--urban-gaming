@@ -319,5 +319,6 @@ export {
   rekrutmenStartSession,
   rekrutmenSubmitAnswer,
   rekrutmenLogEvent,
+  rekrutmenCleanupStale,
   rekrutmenCleanupDaily,
 } from './rekrutmen';
