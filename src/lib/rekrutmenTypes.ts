@@ -34,6 +34,14 @@ export interface JadwalInterview {
   mediaDaring?: string;
 }
 
+/** Jadwal datang ke toko untuk tanda tangan kontrak kerja (keputusan Diterima Kerja). */
+export interface JadwalKontrak {
+  /** Format YYYY-MM-DD */
+  tanggal?: string;
+  /** Format HH:MM (24 jam WIB) */
+  jam?: string;
+}
+
 export type ModulSoal =
   | "INTEGRITAS"
   | "SJT"
@@ -264,6 +272,10 @@ export interface SesiRekrutmen {
   ownerDecision?: KeputusanOwner;
   ownerNotes?: string;
   interviewSchedule?: JadwalInterview | null;
+  /** Jadwal tanda tangan kontrak di toko (keputusan Diterima Kerja). */
+  jadwalKontrak?: JadwalKontrak | null;
+  /** Waktu kontrak kerja ditandatangani; kosong = belum. */
+  kontrakDitandatanganiAt?: number | null;
   linkedAccountEmail?: string | null;
   parentSessionId?: string | null;
 }
@@ -684,6 +696,31 @@ export function buildInviteWaMessage(params: {
 const ALAMAT_TOKO_URBAN =
   "URBAN Gaming Lampung, Jl. Purnawirawan Raya No.114, Gn. Terang, Langkapura, Bandar Lampung";
 
+/** Link Google Maps toko (profil bisnis). Dipakai di semua pesan yang meminta pelamar datang ke toko. */
+export const LINK_MAPS_URBAN = "https://g.page/r/CZLzxWSsiz-AEAE";
+
+/** true bila tanggal (dan jam, bila diisi) jadwal sudah lewat dari sekarang. */
+export function jadwalSudahLewat(tanggal?: string | null, jam?: string | null): boolean {
+  if (!tanggal || !/^\d{4}-\d{2}-\d{2}$/.test(tanggal)) return false;
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const hariIni = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  if (tanggal !== hariIni) return tanggal < hariIni;
+  if (!jam || !/^\d{1,2}:\d{2}$/.test(jam)) return false;
+  const [h, m] = jam.split(":").map(Number);
+  return h * 60 + m < now.getHours() * 60 + now.getMinutes();
+}
+
+/** Baris detail jadwal datang ke toko (tanggal, jam, alamat, Maps) untuk pesan WA. */
+function barisJadwalToko(tglText: string | null, jamText: string | null): string[] {
+  const out: string[] = [];
+  if (tglText) out.push(`Hari/Tanggal: *${tglText}*`);
+  if (jamText) out.push(`Waktu: *${jamText}*`);
+  out.push(`Lokasi: ${ALAMAT_TOKO_URBAN}`);
+  out.push(`Google Maps: ${LINK_MAPS_URBAN}`);
+  return out;
+}
+
 export function formatHariTanggalIndo(ymd?: string | null): string | null {
   if (!ymd || !/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return null;
   const [y, m, d] = ymd.split("-").map(Number);
@@ -713,7 +750,7 @@ export const DECISION_WA_META: Record<
   BELUM: { label: "Belum diputuskan", buttonLabel: "Chat WhatsApp", tone: "neutral" },
   INTERVIEW: { label: "Undang Interview", buttonLabel: "Chat WA · Undang Interview", tone: "tint" },
   TES_TOKO: { label: "Tes Ulang Toko", buttonLabel: "Chat WA · Tes Ulang Toko", tone: "warning" },
-  DITERIMA: { label: "Diterima Kerja", buttonLabel: "Chat WA · Diterima Kerja", tone: "positive" },
+  DITERIMA: { label: "Diterima Kerja", buttonLabel: "Chat WA · Undang TTD Kontrak", tone: "positive" },
   DITOLAK: { label: "Ditolak", buttonLabel: "Chat WA · Info Hasil", tone: "negative" },
 };
 
@@ -728,6 +765,10 @@ export function buildDecisionWaMessage(params: {
   decision: KeputusanOwner;
   sessionStatus?: StatusSesi;
   interviewSchedule?: JadwalInterview | null;
+  /** Khusus DITERIMA: jadwal datang tanda tangan kontrak. */
+  jadwalKontrak?: JadwalKontrak | null;
+  /** Khusus DITERIMA: kontrak sudah ditandatangani (pesan berganti jadi sambutan). */
+  kontrakSigned?: boolean;
 }): string {
   const pos = POSISI_MAP[params.posisi];
   const nama = params.nama.trim();
@@ -779,10 +820,7 @@ export function buildDecisionWaMessage(params: {
     }
 
     // Mode TOKO (Langsung ke Toko)
-    const detailLines: string[] = [];
-    if (tglText) detailLines.push(`Hari/Tanggal: *${tglText}*`);
-    if (jamText) detailLines.push(`Waktu: *${jamText}*`);
-    detailLines.push(`Lokasi: ${ALAMAT_TOKO_URBAN}`);
+    const detailLines = barisJadwalToko(tglText, jamText);
 
     const penutupJadwal =
       tglText && jamText
@@ -810,10 +848,7 @@ export function buildDecisionWaMessage(params: {
       params.posisi === "jaga_antar"
         ? "HP pribadi (GPS aktif), e-KTP asli, dan SIM C"
         : "HP pribadi (GPS aktif) dan e-KTP asli";
-    const detailLines: string[] = [];
-    if (tglText) detailLines.push(`Hari/Tanggal: *${tglText}*`);
-    if (jamText) detailLines.push(`Waktu: *${jamText}*`);
-    detailLines.push(`Lokasi: ${ALAMAT_TOKO_URBAN}`);
+    const detailLines = barisJadwalToko(tglText, jamText);
 
     const penutupJadwal =
       tglText && jamText
@@ -837,14 +872,44 @@ export function buildDecisionWaMessage(params: {
   }
 
   if (params.decision === "DITERIMA") {
+    if (params.kontrakSigned) {
+      return [
+        `Halo ${nama},`,
+        ``,
+        `Terima kasih sudah tanda tangan kontrak kerja. Selamat resmi bergabung di tim *URBAN Gaming Lampung* sebagai *${pos.label}*!`,
+        ``,
+        `Jadwal shift dan hari pertama kerja akan kami kabari lewat chat ini. Kalau ada yang ingin ditanyakan, langsung balas saja ya.`,
+        ``,
+        `Semangat kerja bareng!`,
+      ].join("\n");
+    }
+
+    const jk = params.jadwalKontrak || null;
+    const tglKontrak = formatHariTanggalIndo(jk?.tanggal);
+    const jamKontrak = formatJamWib(jk?.jam);
+    const dokumen = params.posisi === "jaga_antar" ? "e-KTP asli dan SIM C" : "e-KTP asli";
+    const penutup =
+      tglKontrak && jamKontrak
+        ? `Tolong balas pesan ini untuk konfirmasi kehadiran sesuai jadwal di atas ya.`
+        : tglKontrak
+        ? `Kira-kira jam berapa di tanggal tersebut kamu bisa datang ke toko? Balas pesan ini ya.`
+        : jamKontrak
+        ? `Kira-kira hari apa kamu bisa datang di jam tersebut? Balas pesan ini ya.`
+        : `Kira-kira kapan kamu bisa datang ke toko? Balas pesan ini supaya kita jadwalkan ya.`;
+
     return [
       `Halo ${nama},`,
       ``,
-      `Selamat ya! Setelah melalui tahapan seleksi dan interview, kamu dinyatakan *diterima* untuk bergabung bersama tim *URBAN Gaming Lampung* di posisi *${pos.label}*.`,
+      `Selamat ya! Setelah melalui tahapan seleksi, kamu dinyatakan *diterima kerja* di *URBAN Gaming Lampung* untuk posisi *${pos.label}*.`,
       ``,
-      `Silakan balas pesan ini untuk konfirmasi kesediaan ya, biar kita langsung atur jadwal mulai kerja dan briefing awal di toko (${ALAMAT_TOKO_URBAN}).`,
+      `Tahap terakhir tinggal *tanda tangan kontrak kerja*. Silakan datang langsung ke toko URBAN Gaming:`,
+      ...barisJadwalToko(tglKontrak, jamKontrak),
       ``,
-      `Selamat bergabung, semangat kerja bareng!`,
+      `Mohon bawa ${dokumen} untuk data kontrak. Sekalian kita briefing singkat soal jadwal shift dan hari pertama kerja.`,
+      ``,
+      penutup,
+      ``,
+      `Selamat bergabung!`,
     ].join("\n");
   }
 

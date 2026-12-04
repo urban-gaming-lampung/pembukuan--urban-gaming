@@ -7,6 +7,7 @@ import {
   onSnapshot,
   orderBy,
   query,
+  runTransaction,
   setDoc,
   updateDoc,
 } from "firebase/firestore";
@@ -19,6 +20,7 @@ import {
   Clock,
   Copy,
   Edit3,
+  FilePen,
   FileText,
   Gamepad2,
   MapPin,
@@ -46,11 +48,14 @@ import {
   buildExamUrl,
   buildInviteWaMessage,
   hitungUmurTahun,
+  jadwalSudahLewat,
+  LINK_MAPS_URBAN,
   labelJawabanProfil,
   profilFieldsForPosisi,
   toneJawabanProfil,
   type BankSoalItem,
   type JadwalInterview,
+  type JadwalKontrak,
   type KebijakanStrike,
   type KeputusanOwner,
   type KonfigRekrutmen,
@@ -161,6 +166,39 @@ function statusPillInfo(s: SesiRekrutmen): { label: string; tone: "positive" | "
   return { label: "Tidak Cocok", tone: "negative" };
 }
 
+type NadaPill = "positive" | "warning" | "negative" | "tint" | "neutral";
+
+/** Pill di daftar peserta: keputusan owner (bila sudah ada) lebih penting dari rekomendasi tes. */
+function pillDaftar(s: SesiRekrutmen): { label: string; tone: NadaPill } {
+  switch (s.ownerDecision) {
+    case "INTERVIEW":
+      return { label: "Interview", tone: "tint" };
+    case "TES_TOKO":
+      return { label: "Tes toko", tone: "warning" };
+    case "DITERIMA":
+      return s.kontrakDitandatanganiAt ? { label: "Sudah TTD", tone: "positive" } : { label: "Tunggu TTD", tone: "positive" };
+    case "DITOLAK":
+      return { label: "Ditolak", tone: "negative" };
+    default:
+      return statusPillInfo(s);
+  }
+}
+
+/** Gugur: ditolak owner, atau gugur di tes dan owner belum memutuskan lain. */
+function isGugur(s: SesiRekrutmen): boolean {
+  const dec = s.ownerDecision || "BELUM";
+  if (dec === "DITOLAK") return true;
+  if (dec !== "BELUM") return false;
+  return s.status === "TERMINATED" || s.status === "ABANDONED" || isStaleInProgress(s) || s.scores?.recommendation === "REJECT";
+}
+
+function isAktif(s: SesiRekrutmen): boolean {
+  return (s.status === "PENDING" && Date.now() <= s.expiresAt) || (s.status === "IN_PROGRESS" && !isStaleInProgress(s));
+}
+
+const PILIHAN_MASA_BERLAKU = [2, 4, 6, 12, 24, 48, 72];
+const labelJam = (j: number) => (j === 24 ? "24 jam (1 hari)" : j === 48 ? "48 jam (2 hari)" : j === 72 ? "72 jam (3 hari)" : `${j} jam`);
+
 const KEPUTUSAN_OPTIONS: { key: KeputusanOwner; label: string }[] = [
   { key: "BELUM", label: "Belum diputuskan" },
   { key: "INTERVIEW", label: "Undang Interview" },
@@ -262,6 +300,9 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
   const [interviewTanggalDraft, setInterviewTanggalDraft] = useState("");
   const [interviewJamDraft, setInterviewJamDraft] = useState("");
   const [interviewMediaDraft, setInterviewMediaDraft] = useState("");
+  const [kontrakTanggalDraft, setKontrakTanggalDraft] = useState("");
+  const [kontrakJamDraft, setKontrakJamDraft] = useState("");
+  const [savingKontrak, setSavingKontrak] = useState(false);
   const [savingReview, setSavingReview] = useState(false);
 
   // Bank Soal Editor
@@ -319,11 +360,9 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
   }, [subTab]);
 
   // Saat membuka detail peserta: ambil foto selfie (jika ada) & tandai sudah dibaca owner
+  // Draf keputusan hanya di-reset saat ganti peserta (bukan tiap snapshot), supaya ketikan owner tidak hilang
   useEffect(() => {
-    if (!selectedSession) {
-      setSelfieUrl(null);
-      return;
-    }
+    if (!selectedSession) return;
     setOwnerNotesDraft(selectedSession.ownerNotes || "");
     setOwnerDecisionDraft(selectedSession.ownerDecision || "BELUM");
     const savedSched = selectedSession.interviewSchedule;
@@ -331,6 +370,8 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
     setInterviewTanggalDraft(savedSched?.tanggal || "");
     setInterviewJamDraft(savedSched?.jam || "");
     setInterviewMediaDraft(savedSched?.mediaDaring || "");
+    setKontrakTanggalDraft(selectedSession.jadwalKontrak?.tanggal || "");
+    setKontrakJamDraft(selectedSession.jadwalKontrak?.jam || "");
 
     if (
       (selectedSession.status === "COMPLETED" || selectedSession.status === "TERMINATED") &&
@@ -338,7 +379,14 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
     ) {
       updateDoc(doc(db, "rekrutmen_sessions", selectedSession.id), { ownerReviewed: true }).catch(() => null);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedSession?.id]);
 
+  useEffect(() => {
+    if (!selectedSession) {
+      setSelfieUrl(null);
+      return;
+    }
     if (selectedSession.hasSelfie) {
       setLoadingSelfie(true);
       getDoc(doc(db, "rekrutmen_sessions", selectedSession.id, "private", "selfie"))
@@ -358,10 +406,9 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
     let activeOrPending = 0;
     let rejected = 0;
     for (const s of sessions) {
-      if (s.status === "PENDING" && Date.now() <= s.expiresAt) activeOrPending++;
-      else if (s.status === "IN_PROGRESS" && !isStaleInProgress(s)) activeOrPending++;
-      else if (s.status === "TERMINATED" || s.status === "ABANDONED" || isStaleInProgress(s) || s.scores?.recommendation === "REJECT") rejected++;
-      else if (s.scores?.recommendation === "RECOMMEND") recommend++;
+      if (isGugur(s)) rejected++;
+      else if (isAktif(s)) activeOrPending++;
+      else if ((s.ownerDecision || "BELUM") === "BELUM" && s.scores?.recommendation === "RECOMMEND") recommend++;
     }
     return { total: sessions.length, recommend, activeOrPending, rejected };
   }, [sessions]);
@@ -370,8 +417,8 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
     const kw = cari.trim().toLowerCase();
     return sessions.filter((s) => {
       if (filterPeserta === "SELESAI" && s.status !== "COMPLETED") return false;
-      if (filterPeserta === "MENUNGGU" && !((s.status === "PENDING" && Date.now() <= s.expiresAt) || (s.status === "IN_PROGRESS" && !isStaleInProgress(s)))) return false;
-      if (filterPeserta === "GUGUR" && !(s.status === "TERMINATED" || s.status === "ABANDONED" || isStaleInProgress(s) || s.scores?.recommendation === "REJECT")) return false;
+      if (filterPeserta === "MENUNGGU" && !isAktif(s)) return false;
+      if (filterPeserta === "GUGUR" && !isGugur(s)) return false;
       if (kw) {
         const hay = `${s.nama} ${s.wa} ${POSISI_MAP[s.posisi]?.label || ""}`.toLowerCase();
         if (!hay.includes(kw)) return false;
@@ -448,8 +495,17 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
       return;
     }
     try {
-      await updateDoc(doc(db, "rekrutmen_sessions", s.id), { status: "REVOKED", inviteToken: null });
-      notify("Link undangan dibatalkan.", "info");
+      const ref = doc(db, "rekrutmen_sessions", s.id);
+      const hasil = await runTransaction(db, async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists()) return "HILANG";
+        if (snap.data()?.status !== "PENDING") return "SUDAH_MULAI";
+        tx.update(ref, { status: "REVOKED", inviteToken: null });
+        return "OK";
+      });
+      if (hasil === "OK") notify("Link undangan dibatalkan.", "info");
+      else if (hasil === "SUDAH_MULAI") notify(`${s.nama} sudah mulai mengerjakan tes, link tidak bisa dibatalkan.`, "warning");
+      else notify("Data undangan sudah tidak ada.", "warning");
     } catch {
       notify("Gagal membatalkan link.", "negative");
     }
@@ -496,6 +552,13 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
     return null;
   };
 
+  const buildKontrakSchedule = (): JadwalKontrak | null => {
+    const out: JadwalKontrak = {};
+    if (kontrakTanggalDraft.trim()) out.tanggal = kontrakTanggalDraft.trim();
+    if (kontrakJamDraft.trim()) out.jam = kontrakJamDraft.trim();
+    return out.tanggal || out.jam ? out : null;
+  };
+
   const buildReviewPatch = (decision: KeputusanOwner) => {
     const patch: Record<string, any> = {
       ownerDecision: decision,
@@ -505,7 +568,26 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
     if (decision === "INTERVIEW" || decision === "TES_TOKO") {
       patch.interviewSchedule = buildCurrentSchedule(decision);
     }
+    if (decision === "DITERIMA") {
+      patch.jadwalKontrak = buildKontrakSchedule();
+    }
     return patch;
+  };
+
+  const handleToggleKontrak = async (signed: boolean) => {
+    if (!selectedSession) return;
+    setSavingKontrak(true);
+    try {
+      await updateDoc(doc(db, "rekrutmen_sessions", selectedSession.id), {
+        ...buildReviewPatch("DITERIMA"),
+        kontrakDitandatanganiAt: signed ? Date.now() : null,
+      });
+      notify(signed ? "Kontrak ditandai sudah ditandatangani." : "Tanda kontrak dibatalkan.", signed ? "positive" : "info");
+    } catch {
+      notify("Gagal menyimpan status kontrak.", "negative");
+    } finally {
+      setSavingKontrak(false);
+    }
   };
 
   const handleSaveReview = async () => {
@@ -735,7 +817,7 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
           ) : (
             <ListGroup>
               {filteredSessions.map((s) => {
-                const pill = statusPillInfo(s);
+                const pill = pillDaftar(s);
                 const pos = POSISI_MAP[s.posisi];
                 const unread = (s.status === "COMPLETED" || s.status === "TERMINATED") && s.ownerReviewed === false;
                 const umur = hitungUmurTahun(s.profil?.tanggalLahir);
@@ -1122,6 +1204,7 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
                   setLastCreated(null);
                   setInvNama("");
                   setInvWa("");
+                  setInvParentId(null);
                 }}
               >
                 Buat Undangan untuk Pelamar Lain
@@ -1161,7 +1244,7 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
                       className={cx(
                         "w-full rounded-tile p-3.5 text-left transition-colors",
                         active
-                          ? "bg-[#0088FF]/[0.13] dark:bg-[#0091FF]/[0.22] ring-2 ring-[#0088FF]"
+                          ? "bg-tint/[0.13] dark:bg-tint/[0.22] ring-2 ring-tint"
                           : "apple-tile ring-1 ring-edge hover:bg-fill/70"
                       )}
                     >
@@ -1204,11 +1287,11 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
               value={String(invJam)}
               onChange={(e) => setInvJam(Number(e.target.value) || 24)}
             >
-              <option value="2">2 jam</option>
-              <option value="4">4 jam</option>
-              <option value="12">12 jam</option>
-              <option value="24">24 jam (1 hari)</option>
-              <option value="48">48 jam (2 hari)</option>
+              {PILIHAN_MASA_BERLAKU.map((j) => (
+                <option key={j} value={j}>
+                  {labelJam(j)}
+                </option>
+              ))}
             </SelectField>
 
             <Button type="submit" variant="filled" size="lg" block loading={creatingInvite} icon={<Send />}>
@@ -1595,27 +1678,43 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
                       ? "Chat WA · Interview Daring"
                       : "Chat WA · Interview Toko"
                     : decMeta.buttonLabel;
+                const isDiterima = ownerDecisionDraft === "DITERIMA";
+                const kontrakSigned = isDiterima && Boolean(s.kontrakDitandatanganiAt);
+                const currentKontrak = buildKontrakSchedule();
                 const decMsg = buildDecisionWaMessage({
                   nama: s.nama,
                   posisi: s.posisi,
                   decision: ownerDecisionDraft,
                   sessionStatus: s.status,
                   interviewSchedule: currentSched,
+                  jadwalKontrak: currentKontrak,
+                  kontrakSigned,
                 });
                 const savedSched = s.interviewSchedule || null;
                 const schedChanged =
-                  (ownerDecisionDraft === "INTERVIEW" || ownerDecisionDraft === "TES_TOKO") &&
-                  JSON.stringify(currentSched) !== JSON.stringify(savedSched);
+                  ((ownerDecisionDraft === "INTERVIEW" || ownerDecisionDraft === "TES_TOKO") &&
+                    JSON.stringify(currentSched) !== JSON.stringify(savedSched)) ||
+                  (isDiterima && JSON.stringify(currentKontrak) !== JSON.stringify(s.jadwalKontrak || null));
                 const hasUnsavedDecision =
                   ownerDecisionDraft !== (s.ownerDecision || "BELUM") ||
                   ownerNotesDraft.trim() !== (s.ownerNotes || "") ||
                   schedChanged;
                 const handleOpenDecisionWa = () => {
                   if (hasUnsavedDecision) {
-                    void updateDoc(doc(db, "rekrutmen_sessions", s.id), buildReviewPatch(ownerDecisionDraft)).catch(() => null);
+                    updateDoc(doc(db, "rekrutmen_sessions", s.id), buildReviewPatch(ownerDecisionDraft)).catch(() =>
+                      notify("Pesan dibuka, tapi keputusan gagal tersimpan. Ketuk Simpan keputusan.", "warning")
+                    );
                   }
                   bukaWa(s.wa, decMsg);
                 };
+                const jadwalLewat = isDiterima
+                  ? jadwalSudahLewat(kontrakTanggalDraft, kontrakJamDraft)
+                  : (ownerDecisionDraft === "INTERVIEW" || ownerDecisionDraft === "TES_TOKO") &&
+                    jadwalSudahLewat(interviewTanggalDraft, interviewJamDraft);
+                const tesSelesai = s.status !== "PENDING" && !(s.status === "IN_PROGRESS" && !isStaleInProgress(s));
+                const bolehTesToko =
+                  s.mode === "REMOTE" && tesSelesai && ownerDecisionDraft !== "DITERIMA" && ownerDecisionDraft !== "DITOLAK";
+                const bolehJadikanPegawai = Boolean(onBukaPegawai) && s.ownerDecision === "DITERIMA";
 
                 return (
                   <Card title="Keputusan & Tindak Lanjut Owner">
@@ -1703,6 +1802,63 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
                         </div>
                       )}
 
+                      {/* Diterima kerja: tinggal tanda tangan kontrak di toko */}
+                      {isDiterima && (
+                        <div className={cx(tile, "p-3.5 space-y-3")}>
+                          <div className="flex items-start gap-2.5">
+                            <FilePen className="mt-0.5 h-4 w-4 shrink-0 text-positive" aria-hidden />
+                            <div className="min-w-0">
+                              <p className="text-subhead font-semibold text-label">Tanda tangan kontrak di toko</p>
+                              <p className="text-caption text-label-2">
+                                Pesan WA mengundang datang ke URBAN Gaming beserta link Maps.{" "}
+                                <a href={LINK_MAPS_URBAN} target="_blank" rel="noreferrer" className="text-tint">
+                                  Cek Maps
+                                </a>
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2.5">
+                            <TextField
+                              type="date"
+                              label="Tanggal datang"
+                              inputClassName="w-full min-h-[44px]"
+                              value={kontrakTanggalDraft}
+                              onChange={(e) => setKontrakTanggalDraft(e.target.value)}
+                            />
+                            <TextField
+                              type="time"
+                              label="Jam (WIB)"
+                              inputClassName="w-full min-h-[44px]"
+                              value={kontrakJamDraft}
+                              onChange={(e) => setKontrakJamDraft(e.target.value)}
+                            />
+                          </div>
+                          <p className="text-caption text-label-2">Kosongkan bila ingin pelamar yang memilih waktunya.</p>
+
+                          <div className="flex items-center justify-between gap-3 border-t border-sep pt-3">
+                            <div className="min-w-0">
+                              <p className="text-subhead font-medium text-label">Kontrak sudah ditandatangani</p>
+                              <p className="text-caption text-label-2">
+                                {kontrakSigned
+                                  ? `Ditandatangani ${fmtTanggalJam(s.kontrakDitandatanganiAt)} WIB · lanjut Jadikan pegawai`
+                                  : "Nyalakan setelah kontrak ditandatangani di toko."}
+                              </p>
+                            </div>
+                            <Toggle
+                              on={kontrakSigned}
+                              disabled={savingKontrak}
+                              onChange={handleToggleKontrak}
+                              label="Kontrak sudah ditandatangani"
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      {jadwalLewat && (
+                        <Notice tone="warning">Tanggal atau jam jadwal sudah lewat. Periksa lagi sebelum mengirim pesan.</Notice>
+                      )}
+
                       <TextAreaField
                         label="Catatan pribadi owner (hasil interview / kesan)"
                         placeholder="Contoh: Orangnya sopan, siap shift sore, lanjut tes ulang 5 menit di toko besok jam 14.00."
@@ -1733,7 +1889,7 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
                           icon={<MessageCircle />}
                           onClick={handleOpenDecisionWa}
                         >
-                          {decBtnLabel}
+                          {kontrakSigned ? "Chat WA · Sambut Pegawai Baru" : decBtnLabel}
                         </Button>
 
                         <Button
@@ -1751,7 +1907,7 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
                           Salin Pesan
                         </Button>
 
-                        {s.mode === "REMOTE" && (
+                        {bolehTesToko && (
                           <Button
                             variant="tinted"
                             size="md"
@@ -1771,9 +1927,9 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
                           </Button>
                         )}
 
-                        {onBukaPegawai && (
+                        {bolehJadikanPegawai && onBukaPegawai && (
                           <Button
-                            variant="tinted"
+                            variant={s.kontrakDitandatanganiAt ? "filled" : "tinted"}
                             size="md"
                             icon={<UserPlus />}
                             onClick={() => {
