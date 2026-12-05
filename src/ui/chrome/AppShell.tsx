@@ -114,9 +114,9 @@ const MacShell: React.FC<{
       return !v;
     });
 
-  // Inspector kanan: tetap ada; disembunyikan pengguna atau otomatis bila jendela < 1280px
+  // Inspector kanan: tetap ada; disembunyikan pengguna atau otomatis bila jendela < 1360px (ruang konten minimal ±780px)
   const [inspTutup, setInspTutup] = useState(() => bacaKunci(KUNCI_INSPECTOR));
-  const lebar = useLebarMinimal(1280);
+  const lebar = useLebarMinimal(1360);
   const inspTerlihat = lebar && !inspTutup;
   const toggleInsp = () =>
     setInspTutup((v) => {
