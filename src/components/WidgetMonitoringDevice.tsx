@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import { doc, setDoc, onSnapshot, deleteDoc, updateDoc } from "firebase/firestore";
 import { db, auth } from "../lib/firebase";
-import { Button, Card, cx, EmptyState, Eyebrow, IconBadge, konfirmasi, ListGroup, MOTION, Pill, Sheet, Stepper, TextAreaField, tile, type WarnaIkon } from "../ui";
+import { Button, Card, cx, kelasTombol, EmptyState, Eyebrow, IconBadge, konfirmasi, ListGroup, MOTION, Pill, Sheet, Stepper, TextAreaField, tile, type WarnaIkon } from "../ui";
 
 import useStokData, { RegisteredDevice, DeviceType } from "../hooks/useStokData";
 import { toLocalYmd } from "../lib/dateLocal";
@@ -846,12 +846,12 @@ const WidgetMonitoringDevice: React.FC<WidgetMonitoringDeviceProps> = ({ isOwner
           {hal === "kondisi" && (
             <div className="flex w-full flex-col gap-3">
               {/* Aksi scan: kamera / foto QR */}
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-2 desk:flex">
                 <Button type="button" variant="filled" size="md" block icon={<Camera />} onClick={startScanning}>
                   Scan QR
                 </Button>
-                <label className="inline-flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-fill px-4 text-subhead font-semibold text-label transition-opacity active:opacity-70">
-                  <Upload className="h-4 w-4 text-label-2" aria-hidden />
+                <label className={kelasTombol("gray", "md")}>
+                  <Upload className="text-label-2" aria-hidden />
                   Unggah foto
                   <input type="file" accept="image/*" onChange={handleUploadScanFile} className="hidden" />
                 </label>
@@ -1573,8 +1573,8 @@ const WidgetMonitoringDevice: React.FC<WidgetMonitoringDeviceProps> = ({ isOwner
               Posisikan QR code di dalam kotak untuk memindai secara otomatis.
             </p>
             <div className="flex gap-2.5">
-              <label className="inline-flex h-[50px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-fill px-5 text-headline text-label transition hover:brightness-[0.95] dark:hover:brightness-115 active:opacity-70">
-                <Upload className="h-4 w-4 text-tint" />
+              <label className={cx(kelasTombol("gray", "lg"), "flex-1")}>
+                <Upload className="text-tint" />
                 Unggah file QR
                 <input type="file" accept="image/*" onChange={handleUploadScanFile} className="hidden" />
               </label>
@@ -1605,8 +1605,8 @@ const WidgetMonitoringDevice: React.FC<WidgetMonitoringDeviceProps> = ({ isOwner
               <AlertCircle className="mb-3 h-12 w-12 text-negative" />
               <p className="mb-4 text-callout font-semibold text-label">{scanningError}</p>
               <div className="flex w-full flex-col gap-2.5">
-                <label className="inline-flex h-[50px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-fill px-5 text-headline text-label transition hover:brightness-[0.95] dark:hover:brightness-115 active:opacity-70">
-                  <Upload className="h-4 w-4 text-tint" />
+                <label className={cx(kelasTombol("gray", "lg"), "w-full")}>
+                  <Upload className="text-tint" />
                   Unggah file QR
                   <input type="file" accept="image/*" onChange={handleUploadScanFile} className="hidden" />
                 </label>

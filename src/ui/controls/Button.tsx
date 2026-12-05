@@ -14,6 +14,8 @@ export const VARIAN_TOMBOL = {
   destructive: "bg-negative/[0.12] text-negative dark:bg-negative/[0.20] hover:bg-negative/[0.18] dark:hover:bg-negative/[0.28] active:opacity-75",
 } as const;
 
+const DASAR_TOMBOL = "inline-flex select-none items-center justify-center gap-1.5 transition-[opacity,background-color,transform] duration-150 disabled:pointer-events-none disabled:opacity-40 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-tint/35 [&>svg]:h-4 [&>svg]:w-4";
+
 const UKURAN_TOMBOL = {
   lg: "h-[50px] rounded-full px-5 text-headline desk:h-8 desk:px-4 desk:text-body desk:font-medium",
   md: "h-11 rounded-full px-4 text-subhead font-semibold desk:h-7 desk:px-3.5 desk:text-callout desk:font-medium",
@@ -25,6 +27,10 @@ const UKURAN_IKON_TOMBOL = {
   md: "hit-44 h-9 w-9 [&>svg]:h-[18px] [&>svg]:w-[18px] desk:h-7 desk:w-7 desk:[&>svg]:h-4 desk:[&>svg]:w-4",
   lg: "h-11 w-11 [&>svg]:h-5 [&>svg]:w-5 desk:h-8 desk:w-8 desk:[&>svg]:h-[18px] desk:[&>svg]:w-[18px]",
 } as const;
+
+/** Kelas tombol untuk elemen non-<button> (mis. <label> unggah file) agar ukurannya sama persis. */
+export const kelasTombol = (variant: keyof typeof VARIAN_TOMBOL = "gray", size: keyof typeof UKURAN_TOMBOL = "md") =>
+  cx("cursor-pointer", DASAR_TOMBOL, VARIAN_TOMBOL[variant], UKURAN_TOMBOL[size]);
 
 /** Tombol ala Apple iOS & macOS: filled (aksi utama), tinted, gray, plain, destructive. */
 export const Button: React.FC<
@@ -41,7 +47,7 @@ export const Button: React.FC<
     disabled={disabled || loading}
     {...rest}
     className={cx(
-      "inline-flex select-none items-center justify-center gap-1.5 transition-[opacity,background-color,transform] duration-150 disabled:pointer-events-none disabled:opacity-40 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-tint/35 [&>svg]:h-4 [&>svg]:w-4",
+      DASAR_TOMBOL,
       VARIAN_TOMBOL[variant],
       UKURAN_TOMBOL[size],
       block && "w-full desk:w-auto",
