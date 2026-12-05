@@ -313,10 +313,11 @@ export function useNotaActions(sale: PosSale | null) {
   return { pdfFile, canShare, busy, msg, setMsg, unduh, cetak, bagikan, kirimWa };
 }
 
-export const NotaActionButtons: React.FC<{ sale: PosSale; actions: ReturnType<typeof useNotaActions> }> = ({ sale, actions: a }) => {
-  const btn = "flex flex-col items-center justify-center gap-1 min-h-[60px] rounded-tile text-caption font-semibold active:scale-[0.98] transition disabled:opacity-40";
+export const NotaActionButtons: React.FC<{ sale: PosSale; actions: ReturnType<typeof useNotaActions>; satuKolom?: boolean }> = ({ sale, actions: a, satuKolom }) => {
+  // Desktop (macOS): tombol mendatar 28px; satuKolom = di panel kanan yang sempit
+  const btn = "flex flex-col items-center justify-center gap-1 min-h-[60px] rounded-tile text-caption font-semibold active:scale-[0.98] transition disabled:opacity-40 desk:min-h-0 desk:h-7 desk:flex-row desk:gap-1.5 desk:rounded-md desk:text-callout desk:font-medium desk:[&>svg]:h-3.5 desk:[&>svg]:w-3.5";
   return (
-    <div className={`grid gap-2 ${sale.pembeliWa || a.canShare ? "grid-cols-3" : "grid-cols-2"}`}>
+    <div className={`grid gap-2 ${satuKolom ? "grid-cols-1" : sale.pembeliWa || a.canShare ? "grid-cols-3" : "grid-cols-2"}`}>
       <button type="button" disabled={!!a.busy} onClick={a.cetak} className={`${btn} bg-action text-action-label hover:opacity-90`}>
         {a.busy === "thermal" ? <Loader2 className="w-5 h-5 animate-spin" /> : <Printer className="w-5 h-5" />}Cetak Thermal
       </button>

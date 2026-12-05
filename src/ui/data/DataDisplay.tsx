@@ -186,7 +186,7 @@ export const BarRow: React.FC<{
       <div className="flex items-baseline justify-between gap-3">
         <span className="flex min-w-0 items-baseline gap-2">
           {rank !== undefined && <span className="w-4 shrink-0 text-right text-caption font-semibold tabular-nums text-label-3">{rank}</span>}
-          <span className="truncate text-subhead font-medium text-label">{label}</span>
+          <span className="line-clamp-2 text-subhead font-medium text-label">{label}</span>
         </span>
         <span className="flex shrink-0 items-center gap-1 text-subhead font-semibold tabular-nums text-label">
           {value}

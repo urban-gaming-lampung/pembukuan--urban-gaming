@@ -24,7 +24,7 @@ import { pad, persen, rpShort, rupiah } from "../lib/format";
 import { dariYmd, tanggalHariKerja, toLocalYmd } from "../lib/dateLocal";
 import { Amount, BarRow, Button, Card, ChartTip, ContextMenu, DataTable, EmptyState, IconBadge, ImagePreviewModal, konfirmasi, LineItem, LineList, MARK, Notice, notify, Pill, SearchField, SectionHeader, Sheet, SplitBar, StatTile, SubTabs, tanya, TileValue, sumbu, useDesktopMac, useTemaGrafik, type KolomData } from "../ui";
 import { HeroArus } from "./analitik/HeroArus";
-import { PanelKunci } from "./analitik/PanelKunci";
+import { PanelKunci, usePanelKanan } from "./analitik/PanelKunci";
 import { hitungLabaBarang, hitungUntungUsaha } from "../lib/labaUsaha";
 import RincianBiayaSheet from "./analitik/RincianBiayaSheet";
 
@@ -317,7 +317,7 @@ export default function AnalitikUsaha(props: FilterProps) {
     {
       key: "waktu",
       label: "Waktu",
-      width: "112px",
+      width: "104px",
       sort: (x) => Math.max(x.ts, Number(x.lunasTs) || 0),
       render: (x) => <span className="text-label-2">{new Date(x.ts).toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>,
     },
@@ -333,12 +333,12 @@ export default function AnalitikUsaha(props: FilterProps) {
         </span>
       ),
     },
-    { key: "kasir", label: "Kasir", width: "96px", sort: (x) => x.kasirNama || "", render: (x) => <span className="text-label-2">{String(x.kasirNama || "—").split("@")[0]}</span> },
+    { key: "kasir", label: "Kasir", width: "84px", sort: (x) => x.kasirNama || "", render: (x) => <span className="text-label-2">{String(x.kasirNama || "—").split("@")[0]}</span> },
     { key: "qty", label: "Barang", width: "64px", align: "right", sort: (x) => (x.items || []).reduce((a, i) => a + i.qty, 0), render: (x) => (x.items || []).reduce((a, i) => a + i.qty, 0) },
     {
       key: "bayar",
       label: "Bayar",
-      width: "84px",
+      width: "76px",
       sort: (x) => x.metode || "",
       render: (x) => <span className="text-label-2">{x.metode === "TRANSFER" ? "Transfer" : "Tunai"}</span>,
     },
@@ -352,7 +352,7 @@ export default function AnalitikUsaha(props: FilterProps) {
         <span className={`font-semibold ${x.batal ? "text-label-3 line-through" : isNotaTandaJadi(x) ? "text-tint" : ""}`}>{isNotaTandaJadi(x) ? "Menyusul" : rupiah(x.total)}</span>
       ),
     },
-    { key: "status", label: "Status", width: "104px", render: statusNota },
+    { key: "status", label: "Status", width: "96px", render: statusNota },
   ];
 
   return (
@@ -721,7 +721,7 @@ export default function AnalitikUsaha(props: FilterProps) {
                       {!s.batal && adaTukarTambah(s) && <Pill>Tukar tambah</Pill>}
                       {!s.batal && infoNego(s).ada && <Pill tone="tint">Nego</Pill>}
                     </div>
-                    <div className="truncate text-caption text-label-2">
+                    <div className="line-clamp-2 text-caption text-label-2">
                       {s.noNota} · {new Date(s.ts).toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} · {(s.items || []).reduce((a, i) => a + i.qty, 0)} barang{adaTukarTambah(s) ? ` · bayar ${rpShort(bayarNota(s))}` : ""}
                     </div>
                   </div>
@@ -764,6 +764,7 @@ export default function AnalitikUsaha(props: FilterProps) {
 // ============================================================
 const NotaDetailSheet: React.FC<{ sale: PosSale | null; live: PosSale | null; onClose: () => void }> = ({ sale, live, onClose }) => {
   const actions = useNotaActions(live);
+  const dalamPanel = usePanelKanan();
   const [busy, setBusy] = useState<"" | "batal" | "hapus">("");
   const [batalDp, setBatalDp] = useState(false);
   const [zoomBukti, setZoomBukti] = useState(false);
@@ -829,8 +830,8 @@ const NotaDetailSheet: React.FC<{ sale: PosSale | null; live: PosSale | null; on
         subtitle={fmtTanggalNota(live.ts)}
         footer={
           <div className="space-y-2">
-            {(!live.batal || batalPakaiDp) && <NotaActionButtons sale={live} actions={actions} />}
-            <div className={`grid gap-2 ${live.batal ? "grid-cols-1" : "grid-cols-[1fr_auto]"}`}>
+            {(!live.batal || batalPakaiDp) && <NotaActionButtons sale={live} actions={actions} satuKolom={dalamPanel} />}
+            <div className={`grid gap-2 ${live.batal || dalamPanel ? "grid-cols-1" : "grid-cols-[1fr_auto]"}`}>
               {!live.batal && (
                 <Button variant="destructive" size="md" disabled={!!busy || (notaDp && batalDp)} onClick={notaDp ? () => setBatalDp(true) : batalkan}
                   icon={busy === "batal" ? <Loader2 className="animate-spin" /> : <Ban />}>

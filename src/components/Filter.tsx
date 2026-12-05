@@ -11,6 +11,8 @@ const OPSI: { key: string; label: string }[] = [
   { key: "Pilih Bulan", label: "Pilih bulan" },
   { key: "Rentang", label: "Rentang tanggal" },
 ];
+// Di toolbar: setinggi segmented toolbar (32px) supaya sejajar
+const TINGGI_TOOLBAR = "desk:!h-8 desk:!rounded-lg desk:!px-2.5";
 const BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
 // Bulan tanpa pilihan tahun: tahun mengikuti aturan yang sudah ada (bulan yang belum terjadi = tahun lalu)
 const OPSI_BULAN = () => BULAN.map((b, i) => ({ key: String(i + 1), label: `${b} ${resolveMonthYear(i + 1)}` }));
@@ -97,8 +99,8 @@ const Filter: React.FC<{
     return (
       <ToolbarSlot>
         <div className="order-2 flex items-center gap-2">
-          <PopUpButton label="Periode" value={mode} options={OPSI} onChange={setMode} />
-          {mode === "Pilih Bulan" && <PopUpButton label="Bulan" value={String(bulan)} options={opsiBulan} onChange={(v) => setMonth(parseInt(v, 10))} />}
+          <PopUpButton label="Periode" value={mode} options={OPSI} onChange={setMode} className={TINGGI_TOOLBAR} />
+          {mode === "Pilih Bulan" && <PopUpButton label="Bulan" value={String(bulan)} options={opsiBulan} onChange={(v) => setMonth(parseInt(v, 10))} className={TINGGI_TOOLBAR} />}
           {mode === "Rentang" && (
             <>
               <DateField value={rangeStart} onChange={setRangeStart} ariaLabel="Dari tanggal" className="w-[132px]" />

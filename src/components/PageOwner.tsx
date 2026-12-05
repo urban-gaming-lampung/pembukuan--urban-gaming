@@ -882,7 +882,7 @@ const PageOwner: React.FC<PageOwnerProps> = ({
 
             {/* Category Cards */}
             <div className="w-full flex-1">
-              <div className={dalamPanel ? "grid grid-cols-2 gap-2" : `grid grid-cols-2 gap-2 ${isExpense ? "sm:grid-cols-3 lg:grid-cols-4" : "sm:grid-cols-4"}`}>
+              <div className={dalamPanel ? "grid grid-cols-1 gap-1.5" : `grid grid-cols-2 gap-2 ${isExpense ? "sm:grid-cols-3 lg:grid-cols-4" : "sm:grid-cols-4"}`}>
                 {chartData.map((cat) => {
                   const isActive = selectedCat === cat.name;
                   const pct = totalAmount > 0 ? ((cat.value / totalAmount) * 100).toFixed(1) : "0";

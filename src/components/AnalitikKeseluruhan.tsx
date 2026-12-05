@@ -356,7 +356,7 @@ export default function AnalitikKeseluruhan(props: Props) {
           <SectionHeader title="Posisi dana" />
           <Card
             title="Rekening vs Tunai"
-            subtitle="Pemisahan perkiraan saldo di rekening bank dan uang tunai di luar rekening"
+            subtitle="Saldo rekening & tunai di luar rekening"
             icon={<Wallet />}
             iconColor="teal"
           >

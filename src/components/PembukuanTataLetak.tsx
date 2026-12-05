@@ -34,10 +34,28 @@ export function PembukuanTataLetak(p: {
   // Dibuka dari Analitik › Rental ("Buka riwayat pembukuan") → langsung ke riwayat
   const [tampilan, setTampilan] = useState<"hari" | "riwayat">(() => (ambilPermintaanRiwayat() ? "riwayat" : "hari"));
   useEffect(() => {
-    if (mac || !(window as any).__urbanScrollRiwayat) return;
-    (window as any).__urbanScrollRiwayat = false;
-    const t = window.setTimeout(() => document.getElementById("section-history")?.scrollIntoView({ behavior: "smooth", block: "start" }), 450);
-    return () => window.clearTimeout(t);
+    const timer: number[] = [];
+    // HP: gulir ke riwayat setelah halaman (dan gulir-ke-atas pergantian tab) selesai
+    const gulir = () => {
+      [500, 1100].forEach((ms) =>
+        timer.push(window.setTimeout(() => document.getElementById("section-history")?.scrollIntoView({ behavior: "smooth", block: "start" }), ms))
+      );
+    };
+    if (!mac && (window as any).__urbanScrollRiwayat) {
+      (window as any).__urbanScrollRiwayat = false;
+      gulir();
+    }
+    // Halaman Pembukuan sudah terpasang (tidak dipasang ulang) → dengarkan permintaan langsung
+    const buka = () => {
+      (window as any).__urbanBukaRiwayat = false;
+      if (mac) setTampilan("riwayat");
+      else gulir();
+    };
+    window.addEventListener(EVENT_BUKA_RIWAYAT, buka);
+    return () => {
+      window.removeEventListener(EVENT_BUKA_RIWAYAT, buka);
+      timer.forEach((t) => window.clearTimeout(t));
+    };
   }, [mac]);
 
   if (!mac) {
