@@ -430,7 +430,7 @@ const RincianSewa: React.FC<{
           }
           return (
             <div className={isMobile ? "flex flex-wrap items-center gap-2" : "inline-flex items-center gap-2 whitespace-nowrap"}>
-              <div className="flex items-center gap-1 apple-segmented p-1 rounded-full shrink-0">
+              <div className="flex items-center gap-1 apple-segmented p-1 desk:p-[2px] rounded-full shrink-0">
                 <button
                   type="button"
                   disabled={isHanyaOngkir}
@@ -441,7 +441,7 @@ const RincianSewa: React.FC<{
                     patch._addedBy = (row as any)._addedBy || userEmail;
                     updateRow(rowIndex, patch);
                   }}
-                  className={`flex items-center justify-center min-h-[32px] px-3 py-1 rounded-full transition duration-200 ${(row as any).isOngkir === "YA"
+                  className={`flex items-center justify-center min-h-[32px] px-3 py-1 desk:min-h-[22px] desk:px-2 desk:py-0 rounded-full transition duration-200 ${(row as any).isOngkir === "YA"
                     ? isHanyaOngkir
                       ? "bg-positive/75 text-white cursor-not-allowed shadow-none"
                       : "bg-positive text-white shadow-sm"
@@ -460,7 +460,7 @@ const RincianSewa: React.FC<{
                     patch._addedBy = (row as any)._addedBy || userEmail;
                     updateRow(rowIndex, patch);
                   }}
-                  className={`flex items-center justify-center min-h-[32px] px-3 py-1 rounded-full transition duration-200 ${
+                  className={`flex items-center justify-center min-h-[32px] px-3 py-1 desk:min-h-[22px] desk:px-2 desk:py-0 rounded-full transition duration-200 ${
                     isHanyaOngkir
                       ? "opacity-30 cursor-not-allowed text-label-3"
                       : (row as any).isOngkir === "TIDAK"
@@ -495,7 +495,7 @@ const RincianSewa: React.FC<{
                     onKeyDown={onKeyNav}
                     placeholder="0"
                   />
-                  <div className="flex items-center gap-1 apple-segmented p-1 rounded-full shrink-0">
+                  <div className="flex items-center gap-1 apple-segmented p-1 desk:p-[2px] rounded-full shrink-0">
                     <button
                       type="button"
                       onClick={() => {
@@ -508,7 +508,7 @@ const RincianSewa: React.FC<{
                         patch._addedBy = (row as any)._addedBy || userEmail;
                         updateRow(rowIndex, patch);
                       }}
-                      className={`flex items-center justify-center min-h-[32px] px-2.5 py-1 rounded-full transition duration-200 ${(row as any)._bayarOngkir === "Cash"
+                      className={`flex items-center justify-center min-h-[32px] px-2.5 py-1 desk:min-h-[22px] desk:px-2 desk:py-0 rounded-full transition duration-200 ${(row as any)._bayarOngkir === "Cash"
                         ? "bg-positive text-white shadow-sm"
                         : "hover:bg-surface/60 text-label-2"
                         }`}
@@ -528,7 +528,7 @@ const RincianSewa: React.FC<{
                         patch._addedBy = (row as any)._addedBy || userEmail;
                         updateRow(rowIndex, patch);
                       }}
-                      className={`flex items-center justify-center min-h-[32px] px-2.5 py-1 rounded-full transition duration-200 ${(row as any)._bayarOngkir === "Transfer"
+                      className={`flex items-center justify-center min-h-[32px] px-2.5 py-1 desk:min-h-[22px] desk:px-2 desk:py-0 rounded-full transition duration-200 ${(row as any)._bayarOngkir === "Transfer"
                         ? "bg-tint text-white shadow-sm"
                         : "hover:bg-surface/60 text-label-2"
                         }`}

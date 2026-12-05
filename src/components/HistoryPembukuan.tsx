@@ -114,10 +114,10 @@ export default function HistoryPembukuan({ items, onEdit, onDelete, isOwner = fa
   };
 
   // --- UDS TABLE TOKENS ---
-  const thStyle = "apple-bar px-2.5 py-2.5 text-caption2 uppercase tracking-[0.05em] font-semibold text-label-2 border-b border-sep text-left sticky top-0 z-10 whitespace-nowrap";
+  const thStyle = "apple-bar px-2.5 py-2.5 desk:py-1.5 desk:px-2 text-caption2 uppercase tracking-[0.05em] font-semibold text-label-2 border-b border-sep text-left sticky top-0 z-10 whitespace-nowrap";
   const thAksiStyle = `${thStyle} sticky right-0 z-[20] border-l border-sep text-center`;
-  const tdStyle = "px-2.5 py-2.5 text-footnote font-medium text-label border-b border-sep align-middle whitespace-nowrap tabular-nums";
-  const tdAksiStyle = "px-2.5 py-2.5 text-center sticky right-0 bg-surface/90 backdrop-blur-md group-hover:bg-fill transition-colors duration-150 border-b border-l border-sep align-middle z-[5]";
+  const tdStyle = "px-2.5 py-2.5 desk:py-1 desk:px-2 text-footnote font-medium text-label border-b border-sep align-middle whitespace-nowrap tabular-nums";
+  const tdAksiStyle = "px-2.5 py-2.5 desk:py-1 desk:px-2 text-center sticky right-0 bg-surface/90 backdrop-blur-md group-hover:bg-fill transition-colors duration-150 border-b border-l border-sep align-middle z-[5]";
   const trHover = "hover:bg-fill/45 transition-colors duration-150 group";
 
   // --- HANDLERS FOR POPUPS ---
@@ -514,7 +514,7 @@ export default function HistoryPembukuan({ items, onEdit, onDelete, isOwner = fa
 // --- SUB-COMPONENTS ---
 
 function ActionButton({ onClick, disabled, icon, label, variant = "default" }: any) {
-  const base = "inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-control text-caption font-semibold transition-colors";
+  const base = "inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 desk:min-h-[22px] desk:px-2 desk:py-0 rounded-control text-caption font-semibold transition-colors";
   const styles = variant === "destructive"
     ? "text-negative bg-negative/10 hover:bg-negative/15"
     : "text-label bg-fill hover:bg-fill/80";
