@@ -2,6 +2,7 @@ export * from "./foundations/cn";
 export * from "./foundations/layout";
 export * from "./foundations/motion";
 export * from "./foundations/tokens";
+export * from "./foundations/platform";
 
 export * from "./chrome/AppShell";
 export { default as SubTabs, SubTabs as SegmentedTabs } from "./chrome/SubTabs";

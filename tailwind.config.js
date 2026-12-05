@@ -1,5 +1,6 @@
 /** @type {import('tailwindcss').Config} */
 // URBAN Design System — nilai token ada di src/index.css (:root & .dark), dokumentasi di src/ui/DESIGN.md.
+import plugin from 'tailwindcss/plugin';
 const rgb = (v) => `rgb(var(${v}) / <alpha-value>)`;
 
 export default {
@@ -56,18 +57,19 @@ export default {
         tint: rgb('--ui-tint'),
         action: { DEFAULT: rgb('--ui-action'), label: rgb('--ui-action-label') },
       },
+      // Ukuran dari variabel CSS: iOS 27 di HP/tablet, macOS 27 di desktop beta (lihat src/index.css)
       fontSize: {
-        display: ['34px', { lineHeight: '41px', letterSpacing: '-0.02em', fontWeight: '700' }],
-        title1: ['28px', { lineHeight: '34px', letterSpacing: '-0.018em', fontWeight: '700' }],
-        title2: ['22px', { lineHeight: '28px', letterSpacing: '-0.014em', fontWeight: '700' }],
-        title3: ['20px', { lineHeight: '25px', letterSpacing: '-0.012em', fontWeight: '600' }],
-        headline: ['17px', { lineHeight: '22px', letterSpacing: '-0.01em', fontWeight: '600' }],
-        body: ['17px', { lineHeight: '22px', letterSpacing: '-0.01em' }],
-        callout: ['16px', { lineHeight: '21px', letterSpacing: '-0.006em' }],
-        subhead: ['15px', { lineHeight: '20px', letterSpacing: '-0.004em' }],
-        footnote: ['13px', { lineHeight: '18px' }],
-        caption: ['12px', { lineHeight: '16px' }],
-        caption2: ['11px', { lineHeight: '13px', letterSpacing: '0.006em', fontWeight: '500' }],
+        display: ['var(--fs-display)', { lineHeight: 'var(--lh-display)', letterSpacing: '-0.02em', fontWeight: '700' }],
+        title1: ['var(--fs-title1)', { lineHeight: 'var(--lh-title1)', letterSpacing: '-0.018em', fontWeight: '700' }],
+        title2: ['var(--fs-title2)', { lineHeight: 'var(--lh-title2)', letterSpacing: '-0.014em', fontWeight: '700' }],
+        title3: ['var(--fs-title3)', { lineHeight: 'var(--lh-title3)', letterSpacing: '-0.012em', fontWeight: '600' }],
+        headline: ['var(--fs-headline)', { lineHeight: 'var(--lh-headline)', letterSpacing: '-0.01em', fontWeight: '600' }],
+        body: ['var(--fs-body)', { lineHeight: 'var(--lh-body)', letterSpacing: '-0.01em' }],
+        callout: ['var(--fs-callout)', { lineHeight: 'var(--lh-callout)', letterSpacing: '-0.006em' }],
+        subhead: ['var(--fs-subhead)', { lineHeight: 'var(--lh-subhead)', letterSpacing: '-0.004em' }],
+        footnote: ['var(--fs-footnote)', { lineHeight: 'var(--lh-footnote)' }],
+        caption: ['var(--fs-caption)', { lineHeight: 'var(--lh-caption)' }],
+        caption2: ['var(--fs-caption2)', { lineHeight: 'var(--lh-caption2)', letterSpacing: '0.006em', fontWeight: '500' }],
       },
       borderRadius: {
         sheet: '34px',
@@ -83,5 +85,12 @@ export default {
       },
     },
   },
-  plugins: [],
+  plugins: [
+    // Varian platform: phone: / tablet: (perangkat) dan desk: (tampilan macOS 27 beta)
+    plugin(({ addVariant }) => {
+      addVariant('phone', '[data-device="phone"] &');
+      addVariant('tablet', '[data-device="tablet"] &');
+      addVariant('desk', '[data-platform="mac"] &');
+    }),
+  ],
 }

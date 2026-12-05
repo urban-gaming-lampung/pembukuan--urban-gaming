@@ -1,0 +1,1 @@
+import{j as b}from"./index-DcEJhddd.js";import"./react-vendor-DJ1oPbzn.js";import{Z as m}from"./App-B3Lx3pjX.js";const E=({value:i,onChange:r,counts:a,className:e=""})=>b.jsx(m,{ariaLabel:"Kondisi barang",value:i,onChange:r,className:e,options:[{key:"BARU",label:"Baru",count:a==null?void 0:a.BARU},{key:"SEKEN",label:"Seken",count:a==null?void 0:a.SEKEN}]});export{E as K};

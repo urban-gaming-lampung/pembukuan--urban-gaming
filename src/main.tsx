@@ -3,6 +3,9 @@ import ReactDOM from 'react-dom/client'
 import './index.css'
 import './lib/nativeAlert'
 import { PemberitahuanHost } from './ui/presentations/Pemberitahuan'
+import { pasangPlatform } from './ui/foundations/platform'
+
+pasangPlatform()
 
 const App = lazy(() => import('./App'))
 const ExamPortal = lazy(() => import('./rekrutmen/ExamPortal'))

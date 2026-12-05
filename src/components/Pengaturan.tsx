@@ -67,6 +67,9 @@ import {
   SectionHeader,
   SelectField,
   PickerRow,
+  bacaBetaDesktop,
+  setBetaDesktop,
+  useLayoutMode,
   TextField,
   Toast,
   Toggle,
@@ -225,6 +228,34 @@ const IOSRow = ({
     destructive={destructive}
   />
 );
+
+/** Saklar tampilan desktop macOS 27 (beta) — owner/super admin, disimpan per browser. */
+const SaklarDesktopBeta = () => {
+  const mode = useLayoutMode();
+  const [on, setOn] = useState(bacaBetaDesktop);
+  return (
+    <IOSGroup
+      title="Tampilan"
+      footer={
+        mode === "desktop"
+          ? "Tampilan ala macOS untuk laptop/komputer dengan mouse. Masih dalam pengerjaan; matikan untuk kembali ke tampilan lama."
+          : "Hanya berlaku di laptop/komputer dengan mouse. Di HP & tablet tampilan tetap ala iOS."
+      }
+    >
+      <SettingRow>
+        <div className="min-w-0 text-callout font-medium text-label">Tampilan desktop baru (beta)</div>
+        <Toggle
+          on={on}
+          label="Tampilan desktop baru (beta)"
+          onChange={(v) => {
+            setOn(v);
+            setBetaDesktop(v);
+          }}
+        />
+      </SettingRow>
+    </IOSGroup>
+  );
+};
 
 const SettingRow = ({
   children,
@@ -1356,6 +1387,8 @@ const Pengaturan: React.FC<Props> = ({
               />
             </SettingRow>
           </IOSGroup>
+
+          {isOwner && <SaklarDesktopBeta />}
 
           <IOSGroup
             title="Pengaturan Tabel & Kualitas"
