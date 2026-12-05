@@ -64,7 +64,12 @@ export const Sheet: React.FC<{
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key !== "Escape") return;
+      // Esc hanya menutup lapisan teratas: lembar di panel kanan tidak ikut tertutup bila ada modal di atasnya
+      const lapisan = Array.from(document.querySelectorAll('[aria-modal="true"]'));
+      const atas = lapisan[lapisan.length - 1];
+      if (hostInspector ? lapisan.length > 0 : atas && atas !== rootRef.current) return;
+      onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -73,6 +78,7 @@ export const Sheet: React.FC<{
   // iOS 27: tarik gagang / kepala lembar ke bawah untuk menutup (HP & tablet)
   const [tarik, setTarik] = useState(0);
   const awal = useRef<{ y: number; t: number } | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) setTarik(0);
   }, [open]);
@@ -129,6 +135,7 @@ export const Sheet: React.FC<{
 
   return createPortal(
     <div
+      ref={rootRef}
       className={cx("fixed inset-0 flex items-end justify-center sm:items-center sm:p-6 desk:items-start desk:pt-[60px]", zClassName)}
       role="dialog"
       aria-modal="true"

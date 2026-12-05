@@ -17,7 +17,7 @@ export const Toggle: React.FC<{
     disabled={disabled}
     onClick={() => onChange(!on)}
     className={cx(
-      "group relative h-[28px] w-[64px] shrink-0 rounded-full transition-colors duration-200 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-tint/35",
+      "group relative h-[28px] w-[64px] shrink-0 rounded-full desk:h-[22px] desk:w-[38px] transition-colors duration-200 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-tint/35",
       on
         ? tone === "warning"
           ? "bg-[#FF8D28] dark:bg-[#FF9230]"
@@ -27,8 +27,8 @@ export const Toggle: React.FC<{
   >
     <span
       className={cx(
-        "absolute left-[2px] top-[2px] h-[24px] w-[38px] rounded-full bg-white shadow-[0_3px_8px_rgba(0,0,0,0.16),0_1px_1px_rgba(0,0,0,0.12)] transition-transform duration-200 group-active:scale-[1.06] motion-reduce:transition-none",
-        on ? "translate-x-[22px]" : "translate-x-0"
+        "absolute left-[2px] top-[2px] h-[24px] w-[38px] desk:h-[18px] desk:w-[18px] rounded-full bg-white shadow-[0_3px_8px_rgba(0,0,0,0.16),0_1px_1px_rgba(0,0,0,0.12)] transition-transform duration-200 group-active:scale-[1.06] motion-reduce:transition-none",
+        on ? "translate-x-[22px] desk:translate-x-[16px]" : "translate-x-0"
       )}
     />
   </button>

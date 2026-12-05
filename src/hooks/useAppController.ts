@@ -398,6 +398,17 @@ export default function useAppController() {
   const [absenSiang, setAbsenSiang] = useState("");
   const [shiftPegawai, _setShiftPegawai] = useState("");
   const [openSettings, setOpenSettings] = useState(false);
+  // ⌘, / Ctrl+, membuka Pengaturan (standar macOS)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key === ",") {
+        e.preventDefault();
+        setOpenSettings(true);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const [openPOS, setOpenPOS] = useState(false);
   const [openGallery, setOpenGallery] = useState(false);
   const [hasVersionUpdate, setHasVersionUpdate] = useState(false);

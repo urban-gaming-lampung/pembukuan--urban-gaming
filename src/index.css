@@ -589,7 +589,8 @@ body,
 /* macOS: label huruf kalimat (bukan KAPITAL) di area aplikasi; stiker/PDF/nota tetap */
 [data-platform="mac"] main .uppercase:not(.keep-case .uppercase):not([data-keep-case] .uppercase):not(.keep-case),
 [data-platform="mac"] #mac-inspector .uppercase,
-[data-platform="mac"] #mac-toolbar .uppercase {
+[data-platform="mac"] #mac-toolbar .uppercase,
+[data-platform="mac"] [aria-modal="true"] .uppercase:not(.keep-case .uppercase):not([data-keep-case] .uppercase):not(.keep-case) {
   text-transform: none;
   letter-spacing: normal;
 }

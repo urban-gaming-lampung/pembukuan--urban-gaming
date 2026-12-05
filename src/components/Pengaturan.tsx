@@ -40,8 +40,12 @@ import {
   AlertTriangle,
   Check,
   Plus,
-  Camera
+  Camera,
+  Bell,
+  MessageCircle,
+  Clock,
 } from "lucide-react";
+import { PengaturanShell, type ItemMenu } from "./PengaturanShell";
 import versionData from "../version.json";
 import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
 import KonfirmasiAkun from "./KonfirmasiAkun";
@@ -67,6 +71,8 @@ import {
   SectionHeader,
   SelectField,
   PickerRow,
+  Stepper,
+  PopUpButton,
   bacaBetaDesktop,
   setBetaDesktop,
   useLayoutMode,
@@ -135,7 +141,7 @@ interface Props {
   history?: any[];
 }
 
-type TabKey = "general" | "asisten" | "edit" | "backup" | "export" | "reset" | "info" | "profile" | "gaji" | "sop";
+type TabKey = "tampilan" | "notifikasi" | "whatsapp" | "ongkir" | "absensi" | "asisten" | "edit" | "backup" | "export" | "reset" | "info" | "profile" | "gaji" | "sop" | "keluar";
 
 /** Aksi Backup & Restore / Reset yang wajib dikonfirmasi password akun. */
 type AksiAman = "backup" | "restore" | "restoreDrive" | "reset";
@@ -234,9 +240,11 @@ const IOSRow = ({
 const SaklarDesktopBeta = () => {
   const mode = useLayoutMode();
   const [on, setOn] = useState(bacaBetaDesktop);
+  // Hanya berlaku di laptop/komputer dengan mouse — tidak ditampilkan di HP & tablet
+  if (mode !== "desktop") return null;
   return (
     <IOSGroup
-      title="Tampilan"
+      title="Desktop"
       footer={
         mode === "desktop"
           ? "Tampilan ala macOS untuk laptop/komputer dengan mouse. Masih dalam pengerjaan; matikan untuk kembali ke tampilan lama."
@@ -265,70 +273,79 @@ const SettingRow = ({
   children: React.ReactNode;
   className?: string;
 }) => (
-  <div className={`min-h-[52px] px-4 py-3 flex items-center justify-between gap-3 border-b border-sep last:border-b-0 ${className}`}>
+  <div className={`min-h-[52px] px-4 py-3 flex items-center justify-between gap-3 border-b border-sep last:border-b-0 desk:min-h-[36px] desk:px-3 desk:py-1.5 ${className}`}>
     {children}
   </div>
 );
 
+/**
+ * Baris nilai angka (rupiah / menit / persen): Stepper + ketik langsung — presisi, tersimpan di setiap perubahan
+ * (menggantikan slider yang hanya menyimpan saat dilepas dan tidak tersimpan lewat keyboard).
+ */
 const SettingSliderRow = ({
   title,
   description,
-  valueText,
-  tone = "tint",
+  satuan,
   min,
   max,
   step,
   value,
   onChange,
   onCommit,
-  minLabel,
-  maxLabel,
 }: {
   title: string;
   description: string;
-  valueText: string;
+  valueText?: string;
   tone?: Nada;
+  satuan: "rp" | "menit" | "persen";
   min: number;
   max: number;
   step: number;
   value: number;
   onChange: (v: number) => void;
   onCommit: (v: number) => void;
-  minLabel?: string;
-  maxLabel?: string;
-}) => (
-  <div className="px-4 py-3.5 flex flex-col gap-2.5 border-b border-sep last:border-b-0">
-    <div className="flex items-center justify-between gap-3">
-      <div className="space-y-0.5 min-w-0">
+}) => {
+  const [teks, setTeks] = useState<string | null>(null);
+  const tampil = satuan === "rp" ? formatRibuanInput(value) : String(value);
+  const simpan = (n: number) => {
+    const v = Math.min(max, Math.max(min, Math.round(n)));
+    onChange(v);
+    if (v !== value) onCommit(v);
+  };
+  const selesaiKetik = () => {
+    if (teks === null) return;
+    const n = Number(teks.replace(/\D/g, ""));
+    setTeks(null);
+    if (teks.trim() !== "" && !Number.isNaN(n)) simpan(n);
+  };
+  return (
+    <div className="flex items-center justify-between gap-3 border-b border-sep px-4 py-3 last:border-b-0 desk:px-3 desk:py-2">
+      <div className="min-w-0 space-y-0.5">
         <div className="text-callout font-medium text-label">{title}</div>
         <div className="text-caption text-label-2">{description}</div>
       </div>
-      <Pill tone={tone} className="px-2.5 py-1 text-subhead font-bold tabular-nums">
-        {valueText}
-      </Pill>
+      <div className="flex shrink-0 items-center gap-2">
+        <label className="flex h-8 items-center gap-1 rounded-control bg-fill px-2 text-callout tabular-nums text-label focus-within:ring-2 focus-within:ring-tint/35 desk:h-6 desk:rounded-md">
+          {satuan === "rp" && <span className="text-label-2">Rp</span>}
+          <input
+            inputMode="numeric"
+            aria-label={title}
+            value={teks ?? tampil}
+            onChange={(e) => setTeks(e.target.value)}
+            onBlur={selesaiKetik}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+              if (e.key === "Escape") { e.stopPropagation(); setTeks(null); }
+            }}
+            className={`${satuan === "rp" ? "w-[68px]" : "w-9"} bg-transparent text-right text-[16px] outline-none desk:text-body`}
+          />
+          {satuan !== "rp" && <span className="text-label-2">{satuan === "menit" ? "mnt" : "%"}</span>}
+        </label>
+        <Stepper size="sm" hideValue value={value} min={min} max={max} step={step} onChange={simpan} ariaLabel={title} />
+      </div>
     </div>
-    <div className="relative py-2 touch-pan-y">
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        aria-label={title}
-        onChange={(e) => onChange(Number(e.target.value))}
-        onMouseUp={(e) => onCommit(Number(e.currentTarget.value))}
-        onTouchEnd={(e) => onCommit(Number(e.currentTarget.value))}
-        className="w-full ios-slider cursor-pointer"
-      />
-      {(minLabel || maxLabel) && (
-        <div className="flex justify-between mt-1.5 text-caption2 font-medium text-label-3 tabular-nums">
-          <span>{minLabel}</span>
-          <span>{maxLabel}</span>
-        </div>
-      )}
-    </div>
-  </div>
-);
+  );
+};
 
 const SopAccordionItem = ({
   title,
@@ -475,8 +492,8 @@ const Pengaturan: React.FC<Props> = ({
   isOwner: isOwnerProp,
 }) => {
   useBodyScrollLock(open);
-  const [tab, setTab] = useState<TabKey>("general");
-  const [mobileView, setMobileView] = useState<"menu" | "content">("menu");
+  const [tab, setTab] = useState<TabKey>("tampilan");
+  const rootRef = useRef<HTMLDivElement>(null);
   const [sopExpanded, setSopExpanded] = useState<number | null>(null);
 
   // Local states for range sliders & toggle to avoid Firestore lagging and prevent overwrite race conditions
@@ -523,39 +540,45 @@ const Pengaturan: React.FC<Props> = ({
   };
 
   useEffect(() => {
-    if (open) setMobileView("menu");
+    if (open) setTab("tampilan");
   }, [open]);
 
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !aksiAman && !confirmLogoutOpen && !deleteAsistenId && !previewImg) onClose();
+      if (e.key !== "Escape" || aksiAman || confirmLogoutOpen || deleteAsistenId || previewImg) return;
+      // Esc hanya menutup lapisan paling atas (mis. editor Edit Rincian di atas Pengaturan tidak ikut menutup Pengaturan)
+      const lapisan = Array.from(document.querySelectorAll('[aria-modal="true"]'));
+      if (lapisan.length && lapisan[lapisan.length - 1] !== rootRef.current) return;
+      onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open, aksiAman, confirmLogoutOpen, deleteAsistenId, previewImg, onClose]);
 
-  const menu = useMemo(() => {
-    const allMenus: { key: TabKey; label: string; icon: React.ReactNode; color: WarnaIkon }[] = [
-      { key: "general", label: "Umum", icon: <Settings size={15} />, color: "gray" },
-      { key: "asisten", label: "Asisten", icon: <Bot size={15} />, color: "cyan" },
-      { key: "gaji", label: "Gaji Saya", icon: <Wallet size={15} />, color: "green" },
-      { key: "edit", label: "Edit Rincian", icon: <FileText size={15} />, color: "blue" },
-      { key: "backup", label: "Backup & Restore", icon: <Cloud size={15} />, color: "green" },
-      { key: "export", label: "Export Data", icon: <Upload size={15} />, color: "orange" },
-      { key: "reset", label: "Reset", icon: <Trash2 size={15} />, color: "red" },
-      { key: "sop", label: "Panduan", icon: <ClipboardList size={15} />, color: "teal" },
-      { key: "info", label: "Info", icon: <Info size={15} />, color: "indigo" },
-    ];
-    if (!isOwner) {
-      const filtered = allMenus.filter(m => !["asisten", "edit", "backup", "export", "reset"].includes(m.key));
-      const infoItem = filtered.find(m => m.key === "info");
-      const sopItem = filtered.find(m => m.key === "sop");
-      const rest = filtered.filter(m => !["info", "sop"].includes(m.key));
-      return [...rest, sopItem!, infoItem!];
-    }
-    return allMenus.filter(m => m.key !== "gaji");
+  // Susunan kategori ala iOS Settings: Tampilan · Notifikasi · WhatsApp | aturan usaha | data | bantuan | berbahaya
+  const grupMenu = useMemo(() => {
+    const M: Record<Exclude<TabKey, "profile">, ItemMenu<TabKey>> = {
+      tampilan: { key: "tampilan", label: "Tampilan", icon: <Settings size={15} />, color: "gray", kata: "tema gelap terang otomatis desktop beta tabel kartu klasik pdf kualitas" },
+      notifikasi: { key: "notifikasi", label: "Notifikasi", icon: <Bell size={15} />, color: "red", kata: "pemberitahuan push" },
+      whatsapp: { key: "whatsapp", label: "WhatsApp", icon: <MessageCircle size={15} />, color: "green", kata: "wa aplikasi bisnis" },
+      ongkir: { key: "ongkir", label: "Ongkir pengantar", icon: <Truck size={15} />, color: "orange", kata: "bagi hasil persen pegawai antar" },
+      absensi: { key: "absensi", label: "Absensi & denda", icon: <Clock size={15} />, color: "purple", kata: "cutoff telat toleransi potongan gaji bolos" },
+      edit: { key: "edit", label: "Edit rincian", icon: <FileText size={15} />, color: "blue", kata: "harga item kategori tabel tampilkan" },
+      asisten: { key: "asisten", label: "Asisten", icon: <Bot size={15} />, color: "cyan", kata: "pengingat bulanan" },
+      gaji: { key: "gaji", label: "Gaji saya", icon: <Wallet size={15} />, color: "green", kata: "ongkir slip" },
+      backup: { key: "backup", label: "Backup & restore", icon: <Cloud size={15} />, color: "green", kata: "cadangan drive pulihkan" },
+      export: { key: "export", label: "Export data", icon: <Upload size={15} />, color: "orange", kata: "csv laporan" },
+      sop: { key: "sop", label: "Panduan", icon: <ClipboardList size={15} />, color: "teal", kata: "sop bantuan" },
+      info: { key: "info", label: "Info", icon: <Info size={15} />, color: "indigo", kata: "versi tentang kontak" },
+      reset: { key: "reset", label: "Reset", icon: <Trash2 size={15} />, color: "red", kata: "hapus semua zona bahaya", bahaya: true },
+      keluar: { key: "keluar", label: "Keluar", icon: <LogOut size={15} />, color: "red", kata: "logout", bahaya: true, aksi: () => setConfirmLogoutOpen(true) },
+    };
+    return isOwner
+      ? [[M.tampilan, M.notifikasi, M.whatsapp], [M.ongkir, M.absensi, M.edit, M.asisten], [M.backup, M.export], [M.sop, M.info], [M.reset, M.keluar]]
+      : [[M.tampilan, M.notifikasi, M.whatsapp], [M.gaji], [M.sop, M.info], [M.keluar]];
   }, [isOwner]);
+  const judulTab = tab === "profile" ? "Akun" : grupMenu.flat().find((m) => m.key === tab)?.label || "Pengaturan";
 
   // --- Asisten State ---
   const [assistants, setAssistants] = useState<any[]>([]);
@@ -1023,7 +1046,7 @@ const Pengaturan: React.FC<Props> = ({
 
       {tab === "profile" && (
         <div className="space-y-5">
-          <IOSGroup title="Akun URBAN Gaming">
+          <IOSGroup>
             <div className="p-6 flex flex-col items-center justify-center text-center">
               <label className="relative mb-3.5 group cursor-pointer block" aria-label="Ubah foto profil">
                 <div
@@ -1055,7 +1078,7 @@ const Pengaturan: React.FC<Props> = ({
             </div>
           </IOSGroup>
 
-          <IOSGroup title="Warna Indikator Profil" footer="Warna ini dipakai untuk avatar dan indikator status online Anda.">
+          <IOSGroup title="Warna profil" footer="Dipakai untuk avatar dan indikator status online Anda.">
             <div className="p-4">
               <div className="flex flex-wrap gap-3 justify-center py-1">
                 {[
@@ -1113,11 +1136,11 @@ const Pengaturan: React.FC<Props> = ({
             </div>
           </IOSGroup>
 
-          <IOSGroup title="Kustomisasi Aplikasi">
+          <IOSGroup title="Latar aplikasi">
             <SettingRow>
               <div className="space-y-0.5 min-w-0">
-                <div className="text-callout font-medium text-label">Ubah Background</div>
-                <div className="text-caption text-label-2 leading-tight">Latar belakang khusus mode gelap</div>
+                <div className="text-callout font-medium text-label">Latar mode gelap</div>
+                <div className="text-caption text-label-2 leading-tight">Gambar latar khusus mode gelap</div>
               </div>
               <div className="flex gap-2 items-center shrink-0">
                 {customBgDark && (
@@ -1127,7 +1150,7 @@ const Pengaturan: React.FC<Props> = ({
                 )}
                 <div className="relative">
                   <Button variant="tinted" size="sm" className="pointer-events-none">
-                    Pilih File
+                    Pilih gambar
                   </Button>
                   <input type="file" accept="image/*" onChange={handleCustomBgSelect} className="absolute inset-0 opacity-0 cursor-pointer" aria-label="Pilih file background" />
                 </div>
@@ -1135,16 +1158,6 @@ const Pengaturan: React.FC<Props> = ({
             </SettingRow>
           </IOSGroup>
 
-          <IOSGroup title="Otentikasi">
-            <IOSRow
-              label="Keluar (Logout)"
-              icon={<LogOut size={16} />}
-              iconColor="red"
-              destructive
-              chevron={false}
-              onClick={() => setConfirmLogoutOpen(true)}
-            />
-          </IOSGroup>
         </div>
       )}
 
@@ -1152,7 +1165,7 @@ const Pengaturan: React.FC<Props> = ({
         <div className="space-y-5">
           <KartuIkuKaryawan iku={(gajiKu as any)?.iku} record={gajiKu?.records?.find((r: any) => normalizeBulanTahun(r.bulanTahun) === (gajiKu as any)?.iku?.bulan)} />
           {userEmail && <OngkirSayaCard history={history} email={userEmail} lewatGaji={cekLewatGajiSaya} />}
-          <IOSGroup title="Gaji Saya">
+          <IOSGroup title="Riwayat gaji">
             <div className="p-5">
               {(!gajiKu || !gajiKu.records || gajiKu.records.length === 0) ? (
                 <EmptyState title="Belum ada riwayat gaji untuk Anda" />
@@ -1329,9 +1342,9 @@ const Pengaturan: React.FC<Props> = ({
         </div>
       )}
 
-      {tab === "general" && (
+      {tab === "tampilan" && (
         <>
-          <IOSGroup title="Tampilan">
+          <IOSGroup title="Tema">
             <div className="flex flex-col px-4 pt-5 pb-4 items-center border-b border-sep" role="radiogroup" aria-label="Pilih tema tampilan">
               <div className="flex justify-center gap-10 mb-1">
                 <button
@@ -1393,7 +1406,7 @@ const Pengaturan: React.FC<Props> = ({
           {isOwner && <SaklarDesktopBeta />}
 
           <IOSGroup
-            title="Pengaturan Tabel & Kualitas"
+            title="Tabel & PDF"
             footer={isOwner ? "PDF HD memuat semua foto & rincian; Low lebih ringan untuk dikirim lewat WhatsApp." : undefined}
           >
             {platformUi !== "mac" && <PickerRow<"Lama" | "Baru">
@@ -1418,17 +1431,22 @@ const Pengaturan: React.FC<Props> = ({
               />
             )}
           </IOSGroup>
+        </>
+      )}
 
-          <PilihanAplikasiWa />
+      {tab === "whatsapp" && <PilihanAplikasiWa />}
 
-          <PengaturanNotifikasi superAdmin={isOwner} email={userEmail} />
+      {tab === "notifikasi" && <PengaturanNotifikasi superAdmin={isOwner} email={userEmail} />}
 
+      {tab === "ongkir" && (
+        <>
           {isOwner && (
-            <IOSGroup title="Atur Ongkir (Sistem Baru)">
+            <IOSGroup title="Bagi hasil ongkir" footer="Ongkir antar dibagi antara pegawai pengantar dan owner. Pembayaran ongkir per pegawai ada di Pegawai › Gaji.">
               <SettingSliderRow
-                title="Bagi Hasil Pegawai"
+                title="Bagi hasil pegawai"
                 description={`Porsi ongkir untuk pegawai (Owner: ${100 - localPegawaiPersen}%)`}
                 valueText={`${localPegawaiPersen}%`}
+                satuan="persen"
                 tone="tint"
                 min={0}
                 max={100}
@@ -1447,7 +1465,7 @@ const Pengaturan: React.FC<Props> = ({
                     runOrAlert(() => setOngkirConfig && setOngkirConfig({ pegawaiPersen: localPegawaiPersen, masukGaji: nextVal }));
                   }}
                 >
-                  <div className="text-callout font-medium text-label">Masuk Total Gaji</div>
+                  <div className="text-callout font-medium text-label">Masuk total gaji</div>
                   <div className="text-caption text-label-2">Otomatis tambahkan porsi pegawai ke "Gaji Yang Harus Ditransfer"</div>
                 </button>
                 <Toggle
@@ -1461,21 +1479,22 @@ const Pengaturan: React.FC<Props> = ({
               </SettingRow>
             </IOSGroup>
           )}
+        </>
+      )}
 
+      {tab === "absensi" && (
+        <>
           {isOwner && (
-            <IOSGroup title="Potongan Gaji Absen (Keterlambatan)">
-              <SettingRow className="flex-col items-stretch sm:flex-row sm:items-center">
-                <div className="space-y-0.5 min-w-0 flex-1">
-                  <div className="text-callout font-medium text-label">Tanggal Mulai Hitung Absensi (Cutoff)</div>
-                  <div className="text-caption text-label-2">Siklus 1 bulan absensi &amp; potongan denda dihitung dari tanggal ini</div>
-                </div>
-                <SelectField
-                  size="md"
-                  aria-label="Tanggal Mulai Hitung Absensi"
-                  wrapperClassName="w-full sm:w-52 shrink-0"
-                  value={localTanggalMulaiHitung}
-                  onChange={(e) => {
-                    const val = Number(e.target.value);
+            <IOSGroup title="Siklus absensi" footer="Siklus 1 bulan absensi & potongan denda dihitung mulai tanggal ini.">
+              <PickerRow<string>
+                title="Mulai hitung (cutoff)"
+                value={String(localTanggalMulaiHitung)}
+                options={[
+                  { key: "1", label: "Tanggal 1 (awal bulan)" },
+                  ...Array.from({ length: 30 }, (_, i) => ({ key: String(i + 2), label: `Tanggal ${i + 2}` })),
+                ]}
+                onChange={(v) => {
+                    const val = Number(v);
                     setLocalTanggalMulaiHitung(val);
                     runOrAlert(() => setAbsenConfig && setAbsenConfig({
                       nominalDenda: localNominalDenda,
@@ -1485,20 +1504,17 @@ const Pengaturan: React.FC<Props> = ({
                       tanggalMulaiHitung: val
                     }));
                   }}
-                >
-                  <option value={1} className="bg-surface text-label">Tgl 1 (Awal Bulan Normal)</option>
-                  {Array.from({ length: 30 }, (_, i) => i + 2).map((tgl) => (
-                    <option key={tgl} value={tgl} className="bg-surface text-label">
-                      Tanggal {tgl}
-                    </option>
-                  ))}
-                </SelectField>
-              </SettingRow>
+              />
+            </IOSGroup>
+          )}
+          {isOwner && (
+            <IOSGroup title="Denda keterlambatan" footer="Setiap perubahan langsung tersimpan.">
 
               <SettingSliderRow
-                title="Nominal Denda (Rp)"
+                title="Nominal denda"
                 description="Jumlah denda per blok waktu"
                 valueText={rupiah(localNominalDenda)}
+                satuan="rp"
                 tone="negative"
                 min={0}
                 max={10000}
@@ -1514,9 +1530,10 @@ const Pengaturan: React.FC<Props> = ({
               />
 
               <SettingSliderRow
-                title="Waktu Toleransi (Menit)"
+                title="Waktu toleransi"
                 description="Toleransi awal sebelum mulai didenda"
                 valueText={`${localWaktuToleransi} mnt`}
+                satuan="menit"
                 tone="warning"
                 min={0}
                 max={60}
@@ -1532,9 +1549,10 @@ const Pengaturan: React.FC<Props> = ({
               />
 
               <SettingSliderRow
-                title="Durasi Blok Potongan (Menit)"
+                title="Durasi blok potongan"
                 description="Denda dikalikan setiap kelipatan durasi ini"
                 valueText={`${localDurasiWaktuPotongan} mnt`}
+                satuan="menit"
                 tone="tint"
                 min={5}
                 max={60}
@@ -1550,9 +1568,10 @@ const Pengaturan: React.FC<Props> = ({
               />
 
               <SettingSliderRow
-                title="Denda Tidak Full Absen (Bolos/Lupa)"
+                title="Denda tidak absen lengkap"
                 description="Potongan gaji jika tidak absen masuk/pulang sampai tutup buku"
                 valueText={rupiah(localDendaTidakAbsenPulang)}
+                satuan="rp"
                 tone="negative"
                 min={0}
                 max={100000}
@@ -1565,8 +1584,6 @@ const Pengaturan: React.FC<Props> = ({
                   durasiWaktuPotongan: localDurasiWaktuPotongan,
                   dendaTidakAbsenPulang: val
                 }))}
-                minLabel="Rp 0"
-                maxLabel="Rp 100.000"
               />
             </IOSGroup>
           )}
@@ -1576,7 +1593,7 @@ const Pengaturan: React.FC<Props> = ({
       {tab === "edit" && (
         <>
           <IOSGroup
-            title="Kategori Item"
+            title="Kategori item"
             footer="Pilih kategori untuk mengubah harga atau nama item. Perubahan tersimpan otomatis."
           >
             {rincianVisibility?.harian !== false && <IOSRow label="Pemasukan Harian" value={`${sHarian.count} Item`} icon={<Gamepad2 size={16} />} iconColor="blue" onClick={() => openEditModal(onOpenEditHarian)} />}
@@ -1586,7 +1603,7 @@ const Pengaturan: React.FC<Props> = ({
           </IOSGroup>
 
           <IOSGroup
-            title="Tampilkan Tabel di Pembukuan"
+            title="Tabel di halaman Pembukuan"
             footer="Tabel yang disembunyikan tidak tampil untuk semua admin. Data yang sudah terisi tetap tersimpan & ikut terhitung di rekap."
           >
             {([
@@ -1620,7 +1637,7 @@ const Pengaturan: React.FC<Props> = ({
       {tab === "asisten" && (
         <div className="space-y-5">
           <IOSGroup
-            title="Tambah Pengingat Asisten"
+            title="Tambah pengingat"
             footer="Asisten akan mengingatkan Anda lewat pop-up saat login setiap bulannya untuk otomatis menyimpan pengeluaran."
           >
             <div className="p-4 flex flex-col gap-3">
@@ -1637,18 +1654,17 @@ const Pengaturan: React.FC<Props> = ({
                 onChange={(e) => setFormAsisten({ ...formAsisten, kategori: e.target.value })}
                 placeholder="Misal: Listrik / Air / Internet"
               />
-              <div className="grid grid-cols-1 sm:grid-cols-[120px_1fr] gap-3">
-                <SelectField
-                  label="Tgl Aktif"
-                  value={formAsisten.tanggal}
-                  onChange={(e) => setFormAsisten({ ...formAsisten, tanggal: e.target.value })}
-                >
-                  {Array.from({ length: 31 }, (_, i) => String(i + 1)).map((tgl) => (
-                    <option key={tgl} value={tgl} className="bg-surface text-label">
-                      Tgl {tgl}
-                    </option>
-                  ))}
-                </SelectField>
+              <div className="grid grid-cols-1 sm:grid-cols-[120px_1fr] gap-3 desk:grid-cols-1 desk:gap-2">
+                <div className="desk:grid desk:grid-cols-[minmax(88px,30%)_minmax(0,1fr)] desk:items-center desk:gap-x-3">
+                  <span className="mb-1.5 block px-0.5 text-footnote font-medium text-label-2 desk:mb-0 desk:text-right desk:text-body desk:font-normal">Tanggal aktif</span>
+                  <PopUpButton
+                    label="Tanggal aktif"
+                    value={String(formAsisten.tanggal)}
+                    options={Array.from({ length: 31 }, (_, i) => ({ key: String(i + 1), label: `Tanggal ${i + 1}` }))}
+                    onChange={(v) => setFormAsisten({ ...formAsisten, tanggal: v })}
+                    className="!h-11 !w-full !max-w-none !justify-between !rounded-field !px-3.5 !text-callout !font-medium desk:!h-[26px] desk:!rounded-[7px] desk:!px-2 desk:!text-body"
+                  />
+                </div>
                 <TextField
                   label="Nominal (Opsional)"
                   inputMode="numeric"
@@ -1683,7 +1699,7 @@ const Pengaturan: React.FC<Props> = ({
             </div>
           </IOSGroup>
           {assistants.length > 0 && (
-            <IOSGroup title="Daftar Pengingat">
+            <IOSGroup title="Daftar pengingat">
               <div className="divide-y divide-sep">
                 {assistants.map((a) => (
                   <div
@@ -1724,7 +1740,7 @@ const Pengaturan: React.FC<Props> = ({
 
       {tab === "backup" && (
         <div className="space-y-5">
-          <IOSGroup title="Backup & Restore Online (Google Drive)">
+          <IOSGroup title="Google Drive">
             <SettingRow>
               <div className="space-y-0.5 min-w-0">
                 <div className="text-callout font-medium text-label">Koneksi Cloud</div>
@@ -1786,7 +1802,7 @@ const Pengaturan: React.FC<Props> = ({
               </div>
             )}
           </IOSGroup>
-          <IOSGroup title="Pencadangan File (Lokal/Flashdisk)">
+          <IOSGroup title="File di perangkat">
             <IOSRow label="Backup Data ke File" icon={<Save size={16} />} iconColor="blue" onClick={() => setAksiAman("backup")} />
             <IOSRow label="Restore dari File" icon={<FolderOpen size={16} />} iconColor="green" onClick={() => setAksiAman("restore")} />
           </IOSGroup>
@@ -1800,7 +1816,7 @@ const Pengaturan: React.FC<Props> = ({
       )}
 
       {tab === "reset" && (
-        <IOSGroup title="Zona Bahaya">
+        <IOSGroup title="Zona bahaya">
           <IOSRow
             label="Reset Semua Pengaturan"
             icon={<Trash2 size={16} />}
@@ -1815,7 +1831,7 @@ const Pengaturan: React.FC<Props> = ({
       {tab === "sop" && (
         <div className="space-y-5">
           <IOSGroup
-            title="Panduan & SOP Pembukuan"
+            title="Panduan & SOP pembukuan"
             footer="Ketuk judul panduan untuk melihat langkah kerja operasional dan panduan teknis konsol."
           >
             <div className="divide-y divide-sep">
@@ -2072,7 +2088,7 @@ const Pengaturan: React.FC<Props> = ({
             </div>
           </div>
 
-          <IOSGroup title="Tentang Aplikasi">
+          <IOSGroup title="Tentang aplikasi">
             <div className="p-4 flex items-start gap-3">
               <IconBadge color="blue" variant="tinted">
                 <Pin />
@@ -2083,7 +2099,7 @@ const Pengaturan: React.FC<Props> = ({
             </div>
           </IOSGroup>
 
-          <IOSGroup title="Panduan Singkat">
+          <IOSGroup title="Panduan singkat">
             <div className="p-4 space-y-3">
               <div className="flex items-start gap-3">
                 <IconBadge color="indigo" variant="tinted">
@@ -2129,6 +2145,7 @@ const Pengaturan: React.FC<Props> = ({
 
   return createPortal(
     <div
+      ref={rootRef}
       className="fixed inset-0 z-[240] flex items-center justify-center p-0 md:p-6"
       role="dialog"
       aria-modal="true"
@@ -2140,143 +2157,20 @@ const Pengaturan: React.FC<Props> = ({
         aria-hidden
       />
 
-      <div
-        className={`relative z-10 w-full h-full md:h-[660px] md:max-w-[860px] apple-sheet-grouped md:border md:border-white/60 md:dark:border-white/[0.14] md:rounded-[32px] shadow-float ring-1 ring-black/10 dark:ring-white/15 overflow-hidden flex flex-col md:flex-row ${MOTION.sheet}`}
-      >
-
-        {/* SIDEBAR (Desktop — iOS 27 Sidebars 260×44) */}
-        <aside className="hidden md:flex flex-col w-[260px] shrink-0 apple-bar border-r border-sep py-5 px-3 select-none">
-          <div className="px-3 mb-4"><h2 className="text-title2 font-bold text-label tracking-tight">Pengaturan</h2></div>
-
-          {/* Apple Account Head (Desktop) */}
-          <div className="px-1 mb-4">
-            <button
-              type="button"
-              onClick={() => setTab("profile")}
-              aria-current={tab === "profile" ? "page" : undefined}
-              className={`w-full text-left apple-card rounded-tile p-3 flex items-center gap-3 cursor-pointer shadow-card ring-1 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tint ${
-                tab === "profile" ? "ring-2 ring-tint" : "ring-edge hover:bg-fill/40"
-              }`}
-            >
-              <UserAvatar
-                photoUrl={userProfilePic}
-                email={userEmail}
-                profileColor={userProfileColor}
-                size="lg"
-                showStatusBadge
-              />
-              <div className="flex-1 min-w-0">
-                <h3 className="text-subhead font-bold text-label truncate leading-tight">{userEmail?.split("@")[0] || "User"}</h3>
-                <p className="text-caption2 text-label-2 truncate leading-tight mt-0.5">Edit akun, foto, tema...</p>
-              </div>
-              <ChevronRight className="w-4 h-4 text-label-3 shrink-0" aria-hidden />
-            </button>
+      <PengaturanShell<TabKey>
+        grup={grupMenu}
+        tab={tab}
+        setTab={setTab}
+        judul={judulTab}
+        akunKey="profile"
+        akun={{ email: userEmail, foto: userProfilePic, warna: userProfileColor }}
+        onClose={onClose}
+        isi={
+          <div key={tab} className={MOTION.panel}>
+            {renderContent()}
           </div>
-
-          <nav aria-label="Kategori pengaturan" className="space-y-0.5 flex-1 overflow-y-auto px-1">
-            {menu.map((m) => {
-              const active = tab === m.key;
-              return (
-                <button
-                  key={m.key}
-                  type="button"
-                  onClick={() => setTab(m.key)}
-                  aria-current={active ? "page" : undefined}
-                  className={`w-full min-h-[44px] flex items-center gap-2.5 px-3 py-2 rounded-full text-subhead transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tint ${
-                    active
-                      ? `font-semibold ${AKSEN_TILE[m.color].pill}`
-                      : "text-label-2 font-medium hover:bg-fill/70 hover:text-label"
-                  }`}
-                >
-                  <IconBadge color={m.color} size="sm" variant={active ? "solid" : "tinted"}>
-                    {m.icon}
-                  </IconBadge>
-                  <span className="truncate">{m.label}</span>
-                </button>
-              );
-            })}
-          </nav>
-        </aside>
-
-        {/* MOBILE MENU (iOS Grouped List View) */}
-        <div className={`flex flex-col flex-1 bg-transparent h-full md:hidden ${mobileView === "content" ? "hidden" : "flex"}`}>
-          <header className="h-14 px-4 apple-bar sticky top-0 z-10 border-b border-sep flex justify-between items-center pt-[env(safe-area-inset-top)]">
-            <h2 className="text-title2 font-bold text-label">Pengaturan</h2>
-            <IconButton label="Tutup Pengaturan" variant="gray" size="md" onClick={onClose}>
-              <X />
-            </IconButton>
-          </header>
-          <div className="flex-1 overflow-y-auto px-4 py-5">
-            <IOSGroup className="!mb-5">
-              <button
-                type="button"
-                onClick={() => { setTab("profile"); setMobileView("content"); }}
-                className="w-full min-h-[76px] p-4 flex flex-row items-center gap-3.5 text-left hover:bg-fill/40 active:bg-fill/70 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-tint"
-              >
-                <UserAvatar
-                  photoUrl={userProfilePic}
-                  email={userEmail}
-                  profileColor={userProfileColor}
-                  size="xl"
-                  showStatusBadge
-                />
-                <div className="flex-1 min-w-0">
-                  <h3 className="text-headline font-bold text-label truncate">{userEmail?.split("@")[0] || "User"}</h3>
-                  <p className="text-footnote text-label-2 truncate mt-0.5">Edit akun, foto, tema...</p>
-                </div>
-                <ChevronRight className="w-4 h-4 text-label-3 shrink-0" aria-hidden />
-              </button>
-            </IOSGroup>
-
-            <IOSGroup>
-              {menu.map((m) => (
-                <IOSRow
-                  key={m.key}
-                  label={m.label}
-                  icon={m.icon}
-                  iconColor={m.color}
-                  onClick={() => { setTab(m.key); setMobileView("content"); }}
-                />
-              ))}
-            </IOSGroup>
-          </div>
-        </div>
-
-        {/* CONTENT DETAIL PANE */}
-        <div className={`flex flex-col flex-1 bg-transparent h-full overflow-hidden ${mobileView === "menu" ? "hidden md:flex" : "flex"}`}>
-          <header className="shrink-0 h-14 md:h-16 px-4 md:px-7 border-b border-sep flex items-center justify-between apple-bar pt-[env(safe-area-inset-top)] md:pt-0">
-            <div className="flex items-center gap-2 min-w-0">
-              <button
-                type="button"
-                onClick={() => setMobileView("menu")}
-                className="md:hidden text-tint inline-flex min-h-[44px] items-center gap-0.5 font-normal text-callout -ml-2 px-2 active:opacity-60 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tint rounded-full"
-              >
-                <ChevronLeft className="w-5 h-5" /> Pengaturan
-              </button>
-              <h3 className="text-headline md:text-title3 text-label truncate">
-                {tab === "profile" ? "Akun" : menu.find((m) => m.key === tab)?.label}
-              </h3>
-            </div>
-            <IconButton
-              label="Tutup Pengaturan"
-              title="Tutup (Esc)"
-              variant="gray"
-              size="md"
-              onClick={onClose}
-              className="shrink-0"
-            >
-              <X />
-            </IconButton>
-          </header>
-          <div className="flex-1 overflow-y-auto p-4 md:p-7 pb-[max(20px,env(safe-area-inset-bottom))]">
-            <div className="max-w-2xl mx-auto md:mx-0">
-              <div key={tab} className={MOTION.panel}>
-                {renderContent()}
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+        }
+      />
 
       <ImagePreviewModal
         open={Boolean(previewImg)}
