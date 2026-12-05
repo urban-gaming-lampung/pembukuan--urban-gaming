@@ -1,4 +1,5 @@
 import { NotifikasiWajib } from "./components/common/NotifikasiHp";
+import RingkasanPembukuan from "./components/RingkasanPembukuan";
 import { useMemo, useState, useEffect, Suspense, lazy } from "react";
 import DendaTelatSheet from "./components/DendaTelatSheet";
 import Header from "./components/Header";
@@ -650,6 +651,13 @@ export default function App() {
                 pendapatanBersih={totalPemasukanHarian({ totalHarian, totalJajanan, totalJasaAks, totalSewa }) - totalPengeluaran}
               />
             </div>
+            <RingkasanPembukuan
+              totalHarian={totalHarian} totalJajanan={totalJajanan} totalJasaAks={totalJasaAks} totalSewa={totalSewa}
+              totalPengeluaran={totalPengeluaran} totalCash={totalCash} totalTransfer={totalTransfer}
+              pendapatanBersih={totalPemasukanHarian({ totalHarian, totalJajanan, totalJasaAks, totalSewa }) - totalPengeluaran}
+              tampil={rincianVisibility}
+              tanggal={tanggal}
+            />
             
             {isSuperAdminOrOwner && (
               <FilterComp

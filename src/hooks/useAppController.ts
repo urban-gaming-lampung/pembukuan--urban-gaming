@@ -1,4 +1,5 @@
 import { runSalaryTransaction } from "../lib/salaryPersistence";
+import { usePlatform } from "../ui/foundations/platform";
 import { setTampilRincian } from "../lib/tampilRincian";
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { konfirmasi, notify } from "../ui/presentations/Pemberitahuan";
@@ -91,7 +92,9 @@ export default function useAppController() {
   // ===== MODE & EXPORT STATE =====
   const [tableMode, setTableMode] = useState<"Lama" | "Baru">("Baru");
   const [isExportingPDF, setIsExportingPDF] = useState(false);
-  const isMobileTable = tableMode === "Baru" && !isExportingPDF;
+  // Desktop macOS (beta) selalu memakai tabel (edit langsung di sel); mode Kartu untuk HP/tablet
+  const platformUi = usePlatform();
+  const isMobileTable = tableMode === "Baru" && !isExportingPDF && platformUi !== "mac";
 
   // ===== AUTH STATE =====
   const [user, setUser] = useState<any>(null);

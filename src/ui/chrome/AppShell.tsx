@@ -327,7 +327,7 @@ export const AppShell: React.FC<{
           style={floatingTopBar && topBar ? { paddingTop: "calc(var(--app-header-height, 148px) + 14px)" } : undefined}
           className={cx(
             "mx-auto w-full flex-1 px-4 py-4 md:px-6 md:py-6 lg:px-8 space-y-5 sm:space-y-6",
-            hasBottomTabs ? "pb-[calc(92px+env(safe-area-inset-bottom))] md:pb-10" : "pb-10",
+            hasBottomTabs ? "pb-[calc(92px+var(--ruang-bawah-ekstra,0px)+env(safe-area-inset-bottom))] md:pb-10" : "pb-10",
             MAX_LEBAR[maxWidth]
           )}
         >

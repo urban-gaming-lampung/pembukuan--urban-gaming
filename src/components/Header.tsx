@@ -146,6 +146,24 @@ export default function Header({
   const mac = useDesktopMac();
   const ringkas = scrolled || mac;
 
+  // Desktop macOS: Ctrl+S / ⌘S = tombol Simpan / Tambah Data yang sedang tampil (alur & konfirmasi sama)
+  const simpanRef = useRef<() => void>(() => {});
+  simpanRef.current = () => {
+    if (hasData && isEditing && hasUnsavedChanges) onSaveEdit();
+    else handleCreateCheck();
+  };
+  useEffect(() => {
+    if (!mac) return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        simpanRef.current();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mac]);
+
   const utilityIcons = (compact?: boolean, showSettings?: boolean) => (
     <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
       {isSuperAdminOrOwner && onOpenGallery && (

@@ -70,6 +70,7 @@ import {
   bacaBetaDesktop,
   setBetaDesktop,
   useLayoutMode,
+  usePlatform,
   TextField,
   Toast,
   Toggle,
@@ -945,6 +946,7 @@ const Pengaturan: React.FC<Props> = ({
     return () => { unsubUser(); unsubGaji(); unsubLogs(); };
   }, [open, userEmail, isOwner]);
 
+  const platformUi = usePlatform();
   const runOrAlert = (fn?: () => void, msg?: string) => {
     if (fn) return fn();
     showToast(msg || "Fitur ini belum dihubungkan.");
@@ -1394,7 +1396,7 @@ const Pengaturan: React.FC<Props> = ({
             title="Pengaturan Tabel & Kualitas"
             footer={isOwner ? "PDF HD memuat semua foto & rincian; Low lebih ringan untuk dikirim lewat WhatsApp." : undefined}
           >
-            <PickerRow<"Lama" | "Baru">
+            {platformUi !== "mac" && <PickerRow<"Lama" | "Baru">
               title="Mode tabel rincian"
               value={tableMode}
               onChange={(val) => runOrAlert(() => onTableModeChange?.(val))}
@@ -1402,7 +1404,7 @@ const Pengaturan: React.FC<Props> = ({
                 { key: "Lama", label: "Klasik", desc: "Tabel lengkap seperti spreadsheet" },
                 { key: "Baru", label: "Kartu", desc: "Daftar ringkas, ketuk baris untuk ubah" },
               ]}
-            />
+            />}
 
             {isOwner && (
               <PickerRow<ImageQuality>

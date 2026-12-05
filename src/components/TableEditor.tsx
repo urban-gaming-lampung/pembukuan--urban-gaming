@@ -109,7 +109,7 @@ export type RenderCellArgs<T> = {
 
 /** Kelas visual field tabel tanpa memaksa w-full supaya AutoFit dapat mengecilkan/memanjangkan lebar sesuai teks. */
 export const TABLE_INPUT_VISUAL =
-  "h-[44px] min-h-[44px] px-3 rounded-control bg-transparent border border-transparent hover:border-sep focus:bg-surface focus:border-tint/40 focus:outline-none focus:ring-2 focus:ring-tint/25 transition duration-150 text-[16px] sm:text-subhead text-label placeholder:text-label-3";
+  "h-[44px] min-h-[44px] px-3 rounded-control desk:h-[26px] desk:min-h-[26px] desk:px-2 bg-transparent border border-transparent hover:border-sep focus:bg-surface focus:border-tint/40 focus:outline-none focus:ring-2 focus:ring-tint/25 transition duration-150 text-[16px] sm:text-subhead desk:text-body text-label placeholder:text-label-3";
 
 function extractMirrorClasses(cls: string) {
   return cls
@@ -225,7 +225,7 @@ export const AutoFitInput: React.FC<AutoFitInputProps> = ({
       )}
       <span
         aria-hidden
-        className={`col-start-1 row-start-1 invisible pointer-events-none whitespace-pre min-h-[44px] flex items-center px-3 border border-transparent text-[16px] sm:text-subhead ${prefixPad} ${extraMirrorCls} ${rightMirrorPad}`}
+        className={`col-start-1 row-start-1 invisible pointer-events-none whitespace-pre min-h-[44px] flex items-center px-3 desk:min-h-[26px] desk:px-2 border border-transparent text-[16px] sm:text-subhead desk:text-body ${prefixPad} ${extraMirrorCls} ${rightMirrorPad}`}
       >
         {mirrorStr}
       </span>
@@ -281,7 +281,7 @@ export const AutoFitSelect: React.FC<AutoFitSelectProps> = ({
     <div className={`relative inline-grid items-center min-w-full ${containerClassName}`}>
       <span
         aria-hidden
-        className={`col-start-1 row-start-1 invisible pointer-events-none whitespace-pre min-h-[44px] flex items-center px-3 border border-transparent text-[16px] sm:text-subhead ${extraMirrorCls} pr-9`}
+        className={`col-start-1 row-start-1 invisible pointer-events-none whitespace-pre min-h-[44px] flex items-center px-3 desk:min-h-[26px] desk:px-2 border border-transparent text-[16px] sm:text-subhead desk:text-body ${extraMirrorCls} pr-9`}
       >
         {displayLabel}
       </span>
@@ -296,6 +296,23 @@ export const AutoFitSelect: React.FC<AutoFitSelectProps> = ({
     </div>
   );
 };
+
+/** Tabel desktop: Enter / Shift+Enter pindah ke sel yang sama di baris bawah / atas (perilaku spreadsheet). */
+function pindahBarisDenganEnter(e: React.KeyboardEvent<HTMLDivElement>) {
+  if (e.key !== "Enter" || e.nativeEvent.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented) return;
+  const t = e.target as HTMLElement;
+  if (t.tagName !== "INPUT" || t.getAttribute("role") === "combobox" || t.getAttribute("aria-expanded") === "true") return;
+  const td = t.closest("td") as HTMLTableCellElement | null;
+  const tr = td?.parentElement as HTMLTableRowElement | null;
+  if (!td || !tr?.parentElement) return;
+  const baris = Array.from(tr.parentElement.children) as HTMLTableRowElement[];
+  const tujuan = baris[baris.indexOf(tr) + (e.shiftKey ? -1 : 1)]?.cells?.[td.cellIndex];
+  const el = tujuan?.querySelector<HTMLInputElement>("input:not([disabled]):not([readonly]),select:not([disabled])");
+  if (!el) return;
+  e.preventDefault();
+  el.focus();
+  el.select?.();
+}
 
 const SwipeableRow = ({ isMobile, className, style, children, onSwipe, disabled }: any) => {
   const [swipeX, setSwipeX] = React.useState(0);
@@ -727,7 +744,7 @@ export default function TableEditor<T extends AnyRow>(props: {
   };
 
   // Header Table frosted glass + garis aksen kategori halus
-  const thBase = `apple-bar px-3 py-3 text-caption font-semibold uppercase tracking-[0.05em] text-label-2 whitespace-nowrap sticky top-0 z-10 border-b border-sep`;
+  const thBase = `apple-bar px-3 py-3 text-caption font-semibold uppercase tracking-[0.05em] text-label-2 whitespace-nowrap sticky top-0 z-10 border-b border-sep desk:py-1.5 desk:px-2 desk:normal-case desk:tracking-normal desk:font-medium`;
 
   const inputBase = `w-full ${TABLE_INPUT_VISUAL}`;
 
@@ -1378,8 +1395,8 @@ export default function TableEditor<T extends AnyRow>(props: {
             <>
             {/* Table Wrapper controlled entirely by isMobile state */}
             <div className={`relative overflow-hidden ${isMobile ? "bg-transparent" : "rounded-tile border border-sep apple-tile"}`}>
-              <div ref={wrapRef} className="overflow-x-auto overflow-y-visible" style={{ maxHeight: "70vh" }}>
-                <table className="min-w-full text-subhead">
+              <div ref={wrapRef} className="overflow-x-auto overflow-y-visible" style={{ maxHeight: "70vh" }} onKeyDown={isMobile ? undefined : pindahBarisDenganEnter}>
+                <table className="min-w-full text-subhead desk:text-body">
                   <thead className={isMobile ? "hidden" : "table-header-group"}>
                     <tr>
                       {columns.map((c, i) => {
@@ -1589,7 +1606,7 @@ export default function TableEditor<T extends AnyRow>(props: {
                                     const tdWrapper = (content: React.ReactNode, addClass = "") => {
                                        if (!isMobile) {
                                           return (
-                                            <td key={k} className={`table-cell px-2 py-1.5 align-middle ${addClass}`}>
+                                            <td key={k} className={`table-cell px-2 py-1.5 align-middle desk:px-1 desk:py-[3px] ${addClass}`}>
                                               <div className="w-full relative">{content}</div>
                                             </td>
                                           )
@@ -1610,7 +1627,7 @@ export default function TableEditor<T extends AnyRow>(props: {
                                 {!hidePayColumns && (
                                   <>
                                     {/* Cash Toggle */}
-                                    <td className={isMobile ? `flex justify-between items-center px-4 py-2.5 border-b border-sep` : `table-cell w-px whitespace-nowrap text-center align-middle px-2 py-1.5`}>
+                                    <td className={isMobile ? `flex justify-between items-center px-4 py-2.5 border-b border-sep` : `table-cell w-px whitespace-nowrap text-center align-middle px-2 py-1.5 desk:py-[3px]`}>
                                        {isMobile && <span className="text-caption2 font-semibold text-label-2 uppercase tracking-[0.04em]">Metode Cash</span>}
                                        <button
                                          type="button"
@@ -1626,7 +1643,7 @@ export default function TableEditor<T extends AnyRow>(props: {
                                          }}
                                          className={`inline-flex items-center justify-center transition active:scale-95 ${
                                            isMobile
-                                            ? `hit-44 h-10 min-w-[92px] px-3 rounded-field font-semibold text-subhead ${locked || rowAny.isPaid === "TIDAK" ? (bayarSet.has("Cash") ? "bg-positive/85 text-white opacity-90 cursor-not-allowed" : "bg-fill text-label-3 opacity-50 cursor-not-allowed") : bayarSet.has("Cash") ? "bg-positive text-white shadow-xs" : "bg-fill text-label-2"}`
+                                            ? `hit-44 h-10 min-w-[92px] px-3 rounded-field font-semibold text-subhead desk:h-6 desk:min-w-[68px] desk:text-callout ${locked || rowAny.isPaid === "TIDAK" ? (bayarSet.has("Cash") ? "bg-positive/85 text-white opacity-90 cursor-not-allowed" : "bg-fill text-label-3 opacity-50 cursor-not-allowed") : bayarSet.has("Cash") ? "bg-positive text-white shadow-xs" : "bg-fill text-label-2"}`
                                             : `h-9 w-9 rounded-full ${locked || rowAny.isPaid === "TIDAK" ? (bayarSet.has("Cash") ? "bg-positive/85 text-white opacity-90 cursor-not-allowed" : "bg-fill text-label-3 opacity-50 cursor-not-allowed") : bayarSet.has("Cash") ? "bg-positive text-white" : "bg-fill text-label-3 hover:text-label-2"}`
                                          }`}
                                        >
@@ -1639,7 +1656,7 @@ export default function TableEditor<T extends AnyRow>(props: {
                                     </td>
 
                                     {/* Transfer Toggle */}
-                                    <td className={isMobile ? `flex justify-between items-center px-4 py-2.5 ${hideRowActions && extraColumns.length === 0 ? "bg-transparent" : "border-b border-sep bg-transparent"}` : `table-cell w-px whitespace-nowrap text-center align-middle px-2 py-1.5`}>
+                                    <td className={isMobile ? `flex justify-between items-center px-4 py-2.5 ${hideRowActions && extraColumns.length === 0 ? "bg-transparent" : "border-b border-sep bg-transparent"}` : `table-cell w-px whitespace-nowrap text-center align-middle px-2 py-1.5 desk:py-[3px]`}>
                                        {isMobile && <span className="text-caption2 font-semibold text-label-2 uppercase tracking-[0.04em] shrink-0">Metode TF / QRIS</span>}
                                        <div className={`flex items-center gap-2 ${isMobile ? "justify-end" : "justify-center w-full"}`}>
                                          <button
@@ -1659,7 +1676,7 @@ export default function TableEditor<T extends AnyRow>(props: {
                                            }}
                                            className={`inline-flex items-center justify-center transition active:scale-95 ${
                                              isMobile
-                                              ? `h-10 min-w-[92px] px-3 rounded-field font-semibold text-subhead ${locked || rowAny.isPaid === "TIDAK" ? (bayarSet.has("Transfer") ? "bg-tint/85 text-white opacity-90 cursor-not-allowed" : "bg-fill text-label-3 opacity-50 cursor-not-allowed") : bayarSet.has("Transfer") ? "bg-tint text-white shadow-xs" : "bg-fill text-label-2"}`
+                                              ? `h-10 min-w-[92px] px-3 rounded-field font-semibold text-subhead desk:h-6 desk:min-w-[68px] desk:text-callout ${locked || rowAny.isPaid === "TIDAK" ? (bayarSet.has("Transfer") ? "bg-tint/85 text-white opacity-90 cursor-not-allowed" : "bg-fill text-label-3 opacity-50 cursor-not-allowed") : bayarSet.has("Transfer") ? "bg-tint text-white shadow-xs" : "bg-fill text-label-2"}`
                                               : `h-9 w-9 rounded-full ${locked || rowAny.isPaid === "TIDAK" ? (bayarSet.has("Transfer") ? "bg-tint/85 text-white opacity-90 cursor-not-allowed" : "bg-fill text-label-3 opacity-50 cursor-not-allowed") : bayarSet.has("Transfer") ? "bg-tint text-white" : "bg-fill text-label-3 hover:text-label-2"}`
                                            }`}
                                          >
@@ -1739,7 +1756,7 @@ export default function TableEditor<T extends AnyRow>(props: {
 
                                 {/* Per-Row Action Buttons (Classic Mode) */}
                                 {!isMobile && !hideRowActions && (
-                                  <td className="table-cell w-px whitespace-nowrap text-center align-middle px-2 py-1.5">
+                                  <td className="table-cell w-px whitespace-nowrap text-center align-middle px-2 py-1.5 desk:py-[3px]">
                                     {locked ? (
                                       <span className="inline-flex items-center gap-1 rounded-full bg-fill px-2.5 py-1 text-caption font-medium text-label-2 whitespace-nowrap">
                                         <Lock size={11} />Otomatis
