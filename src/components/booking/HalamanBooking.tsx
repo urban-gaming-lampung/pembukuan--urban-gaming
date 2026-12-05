@@ -431,7 +431,7 @@ const HalamanBooking: React.FC<{
                 ]}
               />
             )}
-            <span className="min-w-0 truncate text-footnote text-label-2">
+            <span className={cx("min-w-0 truncate text-footnote text-label-2", mobileMode === "daftar" && "hidden 2xl:inline")}>
               {loading ? "Memuat…" : `${aktifList.length} aktif${jumlahIngat ? ` · ${jumlahIngat} perlu diingatkan` : ""}`}
             </span>
             <div className="flex-1" />

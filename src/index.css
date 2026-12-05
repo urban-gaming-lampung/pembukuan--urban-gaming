@@ -596,4 +596,4 @@ body,
 /* macOS: inspector disembunyikan → tidak memakan ruang */
 #mac-inspector[data-tersembunyi="1"] { display: none; }
 /* Isi bawaan inspector hanya tampil bila tidak ada detail lain */
-#mac-inspector > [data-inspector-bawaan]:not(:only-child) { display: none; }
+#mac-inspector:has(> :not([data-inspector-bawaan])) > [data-inspector-bawaan] { display: none; }

@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { rpShort, rupiah } from "../lib/format";
-import { Amount, Eyebrow, InspectorIsi, LineItem, LineList, MARK, usePlatform } from "../ui";
+import { Amount, Eyebrow, LineItem, LineList, MARK, usePlatform } from "../ui";
 
 /**
  * Ringkasan pembukuan hari ini — hanya tampilan, angka dari App (SSOT sama dengan Rekap pemasukan).
@@ -32,9 +32,10 @@ export function RingkasanPembukuan(p: {
   }, [mac]);
 
   if (mac) {
+    // Desktop: isi panel kanan (ditempatkan oleh PembukuanTataLetak)
     return (
-      <InspectorIsi bawaan>
-      <div className="space-y-4 px-4 py-4">
+      <>
+      <div className="space-y-3">
         <div>
           <Eyebrow>Ringkasan · {p.tanggal}</Eyebrow>
           <Amount value={p.pendapatanBersih} size="title2" signed tone="auto" className="mt-1 block" />
@@ -57,7 +58,7 @@ export function RingkasanPembukuan(p: {
         </div>
         <p className="text-caption text-label-3">Simpan: Ctrl+S / ⌘S</p>
       </div>
-      </InspectorIsi>
+      </>
     );
   }
 

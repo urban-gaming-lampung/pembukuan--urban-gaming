@@ -527,7 +527,7 @@ export const UploadTransferProof: React.FC<UploadTransferProofProps> = ({ value,
           onClick={() => setShowPreview(true)}
           title="Lihat bukti transfer"
           aria-label="Lihat bukti transfer"
-          className="relative h-9 w-9 rounded-full overflow-hidden ring-2 ring-tint active:scale-95 transition cursor-pointer shrink-0 group"
+          className="relative h-9 w-9 rounded-full desk:h-5 desk:w-5 overflow-hidden ring-2 ring-tint active:scale-95 transition cursor-pointer shrink-0 group"
         >
           <img src={value} alt="Bukti" className="h-full w-full object-cover" />
           <span className="absolute inset-0 bg-black/10 group-hover:bg-black/30 flex items-center justify-center transition-colors">
@@ -1455,7 +1455,7 @@ export default function TableEditor<T extends AnyRow>(props: {
                                 </div>
                                 <span className="text-subhead font-semibold leading-snug truncate text-label">{b.ringkasan}</span>
                               </div>
-                              <span className="flex shrink-0 items-center justify-center w-8 h-8 rounded-full bg-fill text-label-2" title="Otomatis — tidak bisa diubah di sini">
+                              <span className="flex shrink-0 items-center justify-center w-8 h-8 rounded-full bg-fill text-label-2 desk:w-5 desk:h-5" title="Otomatis — tidak bisa diubah di sini">
                                 <Lock size={14} />
                               </span>
                             </td>
@@ -1585,7 +1585,7 @@ export default function TableEditor<T extends AnyRow>(props: {
                              )}
 
                              {isMobile && !isAlwaysExpanded && (
-                                <div className="flex shrink-0 items-center justify-center w-8 h-8 rounded-full bg-fill text-label-2">
+                                <div className="flex shrink-0 items-center justify-center w-8 h-8 rounded-full bg-fill text-label-2 desk:w-5 desk:h-5">
                                    {expanded ? <ChevronUp size={17} /> : <ChevronDown size={17} />}
                                 </div>
                              )}
@@ -1644,7 +1644,7 @@ export default function TableEditor<T extends AnyRow>(props: {
                                          className={`inline-flex items-center justify-center transition active:scale-95 ${
                                            isMobile
                                             ? `hit-44 h-10 min-w-[92px] px-3 rounded-field font-semibold text-subhead desk:h-6 desk:min-w-[68px] desk:text-callout ${locked || rowAny.isPaid === "TIDAK" ? (bayarSet.has("Cash") ? "bg-positive/85 text-white opacity-90 cursor-not-allowed" : "bg-fill text-label-3 opacity-50 cursor-not-allowed") : bayarSet.has("Cash") ? "bg-positive text-white shadow-xs" : "bg-fill text-label-2"}`
-                                            : `h-9 w-9 rounded-full ${locked || rowAny.isPaid === "TIDAK" ? (bayarSet.has("Cash") ? "bg-positive/85 text-white opacity-90 cursor-not-allowed" : "bg-fill text-label-3 opacity-50 cursor-not-allowed") : bayarSet.has("Cash") ? "bg-positive text-white" : "bg-fill text-label-3 hover:text-label-2"}`
+                                            : `h-9 w-9 rounded-full desk:h-5 desk:w-5 ${locked || rowAny.isPaid === "TIDAK" ? (bayarSet.has("Cash") ? "bg-positive/85 text-white opacity-90 cursor-not-allowed" : "bg-fill text-label-3 opacity-50 cursor-not-allowed") : bayarSet.has("Cash") ? "bg-positive text-white" : "bg-fill text-label-3 hover:text-label-2"}`
                                          }`}
                                        >
                                          {bayarSet.has("Cash") ? (
@@ -1677,7 +1677,7 @@ export default function TableEditor<T extends AnyRow>(props: {
                                            className={`inline-flex items-center justify-center transition active:scale-95 ${
                                              isMobile
                                               ? `h-10 min-w-[92px] px-3 rounded-field font-semibold text-subhead desk:h-6 desk:min-w-[68px] desk:text-callout ${locked || rowAny.isPaid === "TIDAK" ? (bayarSet.has("Transfer") ? "bg-tint/85 text-white opacity-90 cursor-not-allowed" : "bg-fill text-label-3 opacity-50 cursor-not-allowed") : bayarSet.has("Transfer") ? "bg-tint text-white shadow-xs" : "bg-fill text-label-2"}`
-                                              : `h-9 w-9 rounded-full ${locked || rowAny.isPaid === "TIDAK" ? (bayarSet.has("Transfer") ? "bg-tint/85 text-white opacity-90 cursor-not-allowed" : "bg-fill text-label-3 opacity-50 cursor-not-allowed") : bayarSet.has("Transfer") ? "bg-tint text-white" : "bg-fill text-label-3 hover:text-label-2"}`
+                                              : `h-9 w-9 rounded-full desk:h-5 desk:w-5 ${locked || rowAny.isPaid === "TIDAK" ? (bayarSet.has("Transfer") ? "bg-tint/85 text-white opacity-90 cursor-not-allowed" : "bg-fill text-label-3 opacity-50 cursor-not-allowed") : bayarSet.has("Transfer") ? "bg-tint text-white" : "bg-fill text-label-3 hover:text-label-2"}`
                                            }`}
                                          >
                                            {bayarSet.has("Transfer") ? (
@@ -1767,7 +1767,7 @@ export default function TableEditor<T extends AnyRow>(props: {
                                           type="button"
                                           disabled={!canResetRow}
                                           onClick={() => setResetConfirm({ type: "row", index: i })}
-                                          className="flex items-center justify-center w-8 hit-44 h-8 rounded-full bg-fill text-label-2 hover:bg-negative/10 hover:text-negative active:scale-90 transition disabled:opacity-35 disabled:pointer-events-none"
+                                          className="flex items-center justify-center w-8 hit-44 h-8 rounded-full bg-fill text-label-2 desk:w-6 desk:h-6 desk:[&>svg]:h-3.5 desk:[&>svg]:w-3.5 hover:bg-negative/10 hover:text-negative active:scale-90 transition disabled:opacity-35 disabled:pointer-events-none"
                                           title="Reset baris ini"
                                           aria-label={`Reset baris ${i + 1}`}
                                         >
@@ -1776,7 +1776,7 @@ export default function TableEditor<T extends AnyRow>(props: {
                                         <button
                                           type="button"
                                           onClick={() => onDeleteRow(i)}
-                                          className="flex items-center justify-center w-8 hit-44 h-8 rounded-full bg-fill text-label-2 hover:bg-negative/15 hover:text-negative active:scale-90 transition"
+                                          className="flex items-center justify-center w-8 hit-44 h-8 rounded-full bg-fill text-label-2 desk:w-6 desk:h-6 desk:[&>svg]:h-3.5 desk:[&>svg]:w-3.5 hover:bg-negative/15 hover:text-negative active:scale-90 transition"
                                           title="Hapus baris ini"
                                         >
                                           <Trash2 size={14} />

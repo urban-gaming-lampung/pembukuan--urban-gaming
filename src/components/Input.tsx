@@ -17,6 +17,8 @@ import { AlertDialog, Button } from "../ui";
 
 
 interface InputProps {
+  /** Tampil di panel kanan desktop (satu kolom, tanpa kartu luar) */
+  panel?: boolean;
   tanggal: string;
   setTanggal: (v: string) => void;
   hari: string;
@@ -70,6 +72,7 @@ function toTimeInputValue(val: string) {
 }
 
 const Input: React.FC<InputProps> = ({
+  panel = false,
   tanggal,
   setTanggal,
   hari,
@@ -391,8 +394,7 @@ const Input: React.FC<InputProps> = ({
   };
 
   // --- STYLES ---
-  const glassPanel =
-    "rounded-card apple-card ring-1 ring-edge shadow-card p-1.5 sm:p-2";
+  const glassPanel = panel ? "" : "rounded-card apple-card ring-1 ring-edge shadow-card p-1.5 sm:p-2";
   const tileBase =
     "group relative flex flex-col justify-center px-3.5 sm:px-4 py-3 sm:py-3.5 rounded-tile apple-tile apple-tile-interactive";
   const focusRing =
@@ -401,16 +403,16 @@ const Input: React.FC<InputProps> = ({
   const labelStyle =
     "text-caption2 font-semibold uppercase tracking-wider text-label-3 mb-1.5 flex items-center gap-1.5";
   const inputStyle =
-    "w-full bg-transparent p-0 text-[16px] sm:text-subhead font-medium text-label placeholder:text-label-3 outline-none border-none ring-0 appearance-none relative z-[1] min-h-[44px]";
+    "w-full bg-transparent p-0 text-[16px] sm:text-subhead font-medium text-label placeholder:text-label-3 outline-none border-none ring-0 appearance-none relative z-[1] min-h-[44px] desk:min-h-[24px] desk:text-body";
 
   return (
     <div className={glassPanel}>
       <div className="flex flex-col gap-1.5">
         {/* --- SECTION 1: DATE & SHIFT --- */}
         <div
-          className={`${tileBase} ${focusRing} flex flex-col md:flex-row items-center justify-between !py-3 sm:!py-3.5 gap-3 md:gap-4`}
+          className={`${tileBase} ${focusRing} flex flex-col ${panel ? "" : "md:flex-row md:gap-4"} items-center justify-between !py-3 sm:!py-3.5 gap-3`}
         >
-          <div className="flex flex-col w-full flex-1 md:pr-4">
+          <div className={`flex flex-col w-full flex-1 ${panel ? "" : "md:pr-4"}`}>
             <label className={labelStyle}>
               <Icons.Calendar />
               <span>Tanggal Pembukuan</span>
@@ -431,7 +433,7 @@ const Input: React.FC<InputProps> = ({
             </div>
           </div>
 
-          <div className="hidden md:block w-px self-stretch bg-sep" />
+          {!panel && <div className="hidden md:block w-px self-stretch bg-sep" />}
 
           <div className="flex flex-col w-full flex-1 relative">
             <label className={labelStyle}>

@@ -1,4 +1,5 @@
 import { NotifikasiWajib } from "./components/common/NotifikasiHp";
+import PembukuanTataLetak from "./components/PembukuanTataLetak";
 import RingkasanPembukuan from "./components/RingkasanPembukuan";
 import { useMemo, useState, useEffect, Suspense, lazy } from "react";
 import DendaTelatSheet from "./components/DendaTelatSheet";
@@ -567,8 +568,9 @@ export default function App() {
                 </Suspense>
               </div>
             ) : (
-              <div className="space-y-5 sm:space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 ease-out fill-mode-both">
-                <div id="section-input">
+              <>
+              <PembukuanTataLetak
+                input={
               <Input
                 tanggal={tanggal} setTanggal={setTanggal} hari={hari} setHari={setHari}
                 shiftPegawai={shiftPegawai} setShiftPegawai={setShiftPegawai}
@@ -602,24 +604,28 @@ export default function App() {
                   return history.some(h2 => h2.tanggal === yStr);
                 })()}
               />
-            </div>
-            
-            <div id="section-rincian" className="space-y-5 sm:space-y-6">
+                }
+                challenge={
               <ChallengeButton
                 isAbsenDone={absenPagi !== "" || isSuperAdminOrOwner}
                 activeGameName={gameConfig ? (GAME_NAMES_ID[gameConfig.activeGame] || gameConfig.activeGame) : ""}
                 onClick={() => setShowChallenge(true)}
               />
+                }
+                catatan={
               <AdminNotes
                 isOwner={isSuperAdminOrOwner}
                 currentUserEmail={user?.email}
                 adminName={user?.email ? user.email.split("@")[0] : "Admin"}
               />
+                }
+                tabel={<>
               {rincianVisibility.harian !== false && <RincianHarian rows={rowsHarian} setRows={setRowsHarian} blank={{ ...blankHarian }} hargaItems={hargaHarian} isMobileTable={isMobileTable} />}
               {rincianVisibility.jajanan !== false && <RincianJajanan rows={rowsJajanan} setRows={setRowsJajanan} blank={{ ...blankJajanan }} hargaItems={hargaJajanan} isMobileTable={isMobileTable} />}
               {rincianVisibility.jasaAks !== false && <RincianJasaAksesoris rows={rowsJasaAks} setRows={setRowsJasaAks} blank={{ ...blankJasaAks }} hargaItems={hargaJasaAks} isMobileTable={isMobileTable} barisNota={barisNotaJasa} notaBarang={notaBarangHari} salesNota={salesNotaHari} />}
               {rincianVisibility.sewa !== false && <RincianSewa rows={rowsSewa} setRows={setRowsSewa} blank={newBlankSewa()} hargaItems={hargaSewa} userEmail={user?.email} isMobileTable={isMobileTable} tanggal={tanggal} waTerakhir={waPenyewaTerakhir} />}
-            </div>
+                </>}
+                keluar={
             <div className="space-y-5 sm:space-y-6">
               {rincianVisibility.pengeluaran !== false && <div id="section-pengeluaran">
                  <RincianPengeluaran 
@@ -641,8 +647,8 @@ export default function App() {
                  />
               </div>}
             </div>
-            
-            <div id="section-rekap">
+                }
+                rekap={
               <RekapPemasukan
                 totalHarian={totalHarian} totalJajanan={totalJajanan}
                 totalJasaAks={totalJasaAks} totalSewa={totalSewa}
@@ -651,7 +657,8 @@ export default function App() {
                 totalPengeluaran={totalPengeluaran}
                 pendapatanBersih={totalPemasukanHarian({ totalHarian, totalJajanan, totalJasaAks, totalSewa }) - totalPengeluaran}
               />
-            </div>
+                }
+                ringkasan={
             <RingkasanPembukuan
               totalHarian={totalHarian} totalJajanan={totalJajanan} totalJasaAks={totalJasaAks} totalSewa={totalSewa}
               totalPengeluaran={totalPengeluaran} totalCash={totalCash} totalTransfer={totalTransfer}
@@ -659,7 +666,8 @@ export default function App() {
               tampil={rincianVisibility}
               tanggal={tanggal}
             />
-            
+                }
+                riwayat={<>
             {isSuperAdminOrOwner && (
               <FilterComp
                 mode={filter} setMode={setFilter} month={filterMonth} setMonth={setFilterMonth}
@@ -682,9 +690,10 @@ export default function App() {
               stokData={appStokData.stokState}
               masterCategories={appStokData.masterCategories}
             />
-            
+                </>}
+              />
             <Reminder />
-              </div>
+              </>
             )}
             <Footer />
           </AppShell>
