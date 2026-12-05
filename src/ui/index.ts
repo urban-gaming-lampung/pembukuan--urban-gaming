@@ -14,6 +14,7 @@ export * from "./controls/Toggle";
 export * from "./controls/SearchField";
 export * from "./controls/Field";
 export * from "./controls/Stepper";
+export * from "./controls/PickerRow";
 
 export * from "./presentations/Sheet";
 export * from "./presentations/AlertDialog";

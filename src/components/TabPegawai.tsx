@@ -15,6 +15,8 @@ import { tanggalHariKerja, toLocalYmd } from "../lib/dateLocal";
 import { rpShort, rupiah, toInt, formatRibuanInput } from "../lib/format";
 import { Amount, Button, Card, EmptyState, Eyebrow, Footnote, IconBadge, kartu, konfirmasi, LineItem, LineList, ListGroup, Notice, notify, Pill, SectionHeader, SubTabs, TileValue, UserAvatar } from "../ui";
 import { ongkirPengantarTersimpan } from "../lib/sewa";
+import { buatCekLewatGaji, kumpulkanOngkir, ringkasOngkir } from "../lib/ongkirBayar";
+import { OngkirPegawaiSheet, StatusOngkir, pembayaranBerlaku, usePembayaranOngkir } from "./OngkirBayar";
 
 // === Helper tampilan & gaji (SSOT dashboard pegawai) ===
 const namaPegawai = (email: string) => String(email || "").split("@")[0];
@@ -909,61 +911,42 @@ export default function TabPegawai({ history = [], isOwner = false }: { history?
       });
   }, [pegawaiData]);
 
+  // Ongkir antar per pegawai per tanggal (SSOT dengan status bayar ongkir)
+  const pembayaranOngkir = usePembayaranOngkir({ aktif: isOwner });
+  const [ongkirSheetEmail, setOngkirSheetEmail] = useState<string | null>(null);
+  const cekLewatGaji = useMemo(
+    () =>
+      buatCekLewatGaji({
+        masukGajiSekarang: Boolean(ongkirConfig?.masukGaji),
+        cutoffDay: getEmployeeCutoff,
+        records: (email) => ((gaji.find((g: any) => String(g.id).toLowerCase().trim() === email) as any)?.records as any[]) || [],
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [ongkirConfig?.masukGaji, gaji, usersProfile, absenConfig]
+  );
+  const petaOngkir = useMemo(
+    () => kumpulkanOngkir(history, { dari: ongkirStart, sampai: ongkirEnd, abaikan: isPegawaiNonaktif, lewatGaji: cekLewatGaji }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [history, ongkirStart, ongkirEnd, usersProfile, isUsersLoaded, cekLewatGaji]
+  );
+
   // Memoized delivery fee (ongkir) report by date range
   const ongkirReport = useMemo(() => {
-     const map = new Map<string, number>();
-     history.forEach((h) => {
-        if (!h.tanggal) return;
-        if (h.tanggal < ongkirStart || h.tanggal > ongkirEnd) return;
-
-        if (Array.isArray(h.rowsSewa)) {
-            h.rowsSewa.forEach((r: any) => {
-                if (r.isOngkir === "YA" && r._ongkir && r.diantarOleh) {
-                    const email = r.diantarOleh.toLowerCase().trim();
-                    if (isPegawaiNonaktif(email)) return;
-                    const nominalAsli = toInt(r._ongkir);
-
-                    let amount = nominalAsli;
-                    if (r._isNewOngkirSystem) {
-                        amount = ongkirPengantarTersimpan(r) ?? nominalAsli;
-                    }
-                    map.set(email, (map.get(email) || 0) + amount);
-                }
-            });
-        }
-
-        if (Array.isArray(h.rowsHarian)) {
-            h.rowsHarian.forEach((r: any) => {
-                if (r._ongkir && r.diantarOleh) {
-                    const email = r.diantarOleh.toLowerCase().trim();
-                    if (isPegawaiNonaktif(email)) return;
-                    const nominalAsli = toInt(r._ongkir);
-
-                    if (nominalAsli > 0) {
-                        let amount = nominalAsli;
-                        if (r._isNewOngkirSystem) {
-                            amount = ongkirPengantarTersimpan(r) ?? nominalAsli;
-                        }
-                        map.set(email, (map.get(email) || 0) + amount);
-                    }
-                }
-            });
-        }
-     });
-
-     return Array.from(map.entries())
-       .filter(([email]) => !isPegawaiNonaktif(email))
-       .map(([email, total]) => {
+     return Array.from(petaOngkir.entries())
+       .map(([email, hari]) => {
          const profile = usersProfile.find(u => u.id.toLowerCase().trim() === email);
+         const ring = ringkasOngkir(hari, pembayaranBerlaku(pembayaranOngkir, email));
          return {
              email,
              name: email.split("@")[0],
-             total,
+             total: ring.total,
+             ring,
              photoUrl: profile?.photoUrl || null,
              profileColor: profile?.profileColor || "#0088FF"
          };
      }).sort((a, b) => b.total - a.total);
-  }, [history, ongkirStart, ongkirEnd, usersProfile, isUsersLoaded]);
+  }, [petaOngkir, pembayaranOngkir, usersProfile]);
+  const totalBelumOngkir = ongkirReport.reduce((a, x) => a + x.ring.belum, 0);
 
   // Never delete financial history based on missing/cached user profiles.
 
@@ -1599,23 +1582,54 @@ export default function TabPegawai({ history = [], isOwner = false }: { history?
           ) : (
             <Card flush>
               {ongkirReport.map((item) => (
-                <div key={item.email} className="group/row flex items-center gap-3 pl-4 pr-4">
+                <button
+                  key={item.email}
+                  type="button"
+                  onClick={() => setOngkirSheetEmail(item.email)}
+                  className="group/row flex w-full items-center gap-3 pl-4 pr-3 text-left transition-colors active:bg-fill"
+                >
                   <UserAvatar photoUrl={item.photoUrl} email={item.email} name={item.name} profileColor={item.profileColor} size="md" />
                   <div className="flex min-h-[56px] min-w-0 flex-1 items-center justify-between gap-3 border-b border-sep py-2.5">
-                    <span className="truncate text-callout font-medium capitalize text-label">{item.name}</span>
-                    <span className="shrink-0 text-subhead font-semibold tabular-nums text-label">{rupiah(item.total)}</span>
+                    <span className="min-w-0">
+                      <span className="block truncate text-callout font-medium capitalize text-label">{item.name}</span>
+                      <span className="block truncate text-caption text-label-2"><StatusOngkir ring={item.ring} /></span>
+                    </span>
+                    <span className="flex shrink-0 items-center gap-1.5">
+                      <span className="text-subhead font-semibold tabular-nums text-label">{rupiah(item.total)}</span>
+                      <ChevronRight className="h-4 w-4 text-label-3" aria-hidden />
+                    </span>
                   </div>
-                </div>
+                </button>
               ))}
               <div className="flex items-center justify-between gap-3 px-4 py-3.5">
                 <div className="min-w-0">
                   <div className="text-subhead font-semibold text-label">Total ongkir</div>
                   <div className="truncate text-caption text-label-2">{fmtTgl(ongkirStart)} – {fmtTgl(ongkirEnd)}</div>
                 </div>
-                <Amount value={totalOngkirRentang} size="headline" />
+                <div className="text-right">
+                  <Amount value={totalOngkirRentang} size="headline" />
+                  {totalBelumOngkir > 0 && <div className="text-caption tabular-nums text-warning">Belum dibayar {rupiah(totalBelumOngkir)}</div>}
+                </div>
               </div>
             </Card>
           )}
+          {(() => {
+            const item = ongkirReport.find((x) => x.email === ongkirSheetEmail);
+            if (!item) return null;
+            return (
+              <OngkirPegawaiSheet
+                open
+                onClose={() => setOngkirSheetEmail(null)}
+                nama={item.name}
+                email={item.email}
+                dari={ongkirStart}
+                sampai={ongkirEnd}
+                ring={item.ring}
+                riwayat={pembayaranOngkir.filter((b) => b.email === item.email)}
+                bolehUbah={isOwner}
+              />
+            );
+          })()}
         </>
       )}
 

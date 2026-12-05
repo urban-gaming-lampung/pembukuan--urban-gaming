@@ -63,6 +63,27 @@ service cloud.firestore {
     // ==========================================
     // Aturan Database Gaji (Krusial: Anti-Manipulasi Karyawan)
     // ==========================================
+    // Status bayar ongkir antar pegawai (hanya status, bukan transaksi keuangan).
+    // Owner / super admin menandai; pegawai hanya membaca miliknya. Tidak dihapus: dibatalkan = isi dibatalkanAt.
+    match /ongkir_pembayaran/{id} {
+      allow read: if isSalaryAdmin()
+        || (isUrbanStaff() && isOwnEmail(resource.data.email));
+      allow create: if isSalaryAdmin()
+        && request.resource.data.keys().hasAll(['email', 'dari', 'sampai', 'rincian', 'nominal', 'metode', 'dibayarAt', 'dibayarOleh'])
+        && request.resource.data.email is string
+        && request.resource.data.email == request.resource.data.email.lower()
+        && request.resource.data.rincian is map
+        && request.resource.data.nominal is number
+        && request.resource.data.nominal > 0
+        && request.resource.data.metode in ['transfer', 'cash']
+        && !('dibatalkanAt' in request.resource.data);
+      allow update: if isSalaryAdmin()
+        && !('dibatalkanAt' in resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['dibatalkanAt', 'dibatalkanOleh'])
+        && request.resource.data.dibatalkanAt is number;
+      allow delete: if false;
+    }
+
     match /gaji_pegawai/{email} {
       allow read: if isUrbanStaff();
       // Revision checks reject old application versions that replace salary arrays.

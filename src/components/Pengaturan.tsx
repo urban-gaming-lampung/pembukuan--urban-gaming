@@ -1,4 +1,6 @@
 import React, { useMemo, useState, useEffect, useRef } from "react";
+import { buatCekLewatGaji } from "../lib/ongkirBayar";
+import { OngkirSayaCard } from "./OngkirBayar";
 import { getAplikasiWa, isAndroid, setAplikasiWa, type AplikasiWa } from "../lib/wa";
 import { gajiBersih } from "../lib/gajiBuku";
 import { KartuIkuKaryawan } from "./KesejahteraanGaji";
@@ -64,7 +66,7 @@ import {
   Pill,
   SectionHeader,
   SelectField,
-  SubTabs,
+  PickerRow,
   TextField,
   Toast,
   Toggle,
@@ -602,6 +604,22 @@ const Pengaturan: React.FC<Props> = ({
   // listener supaya perubahan `history` tidak membuat 3 listener berlangganan ulang terus-menerus.
   const gajiSrcRef = React.useRef<{ data: any; logs: any[]; uDoc: any }>({ data: { records: [] }, logs: [], uDoc: {} });
   const recomputeGajiRef = React.useRef<() => void>(() => {});
+  // Aturan "lewat gaji" untuk status bayar ongkir di Gaji Saya (sama dengan menu Pegawai › Gaji)
+  const cekLewatGajiSaya = React.useMemo(
+    () =>
+      buatCekLewatGaji({
+        masukGajiSekarang: Boolean(ongkirConfig?.masukGaji),
+        cutoffDay: () => {
+          const u = gajiSrcRef.current.uDoc;
+          return typeof u?.tanggalMulaiHitung === "number" && u.tanggalMulaiHitung >= 1 && u.tanggalMulaiHitung <= 31
+            ? u.tanggalMulaiHitung
+            : Number(absenConfig?.tanggalMulaiHitung) || 1;
+        },
+        records: () => (Array.isArray(gajiKu?.records) ? gajiKu.records : []),
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [ongkirConfig?.masukGaji, gajiKu, absenConfig]
+  );
   useEffect(() => {
     if (open && userEmail && !isOwner) {
       const emailTrimmed = userEmail.toLowerCase().trim();
@@ -1100,6 +1118,7 @@ const Pengaturan: React.FC<Props> = ({
       {tab === "gaji" && !isOwner && (
         <div className="space-y-5">
           <KartuIkuKaryawan iku={(gajiKu as any)?.iku} record={gajiKu?.records?.find((r: any) => normalizeBulanTahun(r.bulanTahun) === (gajiKu as any)?.iku?.bulan)} />
+          {userEmail && <OngkirSayaCard history={history} email={userEmail} lewatGaji={cekLewatGajiSaya} />}
           <IOSGroup title="Gaji Saya">
             <div className="p-5">
               {(!gajiKu || !gajiKu.records || gajiKu.records.length === 0) ? (
@@ -1338,45 +1357,30 @@ const Pengaturan: React.FC<Props> = ({
             </SettingRow>
           </IOSGroup>
 
-          <IOSGroup title="Pengaturan Tabel & Kualitas">
-            <SettingRow>
-              <div className="space-y-0.5 min-w-0">
-                <div className="text-callout font-medium text-label">Mode Tabel Rincian</div>
-                <div className="text-caption text-label-2">Kartu: daftar ringkas, ketuk untuk ubah</div>
-              </div>
-              <div className="w-44 shrink-0">
-                <SubTabs<"Lama" | "Baru">
-                  size="sm"
-                  ariaLabel="Mode Tabel Rincian"
-                  value={tableMode}
-                  onChange={(val) => runOrAlert(() => onTableModeChange?.(val))}
-                  options={[
-                    { key: "Lama", label: "Klasik" },
-                    { key: "Baru", label: "Kartu" },
-                  ]}
-                />
-              </div>
-            </SettingRow>
+          <IOSGroup
+            title="Pengaturan Tabel & Kualitas"
+            footer={isOwner ? "PDF HD memuat semua foto & rincian; Low lebih ringan untuk dikirim lewat WhatsApp." : undefined}
+          >
+            <PickerRow<"Lama" | "Baru">
+              title="Mode tabel rincian"
+              value={tableMode}
+              onChange={(val) => runOrAlert(() => onTableModeChange?.(val))}
+              options={[
+                { key: "Lama", label: "Klasik", desc: "Tabel lengkap seperti spreadsheet" },
+                { key: "Baru", label: "Kartu", desc: "Daftar ringkas, ketuk baris untuk ubah" },
+              ]}
+            />
 
             {isOwner && (
-              <SettingRow>
-                <div className="space-y-0.5 min-w-0">
-                  <div className="text-callout font-medium text-label">Mode Export PDF</div>
-                  <div className="text-caption text-label-2">HD (lengkap) atau Low (hemat &amp; ringkas)</div>
-                </div>
-                <div className="w-44 shrink-0">
-                  <SubTabs<ImageQuality>
-                    size="sm"
-                    ariaLabel="Kualitas Gambar"
-                    value={kualitasGambar}
-                    onChange={(val) => runOrAlert(() => onKualitasGambarChange?.(val))}
-                    options={[
-                      { key: "Tinggi", label: "HD" },
-                      { key: "Hemat", label: "Low" },
-                    ]}
-                  />
-                </div>
-              </SettingRow>
+              <PickerRow<ImageQuality>
+                title="Mode export PDF"
+                value={kualitasGambar}
+                onChange={(val) => runOrAlert(() => onKualitasGambarChange?.(val))}
+                options={[
+                  { key: "Tinggi", label: "HD", desc: "Lengkap, kualitas tinggi" },
+                  { key: "Hemat", label: "Low", desc: "Hemat & ringkas" },
+                ]}
+              />
             )}
           </IOSGroup>
 
@@ -2360,27 +2364,16 @@ const PilihanAplikasiWa = () => {
           : "Pilihan aplikasi hanya berlaku di Android. Di iPhone, WhatsApp dibuka lewat link wa.me."
       }
     >
-      <SettingRow>
-        <div className="space-y-0.5 min-w-0">
-          <div className="text-callout font-medium text-label">Buka chat pakai</div>
-          <div className="text-caption text-label-2">
-            {app === "bisnis" ? "WhatsApp Business" : app === "biasa" ? "WhatsApp biasa" : "Ikuti pilihan HP"}
-          </div>
-        </div>
-        <div className="w-48 shrink-0">
-          <SubTabs<AplikasiWa>
-            size="sm"
-            ariaLabel="Aplikasi WhatsApp"
-            value={app}
-            onChange={(v) => { setApp(v); setAplikasiWa(v); }}
-            options={[
-              { key: "bisnis", label: "Bisnis" },
-              { key: "biasa", label: "Biasa" },
-              { key: "otomatis", label: "Default" },
-            ]}
-          />
-        </div>
-      </SettingRow>
+      <PickerRow<AplikasiWa>
+        title="Buka chat pakai"
+        value={app}
+        onChange={(v) => { setApp(v); setAplikasiWa(v); }}
+        options={[
+          { key: "bisnis", label: "WhatsApp Business" },
+          { key: "biasa", label: "WhatsApp" },
+          { key: "otomatis", label: "Ikuti HP", desc: "HP yang memilih aplikasinya" },
+        ]}
+      />
     </IOSGroup>
   );
 };
