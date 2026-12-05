@@ -70,6 +70,8 @@ const KolomSaran: React.FC<{
   const [buka, setBuka] = useState(false);
   const [sorot, setSorot] = useState(0);
   const tutupTimer = useRef<number>();
+  const wadah = useRef<HTMLDivElement>(null);
+  const [posisi, setPosisi] = useState<{ left: number; width: number } | null>(null);
   const daftar = saran.filter((s) => s.toLowerCase() !== value.trim().toLowerCase()).slice(0, 8);
   useEffect(() => setSorot(0), [value, buka]);
 
@@ -77,7 +79,7 @@ const KolomSaran: React.FC<{
     return (
       <div className="min-w-0">
         <TextField label={label} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} autoComplete="off" />
-        {saran.length > 0 && (
+        {saran.length > 0 && !(saran.length === 1 && saran[0].toLowerCase() === value.trim().toLowerCase()) && (
           <div className="-mx-4 mt-2 flex gap-1.5 overflow-x-auto px-4 no-scrollbar sm:-mx-5 sm:px-5">
             {saran.slice(0, 20).map((s) => {
               const on = aktif?.(s);
@@ -101,8 +103,15 @@ const KolomSaran: React.FC<{
   }
 
   const pilih = (s: string) => { onPilih(s); setBuka(false); };
+  // Menu saran tepat selebar kolom isian (kolom kanan form macOS)
+  useEffect(() => {
+    if (!buka || !wadah.current) return;
+    const f = wadah.current.querySelector("input")?.parentElement?.getBoundingClientRect();
+    const w = wadah.current.getBoundingClientRect();
+    if (f) setPosisi({ left: f.left - w.left, width: f.width });
+  }, [buka]);
   return (
-    <div className="relative min-w-0">
+    <div ref={wadah} className="relative min-w-0">
       <TextField
         label={label}
         value={value}
@@ -138,7 +147,8 @@ const KolomSaran: React.FC<{
       {buka && daftar.length > 0 && (
         <ul
           role="listbox"
-          className="absolute right-0 z-30 mt-1 max-h-56 w-[calc(70%-12px)] min-w-[160px] overflow-y-auto rounded-lg bg-surface/95 p-1 shadow-float ring-1 ring-edge backdrop-blur-xl"
+          style={posisi ? { left: posisi.left, width: posisi.width } : undefined}
+          className="absolute right-0 z-30 mt-1 max-h-56 overflow-y-auto rounded-lg bg-surface/95 p-1 shadow-float ring-1 ring-edge backdrop-blur-xl"
           onMouseDown={(e) => { e.preventDefault(); window.clearTimeout(tutupTimer.current); }}
         >
           {daftar.map((s, i) => (
@@ -495,7 +505,7 @@ const InputTransaksi: React.FC<{
     <fieldset disabled={saving} className="space-y-4 desk:space-y-2.5">
       <TextField
         label="Nominal"
-        size="lg"
+        size={mac ? "md" : "lg"}
         inputMode="numeric"
         autoFocus={!editingId && !mac}
         value={form.harga === "" ? "" : formatRibuanInput(form.harga, { allowZero: true })}
@@ -737,7 +747,7 @@ const InputTransaksi: React.FC<{
     <>
       <div className="flex items-center gap-2">
         {segmen}
-        <IconButton label={`Tambah ${labelKecil}`} variant="filled" size="lg" onClick={baru}>
+        <IconButton label={`Tambah ${labelKecil}`} variant="filled" size="lg" onClick={baru} className="!h-[54px] !w-[54px]">
           <Plus />
         </IconButton>
       </div>
