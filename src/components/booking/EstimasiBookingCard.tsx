@@ -48,7 +48,9 @@ const EstimasiBookingCard: React.FC<{
   now: number;
   loading?: boolean;
   onPilihBooking: (bookingId: string) => void;
-}> = ({ bookings, sewaTable, now, loading, onPilihBooking }) => {
+  /** Tampil di panel kanan desktop (satu kolom) */
+  panel?: boolean;
+}> = ({ bookings, sewaTable, now, loading, onPilihBooking, panel = false }) => {
   const [rentang, setRentang] = useState<RentangEstimasiBooking>("SEMUA");
   const [bukaRincian, setBukaRincian] = useState(false);
 
@@ -63,7 +65,7 @@ const EstimasiBookingCard: React.FC<{
     <>
       <Card variant="hero" accent="green">
         {/* Header: Identitas + Lencana Super Admin + Segmented Filter iOS 27 */}
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className={cx("flex flex-col gap-3", !panel && "sm:flex-row sm:items-center sm:justify-between")}>
           <div className="flex min-w-0 items-center gap-3">
             <IconBadge color="green">
               <Wallet />
@@ -83,7 +85,7 @@ const EstimasiBookingCard: React.FC<{
             </div>
           </div>
 
-          <div className="w-full sm:w-auto sm:min-w-[272px] shrink-0">
+          <div className={cx("w-full shrink-0", !panel && "sm:w-auto sm:min-w-[272px]")}>
             <SubTabs<RentangEstimasiBooking>
               size="sm"
               ariaLabel="Rentang estimasi pendapatan booking"
@@ -100,8 +102,8 @@ const EstimasiBookingCard: React.FC<{
         </div>
 
         {/* Konten Utama: Hero Nominal (Kiri) + Nested StatTiles & SplitBar (Kanan) */}
-        <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-center">
-          <div className="lg:col-span-5 space-y-1.5">
+        <div className={cx("mt-4 grid grid-cols-1 gap-4", !panel && "lg:grid-cols-12 lg:items-center")}>
+          <div className={cx("space-y-1.5", !panel && "lg:col-span-5")}>
             <Eyebrow>Potensi total</Eyebrow>
             <div className="min-h-[40px] flex items-center">
               <Amount value={ringkas.totalEstimasi} size="display" fitAt={14} />
@@ -135,12 +137,12 @@ const EstimasiBookingCard: React.FC<{
             )}
           </div>
 
-          <div className="lg:col-span-7 space-y-3">
+          <div className={cx("space-y-3", !panel && "lg:col-span-7")}>
             <div className="grid grid-cols-2 gap-2.5">
               <StatTile
                 accent="green"
                 dot={MARK.masuk}
-                label="DP sudah masuk"
+                label="DP masuk"
                 value={<Amount value={ringkas.dpMasuk} size="headline" fitAt={13} />}
                 sub={
                   ringkas.dpCount > 0
@@ -153,7 +155,7 @@ const EstimasiBookingCard: React.FC<{
               <StatTile
                 accent="blue"
                 dot={MARK.transfer}
-                label="Sisa saat ambil"
+                label="Sisa ambil"
                 value={<Amount value={ringkas.sisaPelunasan} size="headline" fitAt={13} />}
                 sub={ringkas.sisaPelunasan > 0 ? "Potensi pelunasan" : "Sudah lunas DP"}
                 onClick={ringkas.jumlahBooking > 0 ? () => setBukaRincian(true) : undefined}
@@ -215,7 +217,7 @@ const EstimasiBookingCard: React.FC<{
               />
               <LineItem
                 dot={MARK.masuk}
-                label="DP sudah masuk"
+                label="DP masuk"
                 note={ringkas.dpCount > 0 ? `${ringkas.dpCount} booking` : "Belum ada"}
                 value={<Amount value={ringkas.dpMasuk} tone={ringkas.dpMasuk > 0 ? "positive" : "neutral"} />}
               />

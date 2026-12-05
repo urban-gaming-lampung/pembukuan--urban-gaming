@@ -15,16 +15,23 @@ export const FieldLabel: React.FC<{
 }> = ({ htmlFor, required, children, className }) => (
   <label
     htmlFor={htmlFor}
-    className={cx("mb-1.5 block text-caption font-semibold uppercase tracking-[0.06em] text-label-2", className)}
+    className={cx(
+      "mb-1.5 block text-caption font-semibold uppercase tracking-[0.06em] text-label-2",
+      "desk:mb-0 desk:text-right desk:text-callout desk:font-normal desk:normal-case desk:tracking-normal desk:text-label",
+      className
+    )}
   >
     {children}
     {required && <span className="ml-0.5 text-negative">*</span>}
   </label>
 );
 
+/** macOS 27 Forms: label di kolom kiri (rata kanan), kontrol di kanan. iOS: label di atas. */
+const BARIS_FORM_MAC = "desk:grid desk:grid-cols-[minmax(88px,30%)_minmax(0,1fr)] desk:items-center desk:gap-x-3 desk:gap-y-0.5";
+
 const FIELD_HEIGHT = {
-  md: "h-11",
-  lg: "h-[52px]",
+  md: "h-11 desk:h-[26px]",
+  lg: "h-[52px] desk:h-7",
 } as const;
 
 export const TextField: React.FC<
@@ -56,7 +63,7 @@ export const TextField: React.FC<
   const autoId = React.useId();
   const fieldId = id ?? autoId;
   return (
-    <div className={cx("min-w-0", wrapperClassName)}>
+    <div className={cx("min-w-0", Boolean(label) && BARIS_FORM_MAC, wrapperClassName)}>
       {label && (
         <FieldLabel htmlFor={fieldId} required={required}>
           {label}
@@ -64,7 +71,7 @@ export const TextField: React.FC<
       )}
       <div
         className={cx(
-          "flex items-center gap-2 rounded-field bg-fill px-3.5 ring-1 ring-inset transition",
+          "flex items-center gap-2 rounded-field bg-fill px-3.5 ring-1 ring-inset transition desk:rounded-md desk:bg-surface desk:px-2",
           FIELD_HEIGHT[size],
           error
             ? "ring-negative/60 focus-within:bg-surface focus-within:ring-2 focus-within:ring-negative/50"
@@ -79,16 +86,16 @@ export const TextField: React.FC<
           aria-invalid={error ? true : undefined}
           {...rest}
           className={cx(
-            "min-w-0 flex-1 bg-transparent text-[16px] sm:text-callout text-label placeholder:text-label-3 focus:outline-none disabled:cursor-not-allowed",
+            "min-w-0 flex-1 bg-transparent text-[16px] sm:text-callout desk:text-body text-label placeholder:text-label-3 focus:outline-none disabled:cursor-not-allowed",
             inputClassName
           )}
         />
         {rightElement && <div className="shrink-0">{rightElement}</div>}
       </div>
       {error ? (
-        <p className="mt-1 text-caption font-medium text-negative">{error}</p>
+        <p className="mt-1 text-caption font-medium text-negative desk:col-start-2">{error}</p>
       ) : hint ? (
-        <p className="mt-1 text-caption text-label-2">{hint}</p>
+        <p className="mt-1 text-caption text-label-2 desk:col-start-2">{hint}</p>
       ) : null}
     </div>
   );
@@ -120,7 +127,7 @@ export const SelectField: React.FC<
   const autoId = React.useId();
   const fieldId = id ?? autoId;
   return (
-    <div className={cx("min-w-0", wrapperClassName)}>
+    <div className={cx("min-w-0", Boolean(label) && BARIS_FORM_MAC, wrapperClassName)}>
       {label && (
         <FieldLabel htmlFor={fieldId} required={required}>
           {label}
@@ -128,7 +135,7 @@ export const SelectField: React.FC<
       )}
       <div
         className={cx(
-          "relative flex items-center rounded-field bg-fill ring-1 ring-inset transition",
+          "relative flex items-center rounded-field bg-fill ring-1 ring-inset transition desk:rounded-md desk:bg-surface",
           FIELD_HEIGHT[size],
           error
             ? "ring-negative/60 focus-within:bg-surface focus-within:ring-2 focus-within:ring-negative/50"
@@ -142,7 +149,7 @@ export const SelectField: React.FC<
           aria-invalid={error ? true : undefined}
           {...rest}
           className={cx(
-            "h-full w-full appearance-none bg-transparent pl-3.5 pr-9 text-[16px] sm:text-callout font-medium text-label focus:outline-none disabled:cursor-not-allowed",
+            "h-full w-full appearance-none bg-transparent pl-3.5 pr-9 text-[16px] sm:text-callout desk:text-body desk:pl-2 desk:pr-7 desk:font-normal font-medium text-label focus:outline-none disabled:cursor-not-allowed",
             selectClassName
           )}
         >
@@ -154,9 +161,9 @@ export const SelectField: React.FC<
         />
       </div>
       {error ? (
-        <p className="mt-1 text-caption font-medium text-negative">{error}</p>
+        <p className="mt-1 text-caption font-medium text-negative desk:col-start-2">{error}</p>
       ) : hint ? (
-        <p className="mt-1 text-caption text-label-2">{hint}</p>
+        <p className="mt-1 text-caption text-label-2 desk:col-start-2">{hint}</p>
       ) : null}
     </div>
   );
@@ -186,7 +193,7 @@ export const TextAreaField: React.FC<
   const autoId = React.useId();
   const fieldId = id ?? autoId;
   return (
-    <div className={cx("min-w-0", wrapperClassName)}>
+    <div className={cx("min-w-0", Boolean(label) && BARIS_FORM_MAC, wrapperClassName)}>
       {label && (
         <FieldLabel htmlFor={fieldId} required={required}>
           {label}
@@ -198,16 +205,16 @@ export const TextAreaField: React.FC<
         aria-invalid={error ? true : undefined}
         {...rest}
         className={cx(
-          "w-full rounded-field bg-fill px-3.5 py-2.5 text-[16px] sm:text-callout text-label placeholder:text-label-3 ring-1 ring-inset transition focus:bg-surface focus:outline-none focus:ring-2 disabled:opacity-50",
+          "w-full rounded-field bg-fill px-3.5 py-2.5 text-[16px] sm:text-callout text-label placeholder:text-label-3 ring-1 ring-inset transition focus:bg-surface focus:outline-none focus:ring-2 disabled:opacity-50 desk:rounded-md desk:bg-surface desk:px-2 desk:py-1.5 desk:text-body",
           error ? "ring-negative/60 focus:ring-negative/50" : "ring-edge/70 focus:ring-tint/40",
           className,
           textareaClassName
         )}
       />
       {error ? (
-        <p className="mt-1 text-caption font-medium text-negative">{error}</p>
+        <p className="mt-1 text-caption font-medium text-negative desk:col-start-2">{error}</p>
       ) : hint ? (
-        <p className="mt-1 text-caption text-label-2">{hint}</p>
+        <p className="mt-1 text-caption text-label-2 desk:col-start-2">{hint}</p>
       ) : null}
     </div>
   );

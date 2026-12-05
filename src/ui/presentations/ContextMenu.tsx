@@ -182,3 +182,43 @@ export function ContextMenu({
 }
 
 export default ContextMenu;
+
+/** Tombol "⋯" / pull-down: membuka menu di bawah tombol (aksi tambahan & berbahaya). */
+export function MenuButton({
+  items,
+  children,
+  label,
+  className,
+  disabled,
+}: {
+  items: MenuEntry[];
+  children: React.ReactNode;
+  label: string;
+  className?: string;
+  disabled?: boolean;
+}) {
+  const [titik, setTitik] = useState<{ x: number; y: number } | null>(null);
+  return (
+    <>
+      <button
+        type="button"
+        aria-label={label}
+        title={label}
+        aria-haspopup="menu"
+        aria-expanded={!!titik}
+        disabled={disabled}
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          setTitik(titik ? null : { x: r.left, y: r.bottom + 4 });
+        }}
+        className={cx(
+          "flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-fill text-label transition-colors hover:brightness-95 disabled:opacity-40 desk:h-7 desk:w-7 [&>svg]:h-[18px] [&>svg]:w-[18px] desk:[&>svg]:h-4 desk:[&>svg]:w-4",
+          className
+        )}
+      >
+        {children}
+      </button>
+      {titik && <MenuMelayang x={titik.x} y={titik.y} label={label} items={items} onClose={() => setTitik(null)} />}
+    </>
+  );
+}

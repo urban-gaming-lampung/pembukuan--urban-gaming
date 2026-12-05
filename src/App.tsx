@@ -490,6 +490,7 @@ export default function App() {
                 userProfilePic={userProfilePic || undefined}
                 activeUsers={activeUsers}
                 hasPOSUpdate={hasPOSUpdate}
+                aksiPembukuan={activeTab === "USAHA RENTAL"}
               />
             }
             floatingTopBar

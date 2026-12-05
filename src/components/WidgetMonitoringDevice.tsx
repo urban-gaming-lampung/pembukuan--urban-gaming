@@ -1124,7 +1124,7 @@ const WidgetMonitoringDevice: React.FC<WidgetMonitoringDeviceProps> = ({ isOwner
                   } origin-center shrink-0 my-[-25px] sm:my-0`}>
                     <div
                       ref={stickerPreviewRef}
-                      className={`flex ${genType === "stik_ps4" || genType === "stik_ps3" ? "flex-row" : "flex-col"} items-center justify-between ${
+                      className={`keep-case flex ${genType === "stik_ps4" || genType === "stik_ps3" ? "flex-row" : "flex-col"} items-center justify-between ${
                         genType === "stik_ps4" ? "p-2.5" : (genType === "stik_ps3" ? "p-3.5" : "p-6")
                       } relative select-none shadow-2xl`}
                       style={{
@@ -1824,6 +1824,7 @@ const WidgetMonitoringDevice: React.FC<WidgetMonitoringDeviceProps> = ({ isOwner
             <div 
               key={pageIdx} 
               id={`pdf-page-${pageIdx}`}
+              data-keep-case
               style={{
                 width: "1588px",
                 height: "2246px",

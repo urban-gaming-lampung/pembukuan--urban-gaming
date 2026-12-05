@@ -44,7 +44,7 @@ export const Button: React.FC<
       "inline-flex select-none items-center justify-center gap-1.5 transition-[opacity,background-color,transform] duration-150 disabled:pointer-events-none disabled:opacity-40 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-tint/35 [&>svg]:h-4 [&>svg]:w-4",
       VARIAN_TOMBOL[variant],
       UKURAN_TOMBOL[size],
-      block && "w-full",
+      block && "w-full desk:w-auto",
       className
     )}
   >

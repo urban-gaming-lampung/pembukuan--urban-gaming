@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { BellRing, Check, CheckCircle2, Copy, MessageCircle, Pencil, Play, RotateCcw, Trash2 } from "lucide-react";
-import { Button, Footnote, LineItem, LineList, ListGroup, Notice, Pill, Sheet, SubTabs, TextField, konfirmasi, notify, type Nada } from "../../ui";
+import { BellRing, Check, CheckCircle2, Copy, MessageCircle, MoreHorizontal, Pencil, Play, RotateCcw, Trash2 } from "lucide-react";
+import { Button, Footnote, LineItem, LineList, ListGroup, MenuButton, Notice, Pill, Sheet, SubTabs, TextField, konfirmasi, notify, useDesktopMac, type Nada } from "../../ui";
 import { UploadTransferProof } from "../TableEditor";
 import { rupiah } from "../../lib/format";
 import { auth } from "../../lib/firebase";
@@ -64,6 +64,7 @@ const BookingDetailSheet: React.FC<{
   onUrungkan: (b: BookingSewa) => Promise<boolean>;
 }> = ({ booking: b, onClose, bolehHapus, bookings, berjalan, kapasitas, sewaTable, onUbah, onMulaiSewa, onDpHangus, onUrungkan }) => {
   const [modeBatal, setModeBatal] = useState(false);
+  const mac = useDesktopMac();
   const [alasan, setAlasan] = useState("");
   const [nasibDp, setNasibDp] = useState<"" | "HANGUS" | "KEMBALI">("");
   const [sibuk, setSibuk] = useState(false);
@@ -318,7 +319,30 @@ const BookingDetailSheet: React.FC<{
         )}
 
         {/* ---- Aksi */}
-        {bisaAksi && !modeBatal && (
+        {bisaAksi && !modeBatal && mac && (
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <MenuButton
+              label="Aksi lain"
+              disabled={sibuk}
+              items={[
+                { label: tersalin ? "Format tersalin" : "Salin format", icon: tersalin ? <Check /> : <Copy />, onSelect: salinFormat },
+                ...(b.status === "BARU" ? [{ label: "Tandai pasti jadi", icon: <CheckCircle2 />, onSelect: tandaiPasti }] : []),
+                "separator" as const,
+                { label: "Batalkan booking…", destructive: true, onSelect: () => setModeBatal(true) },
+                ...(bolehHapus ? [{ label: "Hapus booking…", icon: <Trash2 />, destructive: true, onSelect: hapus }] : []),
+              ]}
+            >
+              <MoreHorizontal />
+            </MenuButton>
+            <Button variant="gray" icon={<Pencil />} onClick={() => onUbah(b)} disabled={sibuk}>
+              Ubah
+            </Button>
+            <Button variant="filled" icon={<Play />} onClick={mulai} loading={sibuk}>
+              Mulai sewa
+            </Button>
+          </div>
+        )}
+        {bisaAksi && !modeBatal && !mac && (
           <div className="space-y-2.5">
             <Button variant="filled" size="lg" block icon={<Play />} onClick={mulai} loading={sibuk}>
               Mulai sewa
@@ -408,7 +432,7 @@ const BookingDetailSheet: React.FC<{
           {b.sumber === "WA" ? " · dari pesan WhatsApp" : ""}
         </Footnote>
 
-        {bolehHapus && (
+        {bolehHapus && !(mac && bisaAksi && !modeBatal) && (
           <Button variant="destructive" block icon={<Trash2 />} onClick={hapus} disabled={sibuk}>
             Hapus booking
           </Button>

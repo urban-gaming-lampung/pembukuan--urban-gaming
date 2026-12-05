@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { ClipboardPaste, RotateCcw } from "lucide-react";
-import { Button, Footnote, Notice, SelectField, Sheet, SubTabs, TextAreaField, TextField, cx, notify, konfirmasi } from "../../ui";
+import { Button, Footnote, Notice, SelectField, Sheet, SubTabs, TextAreaField, TextField, cx, notify, konfirmasi, DateField } from "../../ui";
 import { UploadTransferProof } from "../TableEditor";
 import { formatRibuanInput, rupiah, toInt } from "../../lib/format";
 import { formatWa, rapikanWa, waValid } from "../../lib/wa";
@@ -402,7 +402,7 @@ const BookingFormSheet: React.FC<{
         </section>
 
         {/* ---- Unit & jadwal */}
-        <section className="grid grid-cols-2 gap-3">
+        <section className="grid grid-cols-2 gap-3 desk:grid-cols-1 desk:gap-2">
           <SelectField label="Jenis" required value={d.jenisPS} onChange={(e) => set("jenisPS", e.target.value)} error={err("jenisPS")}>
             <option value="">Pilih…</option>
             {jenisOptions.map((j) => (
@@ -433,7 +433,7 @@ const BookingFormSheet: React.FC<{
             ))}
             <option value={LAMA_PILIH_SENDIRI}>Pilih Sendiri</option>
           </SelectField>
-          <TextField label="Tanggal ambil" required type="date" value={d.tanggal} onChange={(e) => set("tanggal", e.target.value)} error={err("tanggal")} />
+          <DateField label="Tanggal ambil" required value={d.tanggal} onChange={(v) => set("tanggal", v)} error={err("tanggal")} />
           <TextField label="Jam ambil" required type="time" value={d.jam} onChange={(e) => set("jam", e.target.value)} error={err("jam")} />
         </section>
 

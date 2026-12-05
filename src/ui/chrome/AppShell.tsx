@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from "react";
-import { PanelLeft } from "lucide-react";
+import { PanelLeft, PanelRight } from "lucide-react";
 import { cx } from "../foundations/cn";
 import { usePlatform } from "../foundations/platform";
+import { InspectorProvider } from "../foundations/inspector";
 import { AKSEN_TILE, type WarnaIkon } from "../foundations/tokens";
 import { IconBadge } from "../surfaces/Card";
 
@@ -59,6 +60,33 @@ function useTabBarKecil(aktif: boolean) {
 }
 
 const KUNCI_SIDEBAR = "urban.macSidebarTertutup";
+const KUNCI_INSPECTOR = "urban.macInspectorTertutup";
+const bacaKunci = (k: string) => {
+  try {
+    return localStorage.getItem(k) === "1";
+  } catch {
+    return false;
+  }
+};
+const simpanKunci = (k: string, v: boolean) => {
+  try {
+    localStorage.setItem(k, v ? "1" : "0");
+  } catch {
+    /* abaikan */
+  }
+};
+
+function useLebarMinimal(px: number) {
+  const q = `(min-width: ${px}px)`;
+  const [cocok, setCocok] = useState(() => typeof window !== "undefined" && window.matchMedia(q).matches);
+  useEffect(() => {
+    const m = window.matchMedia(q);
+    const f = () => setCocok(m.matches);
+    m.addEventListener("change", f);
+    return () => m.removeEventListener("change", f);
+  }, [q]);
+  return cocok;
+}
 
 /**
  * macOS 27 — jendela: sidebar kaca mengambang (Kit: Sidebars Medium, baris 32pt, radius 8)
@@ -82,11 +110,17 @@ const MacShell: React.FC<{
   });
   const toggle = () =>
     setTertutup((v) => {
-      try {
-        localStorage.setItem(KUNCI_SIDEBAR, v ? "0" : "1");
-      } catch {
-        /* abaikan */
-      }
+      simpanKunci(KUNCI_SIDEBAR, !v);
+      return !v;
+    });
+
+  // Inspector kanan: tetap ada; disembunyikan pengguna atau otomatis bila jendela < 1280px
+  const [inspTutup, setInspTutup] = useState(() => bacaKunci(KUNCI_INSPECTOR));
+  const lebar = useLebarMinimal(1280);
+  const inspTerlihat = lebar && !inspTutup;
+  const toggleInsp = () =>
+    setInspTutup((v) => {
+      simpanKunci(KUNCI_INSPECTOR, !v);
       return !v;
     });
 
@@ -99,6 +133,11 @@ const MacShell: React.FC<{
       if (e.key.toLowerCase() === "s" && e.ctrlKey && (e.metaKey || e.altKey)) {
         e.preventDefault();
         toggle();
+        return;
+      }
+      if (e.key.toLowerCase() === "i" && ((e.metaKey && e.altKey) || (e.ctrlKey && e.altKey))) {
+        e.preventDefault();
+        toggleInsp();
         return;
       }
       if ((e.metaKey || (e.altKey && !e.ctrlKey)) && /^[1-9]$/.test(e.key)) {
@@ -116,6 +155,7 @@ const MacShell: React.FC<{
 
   let nomor = 0;
   return (
+    <InspectorProvider value={{ terlihat: inspTerlihat, toggle: toggleInsp }}>
     <div className="flex min-h-screen bg-transparent text-label">
       {!tertutup && (
         <aside aria-label="Navigasi utama" className="sticky top-0 z-20 h-screen w-[248px] shrink-0 select-none p-2 pr-0">
@@ -187,18 +227,35 @@ const MacShell: React.FC<{
             </button>
           )}
           <div className="min-w-0 flex-1">{topBar}</div>
+          {lebar && (
+            <button
+              type="button"
+              onClick={toggleInsp}
+              title={inspTutup ? "Tampilkan panel kanan (⌥⌘I / Ctrl+Alt+I)" : "Sembunyikan panel kanan (⌥⌘I / Ctrl+Alt+I)"}
+              aria-label={inspTutup ? "Tampilkan panel kanan" : "Sembunyikan panel kanan"}
+              aria-pressed={!inspTutup}
+              className={cx(
+                "flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-fill",
+                inspTutup ? "text-label-2" : "text-tint"
+              )}
+            >
+              <PanelRight className="h-4 w-4" />
+            </button>
+          )}
         </header>
         <div className="flex flex-1 items-start">
           <main className="mx-auto w-full min-w-0 max-w-[1440px] flex-1 space-y-4 px-6 py-5 pb-10">{children}</main>
           {/* Inspector kanan: Sheet ber-prop `inspector` dirender ke sini di desktop */}
           <aside
             id="mac-inspector"
-            aria-label="Inspector"
-            className="sticky top-[52px] h-[calc(100vh-52px)] w-[360px] shrink-0 overflow-y-auto border-l border-sep bg-surface/60 backdrop-blur-xl"
+            aria-label="Panel kanan"
+            data-tersembunyi={inspTerlihat ? "0" : "1"}
+            className="sticky top-[52px] h-[calc(100vh-52px)] w-[320px] shrink-0 overflow-y-auto border-l border-sep bg-surface/60 backdrop-blur-xl"
           />
         </div>
       </div>
     </div>
+    </InspectorProvider>
   );
 };
 

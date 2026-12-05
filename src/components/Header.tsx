@@ -39,6 +39,8 @@ type HeaderProps = {
   activeUsers?: PresenceData[];
   onHeightChange?: (h: number) => void;
   hasPOSUpdate?: boolean;
+  /** Tombol Tambah Data / Simpan / PDF hanya tampil di halaman Pembukuan */
+  aksiPembukuan?: boolean;
 };
 
 export default function Header({
@@ -62,6 +64,7 @@ export default function Header({
   activeUsers,
   onHeightChange,
   hasPOSUpdate,
+  aksiPembukuan = true,
 }: HeaderProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [scrolled, setScrolled] = useState(false);
@@ -153,7 +156,7 @@ export default function Header({
     else handleCreateCheck();
   };
   useEffect(() => {
-    if (!mac) return;
+    if (!mac || !aksiPembukuan) return;
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "s") {
         e.preventDefault();
@@ -162,7 +165,7 @@ export default function Header({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [mac]);
+  }, [mac, aksiPembukuan]);
 
   const utilityIcons = (compact?: boolean, showSettings?: boolean) => (
     <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
@@ -360,7 +363,7 @@ export default function Header({
               <div className="flex items-center shrink-0">{utilityIcons(ringkas, !isSuperAdminOrOwner)}</div>
             </div>
 
-            {renderActionButtons()}
+            {aksiPembukuan && renderActionButtons()}
           </div>
 
           {/* DESKTOP TOPBAR (md+): Dioptimalkan tanpa profil, tanggal & presence ganda (sudah tampil di Sidebar) */}
@@ -384,9 +387,11 @@ export default function Header({
               </div>
             </div>
 
+            {/* macOS: slot tengah toolbar untuk kontrol halaman (segmen, filter) */}
+            {mac && <div id="mac-toolbar-tengah" className="flex min-w-0 flex-1 items-center justify-center gap-2" />}
             <div className="flex items-center gap-2 shrink-0">
-              {renderActionButtons()}
-              <div className="w-px h-7 bg-sep mx-1" aria-hidden />
+              {aksiPembukuan && renderActionButtons()}
+              {aksiPembukuan && <div className="w-px h-7 bg-sep mx-1" aria-hidden />}
               {utilityIcons(ringkas, false)}
             </div>
           </div>

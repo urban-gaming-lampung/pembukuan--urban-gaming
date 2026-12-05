@@ -12,7 +12,7 @@ import {
   Smartphone,
   Sparkles,
 } from "lucide-react";
-import { AKSEN_TILE, Button, EmptyState, Eyebrow, Pill, cx, tile, type WarnaIkon } from "../../ui";
+import { AKSEN_TILE, Button, DateField, EmptyState, Eyebrow, Pill, cx, tile, type WarnaIkon } from "../../ui";
 import { rupiah } from "../../lib/format";
 import { getSewaPrice, type SewaTable } from "../../lib/priceLists";
 import { jamDurasi, type SewaBerjalan } from "../../lib/sewa";
@@ -106,7 +106,6 @@ const SlotKosongPanel: React.FC<{
   const [tanggal, setTanggal] = useState<string>(todayYmd);
   const [jamTerpilih, setJamTerpilih] = useState<number | null>(null);
 
-  const dateInputRef = useRef<HTMLInputElement>(null);
   const stripRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const prevTanggalRef = useRef<string>(todayYmd);
   const skipAutoJamRef = useRef(false);
@@ -357,35 +356,12 @@ const SlotKosongPanel: React.FC<{
       <div className={cx(tile, "p-3 space-y-2.5")}>
         <div className="flex items-center justify-between gap-2">
           <div className="relative flex min-w-0 items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                const el = dateInputRef.current;
-                if (!el) return;
-                if (typeof (el as any).showPicker === "function") {
-                  try { (el as any).showPicker(); return; } catch { /* fallback click */ }
-                }
-                el.focus();
-                el.click();
-              }}
-              className="group inline-flex min-w-0 items-center gap-1.5 rounded-full py-1 pr-2 text-left transition-opacity active:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tint"
-              aria-label="Pilih tanggal kalender"
-            >
-              <Calendar className="h-4 w-4 shrink-0 text-tint" aria-hidden />
-              <span className="truncate text-subhead font-semibold text-label">
-                {fmtHariTanggalLengkap(tanggalMs)}
-              </span>
-            </button>
-            <input
-              ref={dateInputRef}
-              type="date"
+            <DateField
               value={tanggal}
               min={todayYmd}
-              onChange={(e) => {
-                if (e.target.value) setTanggal(e.target.value);
-              }}
-              aria-label="Tanggal cek slot kosong"
-              className="sr-only"
+              onChange={(v) => setTanggal(v)}
+              ariaLabel="Tanggal cek slot kosong"
+              className="h-8 bg-transparent px-1 ring-0 desk:h-6 desk:bg-transparent desk:px-1 [&>span]:font-semibold"
             />
           </div>
 

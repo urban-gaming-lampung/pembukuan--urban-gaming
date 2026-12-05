@@ -5,6 +5,9 @@ import {
   Button,
   Card,
   ContextMenu,
+  InspectorIsi,
+  useDesktopMac,
+  useInspector,
   EmptyState,
   Eyebrow,
   IconButton,
@@ -89,12 +92,12 @@ const BarisBooking: React.FC<{
     <button
       type="button"
       onClick={onClick}
-      className="flex min-h-[68px] w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-fill/45 active:bg-fill focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-tint"
+      className="flex min-h-[68px] w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-fill/45 active:bg-fill focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-tint desk:min-h-[44px] desk:px-2.5 desk:py-1.5"
     >
       {/* Lencana Hari + Tanggal + Jam (Apple iOS Calendar style) */}
       <span
         className={cx(
-          "flex w-[86px] sm:w-[92px] shrink-0 flex-col items-center justify-center rounded-field px-2 py-1.5 ring-1 ring-inset",
+          "flex w-[86px] sm:w-[92px] shrink-0 flex-col items-center justify-center rounded-field px-2 py-1.5 ring-1 ring-inset desk:w-[84px] desk:py-0.5",
           isLewat
             ? "bg-warning/[0.12] ring-warning/25"
             : isHariIni
@@ -198,6 +201,8 @@ const HalamanBooking: React.FC<{
   const [form, setForm] = useState<{ booking: BookingSewa | null; prefill?: PrefillBookingSlot | null } | null>(null);
   const [riwayat, setRiwayat] = useState(false);
   const [mobileMode, setMobileMode] = useState<"daftar" | "slot">("daftar");
+  const mac = useDesktopMac();
+  const { terlihat: panelKanan } = useInspector();
   const [filter, setFilter] = useState<FilterBooking>("SEMUA");
 
   const kapasitas = useKapasitasUnit();
@@ -275,8 +280,8 @@ const HalamanBooking: React.FC<{
     <div className="space-y-4">
       {error && <Notice tone="negative">Booking gagal dimuat: {error}</Notice>}
 
-      {/* Strip ringkasan & filter cepat (iOS 27 nested tiles) */}
-      {!loading && !error && aktifList.length > 0 && (
+      {/* Strip ringkasan & filter cepat (iOS 27 nested tiles) — desktop: filter di baris kontrol */}
+      {!mac && !loading && !error && aktifList.length > 0 && (
         <div className="grid grid-cols-3 gap-2">
           {(
             [
@@ -365,7 +370,7 @@ const HalamanBooking: React.FC<{
               </span>
             </div>
 
-            <div className="overflow-hidden rounded-tile apple-tile ring-1 ring-edge divide-y divide-sep">
+            <div className="overflow-hidden rounded-tile apple-tile ring-1 ring-edge divide-y divide-sep desk:rounded-lg">
               {list.map((b) => (
                 <ContextMenu
                   key={b.id}
@@ -387,6 +392,74 @@ const HalamanBooking: React.FC<{
 
   return (
     <div className="space-y-4 sm:space-y-5">
+      {mac ? (
+        <>
+          {/* macOS: Estimasi di panel kanan (bila tampil), daftar/slot bergantian lewat segmented */}
+          {bolehHapus &&
+            (panelKanan ? (
+              <InspectorIsi bawaan>
+                <div className="p-3">
+                  <EstimasiBookingCard panel bookings={bookings} sewaTable={sewaTable} now={now} loading={loading} onPilihBooking={(id) => setLihatId(id)} />
+                </div>
+              </InspectorIsi>
+            ) : (
+              <EstimasiBookingCard bookings={bookings} sewaTable={sewaTable} now={now} loading={loading} onPilihBooking={(id) => setLihatId(id)} />
+            ))}
+
+          <div className="flex flex-wrap items-center gap-2">
+            <SubTabs<"daftar" | "slot">
+              size="sm"
+              ariaLabel="Tampilan booking"
+              value={mobileMode}
+              onChange={setMobileMode}
+              options={[
+                { key: "daftar", label: "Daftar", ...(aktifList.length ? { count: aktifList.length } : {}) },
+                { key: "slot", label: "Slot kosong" },
+              ]}
+            />
+            {mobileMode === "daftar" && !loading && !error && aktifList.length > 0 && (
+              <SubTabs<FilterBooking>
+                size="sm"
+                ariaLabel="Filter booking"
+                value={filter}
+                onChange={setFilter}
+                options={[
+                  { key: "SEMUA", label: "Semua" },
+                  { key: "HARI_INI", label: "Hari ini", ...(jumlahHariIni ? { count: jumlahHariIni } : {}) },
+                  { key: "BELUM_DP", label: "Belum DP", ...(jumlahBelumDp ? { count: jumlahBelumDp } : {}) },
+                  { key: "PERHATIAN", label: "Perhatian", ...(jumlahPerhatian ? { count: jumlahPerhatian } : {}) },
+                ]}
+              />
+            )}
+            <span className="min-w-0 truncate text-footnote text-label-2">
+              {loading ? "Memuat…" : `${aktifList.length} aktif${jumlahIngat ? ` · ${jumlahIngat} perlu diingatkan` : ""}`}
+            </span>
+            <div className="flex-1" />
+            <IconButton label="Riwayat booking" size="sm" onClick={() => setRiwayat(true)}>
+              <History />
+            </IconButton>
+            <Button variant="filled" size="sm" icon={<Plus />} onClick={() => setForm({ booking: null })}>
+              Booking
+            </Button>
+          </div>
+
+          <Card>
+            {mobileMode === "slot" ? (
+              <SlotKosongPanel
+                bookings={bookings}
+                berjalan={berjalan}
+                kapasitas={kapasitas}
+                sewaTable={sewaTable}
+                now={now}
+                onPilihBooking={bukaBookingDariSlot}
+              />
+            ) : (
+              daftarKonten
+            )}
+          </Card>
+        </>
+      ) : (
+        <>
       {/* ESTIMASI PENDAPATAN BOOKING — khusus Super Admin / Owner (admin biasa tidak dapat melihat) */}
       {bolehHapus && (
         <EstimasiBookingCard
@@ -469,6 +542,9 @@ const HalamanBooking: React.FC<{
           />
         </Card>
       </div>
+
+        </>
+      )}
 
       {/* SHEET RIWAYAT BOOKING */}
       <Sheet open={riwayat} onClose={() => setRiwayat(false)} title="Riwayat booking" subtitle="Sudah diambil & batal, 45 hari terakhir" size="md">

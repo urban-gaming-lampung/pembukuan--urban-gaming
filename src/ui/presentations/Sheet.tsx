@@ -5,6 +5,7 @@ import { useBodyScrollLock } from "../../hooks/useBodyScrollLock";
 import { cx } from "../foundations/cn";
 import { MOTION } from "../foundations/motion";
 import { usePlatform } from "../foundations/platform";
+import { useInspector } from "../foundations/inspector";
 import type { WarnaIkon } from "../foundations/tokens";
 import { IconBadge } from "../surfaces/Card";
 
@@ -56,7 +57,8 @@ export const Sheet: React.FC<{
   children,
 }) => {
   const mac = usePlatform() === "mac";
-  const hostInspector = inspector && mac && typeof document !== "undefined" ? document.getElementById("mac-inspector") : null;
+  const { terlihat: inspTerlihat } = useInspector();
+  const hostInspector = inspector && mac && inspTerlihat && typeof document !== "undefined" ? document.getElementById("mac-inspector") : null;
   useBodyScrollLock(open && !hostInspector);
 
   useEffect(() => {
@@ -119,7 +121,7 @@ export const Sheet: React.FC<{
           )}
         </header>
         <div className="flex-1 px-4 py-4">{children}</div>
-        {footer && <footer className="sticky bottom-0 border-t border-sep apple-bar px-4 py-3">{footer}</footer>}
+        {footer && <footer className="sticky bottom-0 border-t border-sep apple-bar px-4 py-3 desk:flex desk:flex-wrap desk:items-center desk:justify-end desk:gap-2 desk:[&>.flex-col]:flex-row-reverse desk:[&>.flex-col]:flex-wrap desk:[&>.flex-col]:items-center desk:[&>.grid]:flex desk:[&>.grid]:justify-end">{footer}</footer>}
       </div>,
       hostInspector
     );
@@ -181,7 +183,7 @@ export const Sheet: React.FC<{
         <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-5 sm:py-5 desk:py-4">{children}</div>
 
         {footer && (
-          <footer className="apple-bar shrink-0 border-t border-sep px-4 sm:px-5 pt-3 pb-[max(14px,env(safe-area-inset-bottom))]">
+          <footer className="apple-bar shrink-0 border-t border-sep px-4 sm:px-5 pt-3 pb-[max(14px,env(safe-area-inset-bottom))] desk:py-2.5 desk:flex desk:flex-wrap desk:items-center desk:justify-end desk:gap-2 desk:[&>.flex-col]:flex-row-reverse desk:[&>.flex-col]:flex-wrap desk:[&>.flex-col]:items-center desk:[&>.grid]:flex desk:[&>.grid]:justify-end">
             {footer}
           </footer>
         )}

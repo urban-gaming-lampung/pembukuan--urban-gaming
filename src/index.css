@@ -581,9 +581,19 @@ body,
 [data-platform="mac"] .dark ::-webkit-scrollbar-thumb { background-color: rgb(255 255 255 / 0.3); }
 [data-platform="mac"] ::-webkit-scrollbar-thumb:hover { background-color: rgb(0 0 0 / 0.45); }
 [data-platform="mac"] .hit-44::after { display: none; }
-#mac-inspector:empty { display: none; }
 /* macOS: sudut lebih kecil (group box / kontrol Mac) */
 [data-platform="mac"] .rounded-card { border-radius: 14px; }
 [data-platform="mac"] .rounded-tile { border-radius: 10px; }
 [data-platform="mac"] .rounded-field { border-radius: 7px; }
 [data-platform="mac"] .rounded-control { border-radius: 6px; }
+/* macOS: label huruf kalimat (bukan KAPITAL) di area aplikasi; stiker/PDF/nota tetap */
+[data-platform="mac"] main .uppercase:not(.keep-case .uppercase):not([data-keep-case] .uppercase):not(.keep-case),
+[data-platform="mac"] #mac-inspector .uppercase,
+[data-platform="mac"] #mac-toolbar .uppercase {
+  text-transform: none;
+  letter-spacing: normal;
+}
+/* macOS: inspector disembunyikan → tidak memakan ruang */
+#mac-inspector[data-tersembunyi="1"] { display: none; }
+/* Isi bawaan inspector hanya tampil bila tidak ada detail lain */
+#mac-inspector > [data-inspector-bawaan]:not(:only-child) { display: none; }

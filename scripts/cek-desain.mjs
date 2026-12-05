@@ -4,7 +4,8 @@ import { readFileSync, readdirSync, statSync, writeFileSync, existsSync } from "
 import { join } from "node:path";
 
 const POLA = {
-  "ukuran huruf px": /text-\[\d+(?:\.\d+)?px\]/g,
+  // text-[16px] = pola resmi UDS untuk input HP (cegah zoom iPhone), tidak dihitung
+  "ukuran huruf px": /text-\[(?!16px\])\d+(?:\.\d+)?px\]/g,
   "warna hex": /(?:bg|text|border|ring|fill|stroke)-\[#[0-9a-fA-F]{3,8}/g,
   "font-black": /\bfont-black\b/g,
   "transition-all": /\btransition-all\b/g,

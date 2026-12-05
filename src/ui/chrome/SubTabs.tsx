@@ -32,7 +32,7 @@ export function SubTabs<T extends string>({
 }) {
   const kecil = size === "sm";
   const padat = !kecil && options.length >= 4;
-  const padatKecil = kecil && options.length >= 5;
+  const padatKecil = kecil && options.length >= 4;
   return (
     <div
       role="tablist"

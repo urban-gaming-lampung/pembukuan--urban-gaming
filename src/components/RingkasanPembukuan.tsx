@@ -1,7 +1,6 @@
 import { useEffect } from "react";
-import { createPortal } from "react-dom";
 import { rpShort, rupiah } from "../lib/format";
-import { Amount, Eyebrow, LineItem, LineList, MARK, usePlatform } from "../ui";
+import { Amount, Eyebrow, InspectorIsi, LineItem, LineList, MARK, usePlatform } from "../ui";
 
 /**
  * Ringkasan pembukuan hari ini — hanya tampilan, angka dari App (SSOT sama dengan Rekap pemasukan).
@@ -33,9 +32,8 @@ export function RingkasanPembukuan(p: {
   }, [mac]);
 
   if (mac) {
-    const host = typeof document !== "undefined" ? document.getElementById("mac-inspector") : null;
-    if (!host) return null;
-    return createPortal(
+    return (
+      <InspectorIsi bawaan>
       <div className="space-y-4 px-4 py-4">
         <div>
           <Eyebrow>Ringkasan · {p.tanggal}</Eyebrow>
@@ -58,8 +56,8 @@ export function RingkasanPembukuan(p: {
           </LineList>
         </div>
         <p className="text-caption text-label-3">Simpan: Ctrl+S / ⌘S</p>
-      </div>,
-      host
+      </div>
+      </InspectorIsi>
     );
   }
 
