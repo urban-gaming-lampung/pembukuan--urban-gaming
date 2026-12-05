@@ -61,7 +61,7 @@ export function SubTabs<T extends string>({
               "desk:rounded-md desk:font-medium desk:normal-case desk:tracking-normal",
               kecil
                 ? cx(
-                    "hit-44 min-h-[34px] py-1.5 font-bold uppercase desk:min-h-[20px] desk:py-0",
+                    "hit-44 min-h-[34px] py-1.5 font-bold uppercase desk:min-h-[18px] desk:py-0",
                     padatKecil
                       ? "px-1.5 text-caption2 tracking-normal sm:px-3 sm:text-caption sm:tracking-wide"
                       : "px-3 text-caption tracking-wide"

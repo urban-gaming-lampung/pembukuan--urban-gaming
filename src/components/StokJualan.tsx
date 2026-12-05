@@ -286,16 +286,16 @@ const StokJualan: React.FC<{ isOwner?: boolean; onAturStok?: () => void }> = ({ 
       {
         key: "status",
         label: "Status",
-        width: "128px",
+        width: "112px",
         sort: (r) => STATUS_RANK[r.status],
         render: (r) => (r.status === "aman" ? <span className="text-label-2">{LABEL_STATUS.aman}</span> : <StatusChip status={r.status} kurang={r.kurang} />),
       },
-      { key: "stok", label: "Stok", width: "64px", align: "right", sort: (r) => r.jumlah, render: (r) => <span className={r.jumlah > 0 ? "font-semibold" : "text-label-3"}>{r.jumlah}</span> },
-      { key: "min", label: "Min", width: "56px", align: "right", sort: (r) => r.min, render: (r) => <span className="text-label-2">{r.min}</span> },
+      { key: "stok", label: "Stok", width: "52px", align: "right", sort: (r) => r.jumlah, render: (r) => <span className={r.jumlah > 0 ? "font-semibold" : "text-label-3"}>{r.jumlah}</span> },
+      { key: "min", label: "Min", width: "44px", align: "right", sort: (r) => r.min, render: (r) => <span className="text-label-2">{r.min}</span> },
       {
         key: "laku",
         label: "Laku 30 hr",
-        width: "88px",
+        width: "80px",
         align: "right",
         sort: (r) => sold30.get(kunciStok(r)) || 0,
         render: (r) => { const n = sold30.get(kunciStok(r)) || 0; return n ? n : <span className="text-label-3">—</span>; },
@@ -303,7 +303,7 @@ const StokJualan: React.FC<{ isOwner?: boolean; onAturStok?: () => void }> = ({ 
       {
         key: "jalan",
         label: "Di jalan",
-        width: "76px",
+        width: "64px",
         align: "right",
         sort: (r) => r.dalamPerjalanan,
         render: (r) =>
@@ -316,7 +316,7 @@ const StokJualan: React.FC<{ isOwner?: boolean; onAturStok?: () => void }> = ({ 
       {
         key: "waktu",
         label: "Diperbarui",
-        width: "136px",
+        width: "112px",
         sort: (r) => r.lastTs || 0,
         render: (r) => <span className={isStale(r.lastTs) ? "text-warning" : "text-label-2"}>{fmtWaktu(r.lastTs)}</span>,
       },
@@ -334,9 +334,9 @@ const StokJualan: React.FC<{ isOwner?: boolean; onAturStok?: () => void }> = ({ 
           <PopUpButton label="Kategori" value={kat} options={opsiKategori} onChange={setKat} />
           <span className="text-caption text-label-2 tabular-nums">{jumlahTampil} barang</span>
           <div className="ml-auto flex items-center gap-2">
-            <SearchField inputId="cari-stok-jualan" value={cari} onChange={setCari} placeholder="Cari barang" className="w-56" />
-            <Button variant="gray" size="sm" icon={<Copy />} onClick={salinLaporan}>Salin laporan</Button>
-            <Button variant="gray" size="sm" icon={<History />} onClick={() => setRiwayatOpen(true)}>Riwayat</Button>
+            <SearchField inputId="cari-stok-jualan" value={cari} onChange={setCari} placeholder="Cari barang" className="w-44" />
+            <IconButton label="Salin laporan stok" variant="gray" size="sm" onClick={salinLaporan}><Copy /></IconButton>
+            <IconButton label="Riwayat stok" variant="gray" size="sm" onClick={() => setRiwayatOpen(true)}><History /></IconButton>
             <Button variant="filled" size="sm" icon={<ShoppingCart />} disabled={!perluBeli.length} onClick={salinBelanja}>
               Daftar belanja · {perluBeli.length}
             </Button>

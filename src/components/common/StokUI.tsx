@@ -70,7 +70,7 @@ export const StripStok: React.FC<{ items: ItemStrip[]; active?: string; onPilih?
       const isi = (
         <>
           <div className={`flex min-w-0 items-center gap-1 text-caption2 font-semibold sm:text-caption desk:text-caption ${t.cls}`}>
-            {t.icon && <span className="shrink-0 [&>svg]:h-3 [&>svg]:w-3 sm:[&>svg]:h-3.5 sm:[&>svg]:w-3.5" aria-hidden>{t.icon}</span>}
+            {t.icon && <span className="hidden shrink-0 sm:inline-flex [&>svg]:h-3.5 [&>svg]:w-3.5" aria-hidden>{t.icon}</span>}
             <span className="truncate">{t.title}</span>
           </div>
           <div className={`mt-1 text-title2 font-bold leading-none tabular-nums ${t.cls}`}>{t.value}</div>
@@ -127,7 +127,7 @@ export const StepperStok: React.FC<{
     if (!isNaN(n) && n >= 0 && n !== value) onSet(n);
   };
   const btn =
-    "w-11 h-11 rounded-full bg-fill hover:brightness-95 dark:hover:brightness-110 flex items-center justify-center text-label active:scale-95 transition disabled:opacity-30";
+    "w-11 h-11 rounded-full bg-fill hover:brightness-95 dark:hover:brightness-110 flex items-center justify-center text-label active:scale-95 transition disabled:opacity-30 desk:h-6 desk:w-6 desk:[&>svg]:h-3 desk:[&>svg]:w-3";
   return (
     <div className="flex items-center gap-1.5 shrink-0">
       <button type="button" onClick={() => onStep(-1)} disabled={disabled || value <= 0} aria-label={`Kurangi ${nama}`} className={btn}>
@@ -147,7 +147,7 @@ export const StepperStok: React.FC<{
             if (e.key === "Enter") (e.target as HTMLInputElement).blur();
             if (e.key === "Escape") setEdit(false);
           }}
-          className="w-12 h-11 rounded-field text-center text-headline font-bold bg-surface ring-2 ring-tint focus:outline-none text-label tabular-nums"
+          className="w-12 h-11 desk:h-6 desk:w-10 desk:rounded-md desk:text-callout rounded-field text-center text-headline font-bold bg-surface ring-2 ring-tint focus:outline-none text-label tabular-nums"
         />
       ) : (
         <button
@@ -155,9 +155,9 @@ export const StepperStok: React.FC<{
           disabled={disabled}
           onClick={() => { setTeks(String(value)); setEdit(true); }}
           aria-label={`Isi jumlah ${nama}`}
-          className="w-12 h-11 rounded-field flex flex-col items-center justify-center leading-none hover:bg-fill/60 transition-colors"
+          className={`w-12 h-11 ${diff !== 0 ? "desk:h-8" : "desk:h-6"} desk:w-10 desk:rounded-md rounded-field flex flex-col items-center justify-center leading-none hover:bg-fill/60 transition-colors`}
         >
-          <span className="text-title3 font-bold text-label tabular-nums">{value}</span>
+          <span className="text-title3 font-bold text-label tabular-nums desk:text-callout desk:font-semibold">{value}</span>
           {diff !== 0 && (
             <span className={`text-caption2 font-bold mt-0.5 tabular-nums ${diff > 0 ? "text-positive" : "text-negative"}`}>{diff > 0 ? `+${diff}` : diff}</span>
           )}

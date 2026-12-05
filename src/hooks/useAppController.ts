@@ -348,6 +348,16 @@ export default function useAppController() {
     if (!isSuperAdminOrOwner && adminMonitoringTab === "stiker") setAdminMonitoringTab("device");
   }, [isSuperAdminOrOwner, activeTab, adminMonitoringTab]);
 
+  // Stok › Rental (desktop) → Monitoring › Kondisi alat
+  useEffect(() => {
+    const buka = () => {
+      setActiveTab("MONITORING");
+      setAdminMonitoringTab("device");
+    };
+    window.addEventListener("urban:buka-kondisi", buka);
+    return () => window.removeEventListener("urban:buka-kondisi", buka);
+  }, []);
+
   const handleOpenScan = () => {
     setActiveTab("MONITORING");
     setAdminMonitoringTab("device");

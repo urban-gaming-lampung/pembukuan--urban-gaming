@@ -18,7 +18,11 @@ import { refAda, StokRefSelect } from "./StokRefSelect";
 import { persen, rupiah } from "../lib/format";
 import { TukarTambah, useTukarTambah } from "../lib/tukarTambah";
 import { DaftarKonfirmasiTukar, KonfirmasiTukarSheet } from "./KonfirmasiTukarSheet";
-import { AKSEN_TILE, AlertDialog, Amount, Button, Card, EmptyState, Eyebrow, Footnote, IconBadge, LineItem, LineList, ListGroup, MARK, Notice, Pill, SearchField, Sheet, SplitBar, StatTile, Toast, Toggle } from "../ui";
+import {
+  AKSEN_TILE, AlertDialog, Amount, Button, Card, DataTable, EmptyState, Eyebrow, Footnote, IconBadge, InspectorIsi, LineItem, LineList, ListGroup, MARK, Notice, Pill, SearchField, Sheet, SplitBar, StatTile, Toast, Toggle,
+  useDesktopMac, useInspector, type KolomData,
+} from "../ui";
+import { StripStok } from "./common/StokUI";
 
 const SUBS: { key: SubKategoriJualan; label: string }[] = [
   { key: "Unit PS", label: "Unit PS" },
@@ -73,7 +77,7 @@ const StokPill: React.FC<{ v: StokView }> = ({ v }) => {
 
 const Thumb: React.FC<{ url?: string; size?: number }> = ({ url, size = 44 }) => (
   <div className="shrink-0 rounded-field bg-fill border border-sep overflow-hidden flex items-center justify-center" style={{ width: size, height: size }}>
-    {url ? <img src={url} alt="" className="w-full h-full object-cover" loading="lazy" onError={(e) => (e.currentTarget.style.display = "none")} /> : <Package className="w-5 h-5 text-label-3" />}
+    {url ? <img src={url} alt="" className="w-full h-full object-cover" loading="lazy" onError={(e) => (e.currentTarget.style.display = "none")} /> : <Package className="text-label-3" style={{ width: Math.round(size * 0.45), height: Math.round(size * 0.45) }} />}
   </div>
 );
 
@@ -100,6 +104,24 @@ export default function InputStokJualan() {
   const [filter, setFilter] = useState<Filter>("semua");
   const [cari, setCari] = useState("");
   const [editor, setEditor] = useState<EditorInit | null>(null);
+  const mac = useDesktopMac();
+  const { terlihat: inspTerlihat } = useInspector();
+  // Desktop: produk terpilih (detail di panel kanan)
+  const [pilihId, setPilihId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!mac) return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "f") {
+        const el = document.getElementById("cari-atur-stok") as HTMLInputElement | null;
+        if (!el) return;
+        e.preventDefault();
+        el.focus();
+        el.select();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mac]);
   // Barang tukar tambah dari POS yang menunggu konfirmasi stok
   const { list: menunggu, loading: loadingTukar } = useTukarTambah("MENUNGGU");
   const [konfirmasi, setKonfirmasi] = useState<TukarTambah | null>(null);
@@ -278,6 +300,17 @@ export default function InputStokJualan() {
     { key: "yatim", label: "Stok tanpa produk", n: yatimSemua.length, warn: yatimSemua.length > 0 },
   ];
 
+  const infoModal = (p: ProdukJualan) => {
+    const sv = stokView(p.stokRef, cats, data, minMap);
+    const stokQty = typeof sv.n === "number" ? sv.n : undefined;
+    const ring = ringkasanModalAktifProduk(p.id, stokMasukList, stokQty, modalOf(p.id));
+    const m = ring ? ring.modalSatuan : modalOf(p.id);
+    const batchN = ring && ring.batches.length > 1 ? ring.batches.length : 0;
+    const untung = m !== null ? p.price - m : null;
+    const margin = untung !== null && p.price > 0 ? Math.round((untung / p.price) * 100) : null;
+    return { sv, m, batchN, untung, margin };
+  };
+
   const renderProdukRow = (p: ProdukJualan) => {
     const svRow = stokView(p.stokRef, cats, data, minMap);
     const otwRow = otwProduk(p.stokRef, cats, data);
@@ -343,32 +376,108 @@ export default function InputStokJualan() {
     }
   };
 
-  return (
-    <div className="space-y-4">
-      {/* Ringkasan seluruh barang jualan (baru + seken) */}
-      <div className="grid grid-cols-3 gap-2.5">
-        {[
-          { l: "Barang", v: String(semuaProduk.length), on: undefined },
-          { l: "Nilai stok", v: rpShort(nilaiStok), on: () => setBukaRincianLaba(true) },
-          { l: "Tanpa modal", v: String(tanpaModalSemua.length), on: tanpaModalSemua.length ? lihatTanpaModal : undefined, warn: tanpaModalSemua.length > 0 },
-        ].map((x) => (
-          <button
-            key={x.l}
-            type="button"
-            onClick={x.on}
-            disabled={!x.on}
-            className={`rounded-tile apple-card ring-1 ring-edge shadow-card px-3.5 py-3 text-left transition disabled:cursor-default ${
-              x.on ? "apple-tile-interactive active:scale-[0.98]" : ""
-            }`}
-          >
-            <div className={`text-headline font-bold tabular-nums leading-none ${x.warn ? "text-warning" : "text-label"}`}>{x.v}</div>
-            <div className="text-caption text-label-2 mt-1.5">{x.l}</div>
-          </button>
-        ))}
-      </div>
+  const kolomProduk: KolomData<ProdukJualan>[] = [
+    {
+      key: "nama",
+      label: "Barang",
+      sort: (p) => p.name,
+      render: (p) => {
+        const ket = keteranganOfProduk(p);
+        return (
+          <span className="flex min-w-0 items-center gap-2" title={ket ? `${p.name} — ${ket}` : p.name}>
+            <Thumb url={p.imageUrl} size={20} />
+            <span className="truncate font-medium">{p.name}</span>
+            {ket && <span className="min-w-0 truncate text-caption text-label-2">{ket}</span>}
+          </span>
+        );
+      },
+    },
+    { key: "jual", label: "Harga jual", width: "104px", align: "right", sort: (p) => p.price, render: (p) => rupiah(p.price) },
+    {
+      key: "modal",
+      label: "Modal",
+      width: "112px",
+      align: "right",
+      sort: (p) => infoModal(p).m ?? -1,
+      render: (p) => {
+        const { m, batchN } = infoModal(p);
+        if (m === null) return <span className="text-warning">belum diisi</span>;
+        return <span title={batchN ? `Rata-rata ${batchN} batch` : undefined}>{rupiah(m)}</span>;
+      },
+    },
+    {
+      key: "margin",
+      label: "Margin",
+      width: "68px",
+      align: "right",
+      sort: (p) => infoModal(p).margin ?? -999,
+      render: (p) => {
+        const { margin } = infoModal(p);
+        if (margin === null) return <span className="text-label-3">—</span>;
+        return <span className={margin >= 0 ? "text-positive" : "text-negative"}>{margin >= 0 ? "+" : ""}{margin}%</span>;
+      },
+    },
+    {
+      key: "stok",
+      label: "Stok",
+      width: "88px",
+      align: "right",
+      sort: (p) => { const v = stokView(p.stokRef, cats, data, minMap); return typeof v.n === "number" ? v.n : -1; },
+      render: (p) => <StokPill v={stokView(p.stokRef, cats, data, minMap)} />,
+    },
+    {
+      key: "jalan",
+      label: "Di jalan",
+      width: "64px",
+      align: "right",
+      sort: (p) => otwProduk(p.stokRef, cats, data),
+      render: (p) => {
+        const n = otwProduk(p.stokRef, cats, data);
+        return n > 0 ? <span className="inline-flex items-center gap-1 font-medium text-warning"><Truck className="h-3 w-3" aria-hidden />{n}</span> : <span className="text-label-3">—</span>;
+      },
+    },
+  ];
+  const pilih = mac && pilihId ? semuaProduk.find((x) => x.id === pilihId) || null : null;
 
-      {/* Estimasi Laba Kotor & Laba Bersih dari Nilai Stok (khusus Super Admin / Owner) */}
-      <Card variant="hero" accent="green">
+  const chipsEl = (
+    <>
+    {chips.map((c) => {
+      const aktif = filter === c.key;
+      return (
+        <button
+          key={c.key}
+          type="button"
+          onClick={() => {
+            if (c.key === "yatim" && !yatim.length && yatimSemua.length) {
+              const lain: Kondisi = kondisi === "BARU" ? "SEKEN" : "BARU";
+              if (yatimSemua.some((r) => kondisiStok(r.kategori, r.item, semuaProduk) === lain)) setKondisi(lain);
+            } else if (c.key === "tanpaModal" && !tanpaModal.length && tanpaModalSemua.length) {
+              const lain: Kondisi = kondisi === "BARU" ? "SEKEN" : "BARU";
+              if (tanpaModalSemua.some((p) => kondisiProduk(p) === lain)) setKondisi(lain);
+            } else if (c.key === "dalamPerjalanan" && !dalamPerjalananList.length && dalamPerjalananSemua.length) {
+              const lain: Kondisi = kondisi === "BARU" ? "SEKEN" : "BARU";
+              if (dalamPerjalananSemua.some((p) => kondisiProduk(p) === lain)) setKondisi(lain);
+            }
+            setFilter(c.key);
+          }}
+          className={`shrink-0 hit-44 h-9 px-3.5 rounded-full text-footnote font-semibold border transition-colors desk:h-6 desk:px-2.5 desk:rounded-md desk:text-callout desk:font-medium ${
+            aktif
+              ? "bg-action text-action-label border-action"
+              : "bg-surface text-label-2 hover:text-label border-sep"
+          }`}
+        >
+          {c.label}
+          {typeof c.n === "number" && (
+            <span className={`ml-1.5 tabular-nums ${aktif ? "opacity-70" : c.warn ? "text-warning font-bold" : "text-label-3"}`}>{c.n}</span>
+          )}
+        </button>
+      );
+    })}
+    </>
+  );
+
+  const isiEstimasi = (panel: boolean) => (
+    <>
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <IconBadge color="green">
@@ -395,7 +504,7 @@ export default function InputStokJualan() {
           </Button>
         </div>
 
-        <div className="mt-3.5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div className={panel ? "mt-3 grid grid-cols-1 gap-2" : "mt-3.5 grid grid-cols-1 sm:grid-cols-2 gap-2.5"}>
           <StatTile
             accent="green"
             dot={MARK.masuk}
@@ -467,7 +576,36 @@ export default function InputStokJualan() {
             <ChevronRight className="h-4 w-4 shrink-0 text-label-3" aria-hidden />
           </button>
         )}
-      </Card>
+    </>
+  );
+
+  return (
+    <div className="space-y-4 desk:space-y-3">
+      {/* Ringkasan seluruh barang jualan (baru + seken) */}
+      <StripStok
+        items={[
+          { key: "barang", title: "Barang", value: semuaProduk.length, sub: "produk jualan", cls: "text-label" },
+          { key: "nilai", title: "Nilai stok", value: rpShort(nilaiStok), sub: "modal stok aktif", cls: "text-label" },
+          {
+            key: "tanpaModal",
+            title: "Tanpa modal",
+            value: tanpaModalSemua.length,
+            sub: tanpaModalSemua.length ? "lengkapi harga modal" : "semua lengkap",
+            cls: tanpaModalSemua.length ? "text-warning" : "text-label",
+          },
+        ]}
+        active={filter === "tanpaModal" ? "tanpaModal" : undefined}
+        onPilih={(k) => {
+          if (k === "nilai") setBukaRincianLaba(true);
+          else if (k === "tanpaModal") {
+            if (filter === "tanpaModal") setFilter("semua");
+            else if (tanpaModalSemua.length) lihatTanpaModal();
+          } else setFilter("semua");
+        }}
+      />
+
+      {/* Estimasi Laba Kotor & Laba Bersih dari Nilai Stok (khusus Super Admin / Owner) — desktop: di panel kanan */}
+      {mac && inspTerlihat ? <InspectorIsi bawaan><div className="p-3">{isiEstimasi(true)}</div></InspectorIsi> : <Card variant="hero" accent="green">{isiEstimasi(false)}</Card>}
 
       {/* Sheet Rincian Estimasi Laba Stok */}
       <Sheet
@@ -630,7 +768,20 @@ export default function InputStokJualan() {
       </Sheet>
 
       {/* Halaman Baru / Seken */}
-      <KondisiSwitch value={kondisi} onChange={(k) => { setKondisi(k); setFilter("semua"); }} counts={kondisiCount} />
+      {mac ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <KondisiSwitch size="sm" value={kondisi} onChange={(k) => { setKondisi(k); setFilter("semua"); }} counts={kondisiCount} />
+          {chipsEl}
+          <div className="ml-auto flex items-center gap-2">
+            <SearchField inputId="cari-atur-stok" value={cari} onChange={setCari} placeholder="Cari barang" className="w-44" />
+            <Button variant="filled" size="sm" icon={<Plus />} onClick={() => setEditor({ produk: null, kondisi })}>
+              Barang
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <KondisiSwitch value={kondisi} onChange={(k) => { setKondisi(k); setFilter("semua"); }} counts={kondisiCount} />
+      )}
 
       {recoveryInfo && (
         <Notice tone="info">
@@ -660,7 +811,7 @@ export default function InputStokJualan() {
         </Notice>
       )}
 
-      {dalamPerjalananSemua.length > 0 && filter !== "dalamPerjalanan" && (
+      {!mac && dalamPerjalananSemua.length > 0 && filter !== "dalamPerjalanan" && (
         <button
           type="button"
           onClick={lihatDalamPerjalanan}
@@ -689,7 +840,7 @@ export default function InputStokJualan() {
       )}
 
       {/* Cari + tambah */}
-      <div className="flex items-center gap-2">
+      <div className={mac ? "hidden" : "flex items-center gap-2"}>
         <SearchField value={cari} onChange={setCari} placeholder="Cari barang jualan" className="flex-1 min-w-0" />
         <Button variant="filled" size="md" icon={<Plus className="w-4 h-4" />} onClick={() => setEditor({ produk: null, kondisi })} className="shrink-0">
           Barang
@@ -697,40 +848,11 @@ export default function InputStokJualan() {
       </div>
 
       {/* Filter */}
-      <div className="flex gap-2 overflow-x-auto -mx-4 px-4 pb-1" style={{ scrollbarWidth: "none" }}>
-        {chips.map((c) => {
-          const aktif = filter === c.key;
-          return (
-            <button
-              key={c.key}
-              type="button"
-              onClick={() => {
-                if (c.key === "yatim" && !yatim.length && yatimSemua.length) {
-                  const lain: Kondisi = kondisi === "BARU" ? "SEKEN" : "BARU";
-                  if (yatimSemua.some((r) => kondisiStok(r.kategori, r.item, semuaProduk) === lain)) setKondisi(lain);
-                } else if (c.key === "tanpaModal" && !tanpaModal.length && tanpaModalSemua.length) {
-                  const lain: Kondisi = kondisi === "BARU" ? "SEKEN" : "BARU";
-                  if (tanpaModalSemua.some((p) => kondisiProduk(p) === lain)) setKondisi(lain);
-                } else if (c.key === "dalamPerjalanan" && !dalamPerjalananList.length && dalamPerjalananSemua.length) {
-                  const lain: Kondisi = kondisi === "BARU" ? "SEKEN" : "BARU";
-                  if (dalamPerjalananSemua.some((p) => kondisiProduk(p) === lain)) setKondisi(lain);
-                }
-                setFilter(c.key);
-              }}
-              className={`shrink-0 hit-44 h-9 px-3.5 rounded-full text-footnote font-semibold border transition-colors ${
-                aktif
-                  ? "bg-action text-action-label border-action"
-                  : "bg-surface text-label-2 hover:text-label border-sep"
-              }`}
-            >
-              {c.label}
-              {typeof c.n === "number" && (
-                <span className={`ml-1.5 tabular-nums ${aktif ? "opacity-70" : c.warn ? "text-warning font-bold" : "text-label-3"}`}>{c.n}</span>
-              )}
-            </button>
-          );
-        })}
-      </div>
+      {!mac && (
+        <div className="flex gap-2 overflow-x-auto -mx-4 px-4 pb-1" style={{ scrollbarWidth: "none" }}>
+          {chipsEl}
+        </div>
+      )}
 
       {!loaded || !stokLoaded || !masterLoaded ? (
         <div className="py-16 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-label-3" /></div>
@@ -820,6 +942,17 @@ export default function InputStokJualan() {
                   : "Belum ada barang."
           }
         />
+      ) : mac ? (
+        <DataTable<ProdukJualan>
+          ariaLabel="Barang jualan"
+          columns={kolomProduk}
+          groups={grouped.map((g) => ({ key: g.key || "list", title: g.key, right: `${g.items.length} barang`, rows: g.items }))}
+          rowKey={(p) => p.id}
+          selectedKey={pilihId}
+          onSelect={(p) => (inspTerlihat ? setPilihId(p.id) : setEditor({ produk: p }))}
+          onOpen={(p) => setEditor({ produk: p })}
+          menu={(p) => [{ label: "Edit barang…", onSelect: () => setEditor({ produk: p }) }]}
+        />
       ) : (
         grouped.map((g) => (
           <section key={g.key || "list"}>
@@ -861,6 +994,53 @@ export default function InputStokJualan() {
           { label: yatimBusy ? "Menghapus..." : "Hapus", role: "destructive", onClick: konfirmasiHapusYatim, disabled: yatimBusy },
         ]}
       />
+
+      {mac && (
+        <Sheet
+          open={!!pilih}
+          onClose={() => setPilihId(null)}
+          inspector
+          size="sm"
+          variant="grouped"
+          title={pilih?.name || ""}
+          subtitle={pilih ? `${SUBS.find((x) => x.key === subOf(pilih))?.label || ""} · ${kondisiProduk(pilih) === "BARU" ? "Baru" : "Seken"}` : undefined}
+        >
+          {pilih && (() => {
+            const { sv, m, batchN, untung, margin } = infoModal(pilih);
+            const otw = otwProduk(pilih.stokRef, cats, data);
+            const ket = keteranganOfProduk(pilih);
+            const baris = "flex items-center justify-between gap-3 px-3 py-1.5";
+            return (
+              <div className="space-y-3">
+                <div className="flex items-center gap-3">
+                  <Thumb url={pilih.imageUrl} size={56} />
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <StokPill v={sv} />
+                    {otw > 0 && <Pill tone="warning" icon={<Truck className="w-3 h-3" />} className="tabular-nums">{otw} di jalan</Pill>}
+                  </div>
+                </div>
+                <dl className="divide-y divide-sep overflow-hidden rounded-tile bg-fill/40 text-callout">
+                  <div className={baris}><dt className="text-label-2">Harga jual</dt><dd className="font-medium tabular-nums text-label">{rupiah(pilih.price)}</dd></div>
+                  <div className={baris}>
+                    <dt className="text-label-2">Harga modal{batchN ? ` (rata ${batchN} batch)` : ""}</dt>
+                    <dd className={`font-medium tabular-nums ${m === null ? "text-warning" : "text-label"}`}>{m === null ? "belum diisi" : rupiah(m)}</dd>
+                  </div>
+                  <div className={baris}>
+                    <dt className="text-label-2">{untung !== null && untung < 0 ? "Rugi / barang" : "Untung / barang"}</dt>
+                    <dd className={`font-medium tabular-nums ${untung === null ? "text-label-3" : untung >= 0 ? "text-positive" : "text-negative"}`}>
+                      {untung === null ? "—" : `${rupiah(Math.abs(untung))} · ${margin}%`}
+                    </dd>
+                  </div>
+                </dl>
+                {ket && <p className="px-0.5 text-callout leading-snug text-label-2">{ket}</p>}
+                <div className="flex justify-end">
+                  <Button variant="filled" size="md" onClick={() => setEditor({ produk: pilih })}>Edit barang…</Button>
+                </div>
+              </div>
+            );
+          })()}
+        </Sheet>
+      )}
 
       {editor && (
         <BarangJualanSheet
@@ -1149,8 +1329,21 @@ const BarangJualanSheet: React.FC<{
     }
   };
 
-  const field = "w-full h-11 px-3.5 py-0 rounded-field bg-fill text-[16px] sm:text-subhead font-medium text-label placeholder:text-label-3 focus:outline-none focus:bg-surface focus:ring-2 focus:ring-tint/35";
-  const label = "block text-footnote font-medium text-label-2 mb-1.5 px-0.5";
+  // ⌘S / Ctrl+S simpan (desktop)
+  const simpanRef = useRef(simpan);
+  simpanRef.current = simpan;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        if (!saving) simpanRef.current();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [saving]);
+  const field = "w-full h-11 px-3.5 py-0 rounded-field bg-fill text-[16px] sm:text-subhead font-medium text-label desk:h-[26px] desk:px-2 desk:text-body desk:font-normal placeholder:text-label-3 focus:outline-none focus:bg-surface focus:ring-2 focus:ring-tint/35";
+  const label = "block text-footnote font-medium text-label-2 mb-1.5 px-0.5 desk:mb-1 desk:text-caption";
 
   return (
     <>
@@ -1165,11 +1358,11 @@ const BarangJualanSheet: React.FC<{
           </Button>
         }
       >
-        <div className="space-y-5 pb-4">
+        <div className="space-y-5 pb-4 desk:space-y-4">
           {/* Foto + nama + keterangan */}
           <Card bodyClassName="space-y-3.5">
             <div className="flex gap-4 items-start">
-              <label className="relative w-[84px] h-[84px] rounded-tile bg-fill border border-sep overflow-hidden flex items-center justify-center cursor-pointer shrink-0">
+              <label className="relative w-[84px] h-[84px] desk:h-16 desk:w-16 rounded-tile bg-fill border border-sep overflow-hidden flex items-center justify-center cursor-pointer shrink-0">
                 {fotoPreview ? <img src={fotoPreview} alt="" className="w-full h-full object-cover" /> : <Camera className="w-6 h-6 text-label-3" />}
                 <span className="absolute bottom-0 inset-x-0 bg-black/55 text-white text-caption2 font-medium text-center py-0.5">{fotoPreview ? "Ganti" : "Foto"}</span>
                 <input type="file" accept="image/*" className="hidden" onChange={(e) => pilihFoto(e.target.files?.[0] || null)} />
@@ -1182,7 +1375,7 @@ const BarangJualanSheet: React.FC<{
                   rows={2}
                   placeholder="CONTOH: STIK PS4 BARU - HITAM"
                   autoCapitalize="characters"
-                  className="w-full px-3 py-2 rounded-field bg-fill text-[16px] sm:text-subhead leading-snug text-label placeholder:text-label-3 resize-none focus:outline-none focus:bg-surface focus:ring-2 focus:ring-tint/35"
+                  className="w-full px-3 py-2 rounded-field bg-fill text-[16px] sm:text-subhead leading-snug text-label desk:px-2 desk:py-1 desk:text-body placeholder:text-label-3 resize-none focus:outline-none focus:bg-surface focus:ring-2 focus:ring-tint/35"
                 />
               </div>
             </div>
@@ -1239,7 +1432,7 @@ const BarangJualanSheet: React.FC<{
                   key={s.key}
                   type="button"
                   onClick={() => { setSub(s.key); setSubManual(true); }}
-                  className={`shrink-0 hit-44 h-9 px-3.5 rounded-full text-footnote font-semibold border transition-colors ${
+                  className={`shrink-0 hit-44 h-9 px-3.5 rounded-full text-footnote font-semibold border transition-colors desk:h-6 desk:px-2.5 desk:rounded-md desk:text-callout desk:font-medium ${
                     sub === s.key
                       ? "bg-action text-action-label border-action"
                       : "bg-surface text-label-2 hover:text-label border-sep"
@@ -1258,15 +1451,15 @@ const BarangJualanSheet: React.FC<{
                 <div>
                   <span className={label}>Harga jual</span>
                   <div className="relative">
-                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-subhead text-label-3">Rp</span>
-                    <input inputMode="numeric" value={fmtDigits(jual)} onChange={(e) => setJual(digits(e.target.value))} placeholder="0" className={`${field} pl-10 tabular-nums`} />
+                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-subhead text-label-3 desk:left-2 desk:text-body">Rp</span>
+                    <input inputMode="numeric" value={fmtDigits(jual)} onChange={(e) => setJual(digits(e.target.value))} placeholder="0" className={`${field} pl-10 desk:pl-7 tabular-nums`} />
                   </div>
                 </div>
                 <div>
                   <span className={label}>Harga modal</span>
                   <div className="relative">
-                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-subhead text-label-3">Rp</span>
-                    <input inputMode="numeric" value={fmtDigits(modal)} onChange={(e) => setModal(digits(e.target.value))} placeholder="0" className={`${field} pl-10 tabular-nums`} />
+                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-subhead text-label-3 desk:left-2 desk:text-body">Rp</span>
+                    <input inputMode="numeric" value={fmtDigits(modal)} onChange={(e) => setModal(digits(e.target.value))} placeholder="0" className={`${field} pl-10 desk:pl-7 tabular-nums`} />
                   </div>
                 </div>
               </div>
@@ -1295,7 +1488,7 @@ const BarangJualanSheet: React.FC<{
                 categories={cats}
                 data={data}
                 dipakai={dipakaiMap}
-                className="w-full h-11 px-3 rounded-field bg-fill text-[16px] sm:text-subhead text-label focus:outline-none focus:bg-surface focus:ring-2 focus:ring-tint/35"
+                className="w-full h-11 px-3 rounded-field bg-fill text-[16px] sm:text-subhead text-label focus:outline-none focus:bg-surface focus:ring-2 focus:ring-tint/35 desk:h-[26px] desk:px-2 desk:text-body"
               />
               {ref === undefined && preview && (
                 <Footnote className="px-0.5 leading-snug">
@@ -1336,7 +1529,7 @@ const BarangJualanSheet: React.FC<{
                               aria-label={`Jumlah ${it}`}
                               value={ubah.nilai}
                               onChange={(e) => setUbah({ item: it, nilai: digits(e.target.value) })}
-                              className={`flex-1 min-w-0 h-11 px-3.5 rounded-field ${perVarian ? "bg-surface border border-sep" : "bg-fill"} text-[16px] sm:text-subhead tabular-nums text-label focus:outline-none focus:ring-2 focus:ring-tint/35`}
+                              className={`flex-1 min-w-0 h-11 px-3.5 desk:h-[26px] desk:px-2 desk:text-body rounded-field ${perVarian ? "bg-surface border border-sep" : "bg-fill"} text-[16px] sm:text-subhead tabular-nums text-label focus:outline-none focus:ring-2 focus:ring-tint/35`}
                             />
                             <Button variant="gray" size="sm" onClick={() => setUbah(null)} className="shrink-0">Batal</Button>
                             <Button variant="filled" size="sm" disabled={busyStok === "jumlah" || tanyaAlasan} loading={busyStok === "jumlah"} onClick={() => simpanJumlah()} className="shrink-0">
@@ -1444,8 +1637,8 @@ const BarangJualanSheet: React.FC<{
                       <div>
                         <span className={label}>Modal / barang</span>
                         <div className="relative">
-                          <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-subhead text-label-3">Rp</span>
-                          <input inputMode="numeric" value={fmtDigits(modalMasuk === "" ? String(modalN ?? "") : modalMasuk)} onChange={(e) => setModalMasuk(digits(e.target.value))} placeholder="0" className={`${field} pl-10 tabular-nums`} />
+                          <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-subhead text-label-3 desk:left-2 desk:text-body">Rp</span>
+                          <input inputMode="numeric" value={fmtDigits(modalMasuk === "" ? String(modalN ?? "") : modalMasuk)} onChange={(e) => setModalMasuk(digits(e.target.value))} placeholder="0" className={`${field} pl-10 desk:pl-7 tabular-nums`} />
                         </div>
                       </div>
                       <div>

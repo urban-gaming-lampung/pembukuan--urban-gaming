@@ -6,8 +6,12 @@ import { buildStokRows, fmtWaktu, parseLastEdit, useMinStok, StokRow, kunciStok 
 import {
   barisPerangkat, kategoriBarangRental, labelKategoriRental, GrupPerangkat, LABEL_GRUP, isKategoriMonitoring, isKategoriDihapus, isKategoriJajanan,
 } from "../lib/stokRental";
-import { Button, Card, EmptyState, Eyebrow, notify, Pill, Sheet } from "../ui";
-import { KartuStok, StatusChip, StepperStok, TileStok, DOT_STATUS } from "./common/StokUI";
+import { Button, Card, DataTable, EmptyState, Eyebrow, InspectorIsi, notify, Pill, PickerRow, Sheet, TextField, useDesktopMac, type KolomData } from "../ui";
+import { KartuStok, StatusChip, StepperStok, StripStok, DOT_STATUS } from "./common/StokUI";
+
+/** Buka Monitoring › Kondisi alat (didengar useAppController). */
+export const EVENT_BUKA_KONDISI = "urban:buka-kondisi";
+const bukaKondisi = () => window.dispatchEvent(new CustomEvent(EVENT_BUKA_KONDISI));
 
 /**
  * STOK RENTAL — gaya UI sama dengan Stok Jualan.
@@ -37,22 +41,150 @@ const StokRental: React.FC<{ isOwner?: boolean; tampilJajanan: boolean }> = ({ i
 
   const ubah = (r: StokRow, n: number) => updateStok("rental", r.kategori, r.item, Math.max(0, n), auth.currentUser?.email || "Admin");
 
+  const mac = useDesktopMac();
+  type BarisPerangkat = (typeof perangkat)[number];
   const grupList = GRUP_URUT.map((g) => ({ grup: g, rows: perangkat.filter((p) => p.grup === g) })).filter((g) => g.rows.length);
 
-  return (
-    <div className="space-y-4">
-      {/* Ringkasan */}
-      <div className="grid grid-cols-2 gap-2.5">
-        <TileStok title="Siap disewa" value={totalBagus} sub="perangkat kondisi bagus" cls="text-positive" icon={<CheckCircle className="w-4 h-4" />} />
-        <TileStok title="Rusak" value={totalRusak} sub={totalRusak ? "perlu servis" : "semua perangkat baik"} cls="text-negative" icon={<Wrench className="w-4 h-4" />} />
-        {barang.length > 0 && (
-          <>
-            <TileStok title="Habis" value={habis} sub="harus beli" cls="text-negative" icon={<AlertCircle className="w-4 h-4" />} />
-            <TileStok title="Menipis" value={menipis} sub="di bawah minimum" cls="text-warning" icon={<AlertCircle className="w-4 h-4" />} />
-          </>
-        )}
-      </div>
+  const kolomPerangkat: KolomData<BarisPerangkat>[] = [
+    {
+      key: "label",
+      label: "Perangkat",
+      sort: (p) => p.label,
+      render: (p) => (
+        <span className="flex min-w-0 items-center gap-2">
+          <span className={`h-2 w-2 shrink-0 rounded-full ${p.rusak ? "bg-negative" : "bg-positive"}`} aria-hidden />
+          <span className="truncate font-medium">{p.label}</span>
+        </span>
+      ),
+    },
+    { key: "total", label: "Total", width: "72px", align: "right", sort: (p) => p.bagus + p.rusak, render: (p) => p.bagus + p.rusak },
+    { key: "bagus", label: "Bagus", width: "72px", align: "right", sort: (p) => p.bagus, render: (p) => <span className="text-positive">{p.bagus}</span> },
+    { key: "rusak", label: "Rusak", width: "72px", align: "right", sort: (p) => p.rusak, render: (p) => <span className={p.rusak ? "font-semibold text-negative" : "text-label-3"}>{p.rusak}</span> },
+    { key: "waktu", label: "Diperbarui", width: "128px", sort: (p) => p.lastTs || 0, render: (p) => <span className="text-label-2">{fmtWaktu(p.lastTs)}</span> },
+  ];
+  const kolomBarang: KolomData<StokRow>[] = [
+    {
+      key: "item",
+      label: "Barang",
+      sort: (r) => r.item,
+      render: (r) => (
+        <span className="flex min-w-0 items-center gap-2">
+          <span className={`h-2 w-2 shrink-0 rounded-full ${DOT_STATUS[r.status]}`} aria-hidden />
+          <span className="truncate font-medium">{r.item}</span>
+        </span>
+      ),
+    },
+    { key: "status", label: "Status", width: "112px", render: (r) => (r.status === "aman" ? <span className="text-label-2">Aman</span> : <StatusChip status={r.status} kurang={r.kurang} />) },
+    {
+      key: "waktu",
+      label: "Diperbarui",
+      width: "176px",
+      sort: (r) => r.lastTs || 0,
+      render: (r) => <span className="text-label-2">{fmtWaktu(r.lastTs)}{r.lastBy ? ` · ${String(r.lastBy).split("@")[0]}` : ""}</span>,
+    },
+    {
+      key: "jumlah",
+      label: "Jumlah",
+      width: "128px",
+      align: "right",
+      sort: (r) => r.jumlah,
+      render: (r) => (
+        <span className="inline-flex justify-end">
+          <StepperStok value={r.jumlah} nama={r.item} onStep={(n) => ubah(r, r.jumlah + n)} onSet={(n) => ubah(r, n)} />
+        </span>
+      ),
+    },
+  ];
 
+  return (
+    <div className="space-y-4 desk:space-y-3">
+      {/* Ringkasan — satu baris */}
+      <StripStok
+        items={[
+          { key: "siap", title: "Siap disewa", value: totalBagus, sub: "perangkat kondisi bagus", cls: "text-positive", icon: <CheckCircle /> },
+          { key: "rusak", title: "Rusak", value: totalRusak, sub: totalRusak ? "perlu servis" : "semua perangkat baik", cls: totalRusak ? "text-negative" : "text-label", icon: <Wrench /> },
+          ...(barang.length > 0
+            ? [
+                { key: "habis", title: "Habis", value: habis, sub: "harus beli", cls: "text-negative", icon: <AlertCircle /> },
+                { key: "menipis", title: "Menipis", value: menipis, sub: "di bawah minimum", cls: "text-warning", icon: <AlertCircle /> },
+              ]
+            : []),
+        ]}
+      />
+
+      {mac ? (
+        <>
+          {grupList.length > 0 && (
+            <section className="space-y-2">
+              <div className="flex items-center gap-2">
+                <Eyebrow>Perangkat rental</Eyebrow>
+                <Pill tone="positive" icon={<Activity />}>Otomatis dari Monitoring</Pill>
+                <Button variant="gray" size="sm" className="ml-auto" onClick={bukaKondisi}>Buka Kondisi alat</Button>
+              </div>
+              <DataTable<BarisPerangkat>
+                ariaLabel="Perangkat rental"
+                columns={kolomPerangkat}
+                groups={grupList.map((g) => ({
+                  key: g.grup,
+                  title: LABEL_GRUP[g.grup],
+                  right: `${g.rows.reduce((s, r) => s + r.bagus + r.rusak, 0)} ${SATUAN[g.grup]}`,
+                  rows: g.rows,
+                }))}
+                rowKey={(p) => p.kategori}
+              />
+            </section>
+          )}
+          {(barang.length > 0 || isOwner) && (
+            <section className="space-y-2">
+              <div className="flex items-center gap-2">
+                <Eyebrow>Barang rental</Eyebrow>
+                <span className="text-caption text-label-2">Perubahan jumlah langsung tersimpan</span>
+                {isOwner && (
+                  <Button variant="filled" size="sm" icon={<Plus />} className="ml-auto" onClick={() => setTambahOpen(true)}>
+                    Barang
+                  </Button>
+                )}
+              </div>
+              <DataTable<StokRow>
+                ariaLabel="Barang rental"
+                columns={kolomBarang}
+                groups={kategoriBarang
+                  .map((c) => ({ c, list: barang.filter((r) => r.kategori === c.kategori) }))
+                  .filter((x) => x.list.length)
+                  .map(({ c, list }) => ({ key: c.kategori, title: labelKategoriRental(c.kategori), right: `${list.reduce((s, r) => s + r.jumlah, 0)} pcs`, rows: list }))}
+                rowKey={kunciStok}
+                empty="Belum ada barang rental yang dihitung manual."
+              />
+            </section>
+          )}
+          <p className="text-center text-caption text-label-3 px-4 leading-snug">Jumlah perangkat dihitung dari stiker. Ubah kondisi bagus / rusak lewat Monitoring › Kondisi alat.</p>
+          <InspectorIsi bawaan>
+            <div className="space-y-4 p-3">
+              <section className="space-y-2">
+                <Eyebrow>Ringkasan perangkat</Eyebrow>
+                <ul className="divide-y divide-sep overflow-hidden rounded-tile bg-fill/40">
+                  {grupList.map((g) => {
+                    const b = g.rows.reduce((s, r) => s + r.bagus, 0);
+                    const r = g.rows.reduce((s, x) => s + x.rusak, 0);
+                    return (
+                      <li key={g.grup} className="flex items-center gap-2 px-2.5 py-1.5 text-callout">
+                        <span className="min-w-0 flex-1 truncate text-label">{LABEL_GRUP[g.grup]}</span>
+                        <span className="shrink-0 tabular-nums text-positive">{b} bagus</span>
+                        <span className={`w-16 shrink-0 text-right tabular-nums ${r ? "text-negative" : "text-label-3"}`}>{r} rusak</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+              <p className="text-caption leading-snug text-label-2">
+                Perangkat dihitung otomatis dari stiker di Monitoring, jadi tidak diubah di sini. Tandai rusak / sudah diperbaiki lewat Kondisi alat.
+              </p>
+              <Button variant="gray" size="sm" onClick={bukaKondisi}>Buka Kondisi alat</Button>
+            </div>
+          </InspectorIsi>
+        </>
+      ) : (
+        <>
       {/* Perangkat dari Monitoring */}
       {grupList.length > 0 && (
         <div className="space-y-2.5">
@@ -138,6 +270,9 @@ const StokRental: React.FC<{ isOwner?: boolean; tampilJajanan: boolean }> = ({ i
         </div>
       )}
 
+        </>
+      )}
+
       {isOwner && jajananDisembunyikan && (
         <Card>
           <div className="flex items-start gap-2.5 text-footnote leading-snug text-label-2">
@@ -181,7 +316,6 @@ const TambahBarangRental: React.FC<{ kategori: string[]; onClose: () => void; on
     }
   };
 
-  const input = "w-full h-11 px-3.5 rounded-field bg-fill text-[16px] sm:text-subhead font-medium text-label placeholder:text-label-3 focus:outline-none focus:bg-surface focus:ring-2 focus:ring-tint/35";
   return (
     <Sheet
       open
@@ -196,22 +330,34 @@ const TambahBarangRental: React.FC<{ kategori: string[]; onClose: () => void; on
         </Button>
       }
     >
-      <Card bodyClassName="space-y-3">
-        <label className="block">
-          <span className="block text-caption font-semibold uppercase tracking-[0.04em] text-label-2 mb-1.5">Kategori</span>
-          <select value={kat} onChange={(e) => setKat(e.target.value)} className={input}>
-            {kategori.map((k) => <option key={k} value={k}>{labelKategoriRental(k)}</option>)}
-            <option value={BARU}>+ Kategori baru</option>
-          </select>
-        </label>
-        {kat === BARU && (
-          <input value={katBaru} onChange={(e) => setKatBaru(e.target.value)} placeholder="Nama kategori baru, mis. ALAT KEBERSIHAN" className={`${input} uppercase`} />
-        )}
-        <label className="block">
-          <span className="block text-caption font-semibold uppercase tracking-[0.04em] text-label-2 mb-1.5">Nama barang</span>
-          <input value={nama} onChange={(e) => setNama(e.target.value)} placeholder="Mis. Kopi Susu" className={input} onKeyDown={(e) => e.key === "Enter" && simpan()} />
-        </label>
-      </Card>
+      <div className="space-y-3">
+        <Card flush>
+          <PickerRow
+            title="Kategori"
+            value={kat}
+            onChange={setKat}
+            options={[...kategori.map((k) => ({ key: k, label: labelKategoriRental(k) })), { key: BARU, label: "+ Kategori baru" }]}
+          />
+        </Card>
+        <Card bodyClassName="space-y-3">
+          {kat === BARU && (
+            <TextField
+              label="Kategori baru"
+              value={katBaru}
+              onChange={(e) => setKatBaru(e.target.value.toUpperCase())}
+              placeholder="Mis. ALAT KEBERSIHAN"
+              autoCapitalize="characters"
+            />
+          )}
+          <TextField
+            label="Nama barang"
+            value={nama}
+            onChange={(e) => setNama(e.target.value)}
+            placeholder="Mis. Kopi Susu"
+            onKeyDown={(e) => e.key === "Enter" && simpan()}
+          />
+        </Card>
+      </div>
     </Sheet>
   );
 };
