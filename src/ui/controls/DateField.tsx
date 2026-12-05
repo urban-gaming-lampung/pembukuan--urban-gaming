@@ -211,7 +211,7 @@ export function DateField({
               /* abaikan */
             }
           }}
-          className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+          className="!absolute !inset-0 !h-full !min-h-0 !w-full cursor-pointer opacity-0"
         />
       )}
       {anchor && <KalenderPopover anchor={anchor} value={value} min={min} max={max} onPilih={onChange} onClose={() => setAnchor(null)} />}

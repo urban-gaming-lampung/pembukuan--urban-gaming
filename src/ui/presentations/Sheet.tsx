@@ -38,6 +38,8 @@ export const Sheet: React.FC<{
   zClassName?: string;
   /** Desktop (macOS): tampil di panel Inspector kanan, bukan lembar modal. Untuk detail/edit item terpilih. */
   inspector?: boolean;
+  /** Desktop (macOS): lembar menempel pada jendela induk (mis. Pengaturan) — lebih ringkas & terpusat vertikal. */
+  lekat?: boolean;
   children: React.ReactNode;
 }> = ({
   open,
@@ -54,6 +56,7 @@ export const Sheet: React.FC<{
   variant = "grouped",
   zClassName = "z-[250]",
   inspector = false,
+  lekat = false,
   children,
 }) => {
   const mac = usePlatform() === "mac";
@@ -136,7 +139,7 @@ export const Sheet: React.FC<{
   return createPortal(
     <div
       ref={rootRef}
-      className={cx("fixed inset-0 flex items-end justify-center sm:items-center sm:p-6 desk:items-start desk:pt-[60px]", zClassName)}
+      className={cx("fixed inset-0 flex items-end justify-center sm:items-center sm:p-6 desk:items-start desk:pt-[60px]", lekat && "desk:!items-center desk:!pt-6", zClassName)}
       role="dialog"
       aria-modal="true"
     >
@@ -150,7 +153,8 @@ export const Sheet: React.FC<{
           "relative z-10 flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-sheet shadow-float border border-white/65 dark:border-white/[0.14] ring-1 ring-black/10 dark:ring-white/10 sm:max-h-[86vh] sm:rounded-[32px] desk:max-h-[calc(100vh-96px)] desk:rounded-[20px]",
           MOTION.sheet,
           variant === "grouped" ? "apple-sheet-grouped" : "apple-sheet",
-          LEBAR_SHEET[size]
+          LEBAR_SHEET[size],
+          lekat && "desk:!max-h-[min(560px,calc(100vh-136px))] desk:!rounded-[12px]"
         )}
         style={tarik ? { transform: `translateY(${tarik}px)`, transition: "none" } : undefined}
       >

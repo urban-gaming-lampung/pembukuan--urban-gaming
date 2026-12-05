@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { FolderOpen, GripVertical, MinusCircle, Plus, RotateCcw } from "lucide-react";
 import { formatRibuanInput, toInt } from "../lib/format";
+import { useDesktopMac } from "../ui/foundations/platform";
 import { AlertDialog, Button, Card, EmptyState, Eyebrow, Footnote, Notice, SearchField, Sheet } from "../ui";
 
 interface PriceItem {
@@ -35,6 +36,7 @@ const EditRincian: React.FC<EditRincianProps> = ({
   const [search, setSearch] = useState("");
   const [saveErr, setSaveErr] = useState("");
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const mac = useDesktopMac();
 
   // Sync data & Reset state
   useEffect(() => {
@@ -111,7 +113,8 @@ const EditRincian: React.FC<EditRincianProps> = ({
         open={isOpen}
         onClose={handleClose}
         title={title}
-        size="lg"
+        size={mac ? "md" : "lg"}
+        lekat
         zClassName="z-[300]"
         headerRight={
           <Button variant="tinted" size="sm" icon={<Plus className="w-4 h-4" />} onClick={handleAddItem} disabled={isSaving}>
@@ -139,7 +142,7 @@ const EditRincian: React.FC<EditRincianProps> = ({
               <div className="hidden border-b border-sep px-2.5 py-1 text-caption font-medium text-label-2 desk:flex desk:items-center desk:gap-2">
                 <span className="w-4" aria-hidden />
                 <span className="flex-1">Item</span>
-                <span className="w-32 text-right">Harga</span>
+                <span className="w-32 text-right">Harga (Rp)</span>
                 <span className="w-6" aria-hidden />
               </div>
               {filteredIndices.length > 0 ? (
@@ -169,14 +172,14 @@ const EditRincian: React.FC<EditRincianProps> = ({
                         </div>
 
                         <div className="flex items-center shrink-0">
-                          <span className="text-footnote text-label-3 mr-1">Rp</span>
+                          <span className="text-footnote text-label-3 mr-1 desk:hidden">Rp</span>
                           <input
                             type="text"
                             inputMode="numeric"
                             value={formatRibuanInput(item.price, { allowZero: true })}
                             onChange={(e) => handleChange(realIndex, "price", toInt(e.target.value))}
                             placeholder="0"
-                            className="w-28 min-h-[36px] bg-transparent text-right text-[16px] sm:text-subhead font-semibold text-label placeholder:text-label-3 focus:outline-none tabular-nums desk:min-h-[24px] desk:text-body desk:font-medium"
+                            className="w-28 desk:w-32 min-h-[36px] bg-transparent text-right text-[16px] sm:text-subhead font-semibold text-label placeholder:text-label-3 focus:outline-none tabular-nums desk:min-h-[24px] desk:text-body desk:font-medium"
                           />
                         </div>
 

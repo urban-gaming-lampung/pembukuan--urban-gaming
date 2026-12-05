@@ -1594,12 +1594,12 @@ const Pengaturan: React.FC<Props> = ({
         <>
           <IOSGroup
             title="Kategori item"
-            footer="Pilih kategori untuk mengubah harga atau nama item. Perubahan tersimpan otomatis."
+            footer="Pilih kategori untuk mengubah nama atau harga item."
           >
-            {rincianVisibility?.harian !== false && <IOSRow label="Pemasukan Harian" value={`${sHarian.count} Item`} icon={<Gamepad2 size={16} />} iconColor="blue" onClick={() => openEditModal(onOpenEditHarian)} />}
-            {rincianVisibility?.jajanan !== false && <IOSRow label="Jajanan" value={`${sJajanan.count} Item`} icon={<Coffee size={16} />} iconColor="orange" onClick={() => openEditModal(onOpenEditJajanan)} />}
-            {rincianVisibility?.jasaAks !== false && <IOSRow label="Pemasukan Usaha" value={`${sJasa.count} Item`} icon={<Wrench size={16} />} iconColor="gray" onClick={() => openEditModal(onOpenEditJasaAks)} />}
-            {rincianVisibility?.sewa !== false && <IOSRow label="Sewa PS" value={`${sSewa.count} Item`} icon={<Truck size={16} />} iconColor="green" onClick={() => openEditModal(onOpenEditSewa)} />}
+            {rincianVisibility?.harian !== false && <IOSRow label="Pemasukan harian" value={`${sHarian.count} item`} icon={<Gamepad2 size={16} />} iconColor="blue" onClick={() => openEditModal(onOpenEditHarian)} />}
+            {rincianVisibility?.jajanan !== false && <IOSRow label="Jajanan" value={`${sJajanan.count} item`} icon={<Coffee size={16} />} iconColor="orange" onClick={() => openEditModal(onOpenEditJajanan)} />}
+            {rincianVisibility?.jasaAks !== false && <IOSRow label="Pemasukan usaha" value={`${sJasa.count} item`} icon={<Wrench size={16} />} iconColor="gray" onClick={() => openEditModal(onOpenEditJasaAks)} />}
+            {rincianVisibility?.sewa !== false && <IOSRow label="Sewa PS" value={`${sSewa.count} item`} icon={<Truck size={16} />} iconColor="green" onClick={() => openEditModal(onOpenEditSewa)} />}
           </IOSGroup>
 
           <IOSGroup
@@ -1607,12 +1607,12 @@ const Pengaturan: React.FC<Props> = ({
             footer="Tabel yang disembunyikan tidak tampil untuk semua admin. Data yang sudah terisi tetap tersimpan & ikut terhitung di rekap."
           >
             {([
-              { key: "harian", label: "1. Pemasukan Harian" },
-              { key: "jajanan", label: "2. Pemasukan Jajanan" },
-              { key: "jasaAks", label: "3. Pemasukan Usaha" },
+              { key: "harian", label: "1. Pemasukan harian" },
+              { key: "jajanan", label: "2. Pemasukan jajanan" },
+              { key: "jasaAks", label: "3. Pemasukan usaha" },
               { key: "sewa", label: "4. Sewa PS" },
-              { key: "pengeluaran", label: "Rincian Pengeluaran" },
-              { key: "setoran", label: "Rincian Setoran" },
+              { key: "pengeluaran", label: "Rincian pengeluaran" },
+              { key: "setoran", label: "Rincian setoran" },
             ] as const).map((t) => {
               const on = rincianVisibility?.[t.key] !== false;
               const toggleVis = () => runOrAlert(onRincianVisibilityChange && (() => onRincianVisibilityChange(t.key, !on)));
@@ -1624,7 +1624,7 @@ const Pengaturan: React.FC<Props> = ({
                     onClick={toggleVis}
                   >
                     <div className="text-callout font-medium text-label">{t.label}</div>
-                    <div className="text-caption text-label-2">{on ? "Tampil di halaman Pembukuan" : "Disembunyikan"}</div>
+                    <div className="text-caption text-label-2 desk:hidden">{on ? "Tampil di halaman Pembukuan" : "Disembunyikan"}</div>
                   </button>
                   <Toggle on={on} onChange={() => toggleVis()} label={`Tampilkan ${t.label}`} />
                 </SettingRow>
