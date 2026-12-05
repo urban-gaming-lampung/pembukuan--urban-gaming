@@ -13,7 +13,10 @@ import { getAbsenCycleInfo, getCycleInfoFromBulanTahun, getTodayYmd, BULAN_NAMES
 import { isUrbanUserDocId } from "../lib/urbanUsers";
 import { tanggalHariKerja, toLocalYmd } from "../lib/dateLocal";
 import { rpShort, rupiah, toInt, formatRibuanInput } from "../lib/format";
-import { Amount, Button, Card, EmptyState, Eyebrow, Footnote, IconBadge, kartu, konfirmasi, LineItem, LineList, ListGroup, Notice, notify, Pill, SectionHeader, SubTabs, TileValue, UserAvatar } from "../ui";
+import {
+  Amount, Button, Card, ContextMenu, DataTable, DateField, EmptyState, Eyebrow, Footnote, IconBadge, kartu, konfirmasi, LineItem, LineList, ListGroup, ListRow, Notice, notify, Pill, PickerRow, PopUpButton,
+  SectionHeader, Sheet, SubTabs, TextField, TileValue, ToolbarSlot, UserAvatar, useDesktopMac, InspectorIsi, useInspector, type KolomData, type MenuEntry,
+} from "../ui";
 import { ongkirPengantarTersimpan } from "../lib/sewa";
 import { buatCekLewatGaji, kumpulkanOngkir, ringkasOngkir } from "../lib/ongkirBayar";
 import { OngkirPegawaiSheet, StatusOngkir, pembayaranBerlaku, usePembayaranOngkir } from "./OngkirBayar";
@@ -1219,6 +1222,16 @@ export default function TabPegawai({ history = [], isOwner = false }: { history?
 
   // ======================= RINGKASAN (owner) =======================
   const [tabDash, setTabDash] = useState<"RINGKASAN" | "ABSENSI" | "GAJI" | "AKUN">("RINGKASAN");
+  const mac = useDesktopMac();
+  const { terlihat: panelKanan } = useInspector();
+  // Detail gaji satu pegawai (lembar) — dari Ringkasan & tab Gaji
+  const [gajiBuka, setGajiBuka] = useState<string | null>(null);
+  // Desktop: baris absensi terpilih (detail di panel kanan); HP: bulan absensi yang dibuka (lembar)
+  const [absenPilih, setAbsenPilih] = useState<any | null>(null);
+  const [bulanBuka, setBulanBuka] = useState<string | null>(null);
+  // Akun: detail akun (HP) & form akun baru (lembar)
+  const [akunBuka, setAkunBuka] = useState<string | null>(null);
+  const [formAkunBuka, setFormAkunBuka] = useState(false);
   const hariIni = normalizeDateStr(tanggalHariKerja());
   const labelHariIni = new Date(`${tanggalHariKerja()}T12:00:00`).toLocaleDateString("id-ID", { weekday: "short", day: "numeric", month: "short" });
 
@@ -1277,23 +1290,115 @@ export default function TabPegawai({ history = [], isOwner = false }: { history?
   const totalOngkirRentang = ongkirReport.reduce((acc, item) => acc + item.total, 0);
   const fmtTgl = (s: string) => (s ? new Date(`${s}T12:00:00`).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" }) : "-");
 
+  const segmenPegawai = (
+    <SubTabs
+      ariaLabel="Bagian dashboard pegawai"
+      value={tabDash}
+      onChange={setTabDash}
+      options={[
+        { key: "RINGKASAN", label: "Ringkasan" },
+        { key: "ABSENSI", label: "Absensi" },
+        { key: "GAJI", label: "Gaji" },
+        ...(isOwner ? [{ key: "AKUN" as const, label: "Akun" }] : []),
+      ]}
+    />
+  );
+  const pilihanPegawai = [{ key: "all", label: `Semua pegawai (${activeEmployees.length})` }, ...activeEmployees.map((e) => ({ key: e.id, label: namaPegawai(e.id) }))];
+
+  // Baris absensi datar (desktop: tabel per bulan)
+  type BarisAbsen = { key: string; bulan: string; hari: string; email: string; shift: string; isLibur: boolean; waktuMasuk: string; waktuPulang: string; photoMasuk?: string; photoPulang?: string; evidencePulang?: any[] };
+  const grupAbsen = groupedLogAbsensi.map(([bulan, weeks, totalDays, , labelPeriode]: any) => ({
+    key: bulan,
+    title: labelPeriode || `Bulan ${bulan}`,
+    right: `${totalDays} hari tercatat`,
+    rows: weeks.flatMap((w: any) =>
+      Array.from(w.days.entries()).flatMap(([hari, list]: any) =>
+        list.map((d: any, i: number): BarisAbsen => ({ key: `${bulan}_${hari}_${d.email}_${i}`, bulan, hari, email: d.email, shift: d.shift || "", isLibur: !!d.isLibur, waktuMasuk: d.waktuMasuk, waktuPulang: d.waktuPulang, photoMasuk: d.photoMasuk, photoPulang: d.photoPulang, evidencePulang: d.evidencePulang }))
+      )
+    ) as BarisAbsen[],
+  }));
+  const fotoAbsen = (r: BarisAbsen) => {
+    const items: { label: string; url: string }[] = [];
+    if (r.photoMasuk) items.push({ label: `Masuk · ${jamDari(r.waktuMasuk)}`, url: r.photoMasuk });
+    if (r.photoPulang) items.push({ label: `Pulang · ${jamDari(r.waktuPulang)}`, url: r.photoPulang });
+    (Array.isArray(r.evidencePulang) ? r.evidencePulang : []).forEach((e: any) => e?.url && items.push({ label: e.label || "Bukti", url: e.url }));
+    return items;
+  };
+  const kolomAbsen: KolomData<BarisAbsen>[] = [
+    { key: "hari", label: "Tanggal", width: "150px", sort: (r) => r.hari, render: (r) => <span className="text-label-2">{labelHari(r.hari)}</span> },
+    { key: "pegawai", label: "Pegawai", sort: (r) => r.email, render: (r) => <span className="font-medium capitalize">{namaPegawai(r.email)}</span> },
+    { key: "shift", label: "Shift", width: "150px", sort: (r) => r.shift, render: (r) => (r.isLibur ? <Pill>Libur</Pill> : <span className="text-label-2">{r.shift || "—"}</span>) },
+    { key: "masuk", label: "Masuk", width: "72px", align: "right", sort: (r) => r.waktuMasuk, render: (r) => (r.isLibur ? <span className="text-label-3">—</span> : jamDari(r.waktuMasuk)) },
+    {
+      key: "pulang",
+      label: "Pulang",
+      width: "72px",
+      align: "right",
+      sort: (r) => r.waktuPulang,
+      render: (r) => (r.isLibur ? <span className="text-label-3">—</span> : r.waktuPulang === "-" ? <span className="text-warning">Belum</span> : jamDari(r.waktuPulang)),
+    },
+    {
+      key: "bukti",
+      label: "Foto",
+      width: "64px",
+      align: "right",
+      render: (r) => {
+        const n = fotoAbsen(r).length;
+        return n ? <span className="inline-flex items-center gap-1 text-tint"><Camera className="h-3.5 w-3.5" aria-hidden />{n}</span> : <span className="text-label-3">—</span>;
+      },
+    },
+  ];
+
+  // Gaji periode berjalan — tabel desktop & daftar HP
+  type BarisGaji = (typeof gajiPeriodeIni)[number];
+  const kolomGaji: KolomData<BarisGaji>[] = [
+    {
+      key: "pegawai",
+      label: "Pegawai",
+      sort: (g) => g.p.email,
+      render: (g) => (
+        <span className="flex min-w-0 items-center gap-2">
+          <UserAvatar photoUrl={g.p.photoUrl} email={g.p.email} profileColor={g.p.profileColor} size="xs" />
+          <span className="truncate font-medium capitalize">{namaPegawai(g.p.email)}</span>
+        </span>
+      ),
+    },
+    { key: "periode", label: "Periode", width: "170px", render: (g) => <span className="text-label-2">{g.periode}</span> },
+    { key: "pokok", label: "Gaji pokok", width: "112px", align: "right", sort: (g) => Number(g.p.gajiPokok) || 0, render: (g) => rupiah(Number(g.p.gajiPokok) || 0) },
+    {
+      key: "potongan",
+      label: "Potongan",
+      width: "104px",
+      align: "right",
+      sort: (g) => g.nominal,
+      render: (g) => (g.nominal > 0 ? <span className="text-warning" title={[g.telat && `telat ${g.telat}×`, g.pulang && `lupa pulang ${g.pulang}×`].filter(Boolean).join(" · ")}>−{rupiah(g.nominal)}</span> : <span className="text-label-3">—</span>),
+    },
+    { key: "bersih", label: "Perlu dibayar", width: "120px", align: "right", sort: (g) => g.bersih, render: (g) => <span className="font-semibold">{rupiah(g.bersih)}</span> },
+    { key: "bukti", label: "Status", width: "112px", sort: (g) => (g.bukti ? 1 : 0), render: (g) => (g.bukti ? <Pill tone="positive">Ada bukti</Pill> : <span className="text-label-2">Belum ada bukti</span>) },
+  ];
+  const pegawaiGaji = pegawaiData.find((x: any) => x.email === gajiBuka) || null;
+
+  // Akun
+  const menuAkun = (u: any): MenuEntry[] => {
+    const isOwnerAccount = u.id.toLowerCase().trim() === "owner@gmail.com";
+    if (isOwnerAccount) return [{ label: "Akun pemilik dilindungi", disabled: true, onSelect: () => {} }];
+    return [
+      { label: u.role === "super admin" ? "Jadikan Admin" : "Jadikan Super Admin", onSelect: () => handleChangeRole(u.id, u.role === "super admin" ? "admin" : "super admin") },
+      { label: u.status === "nonaktif" ? "Aktifkan akun" : "Nonaktifkan akun", onSelect: () => handleChangeStatus(u.id, u.status === "nonaktif" ? "aktif" : "nonaktif") },
+      "separator",
+      { label: "Hapus akun…", destructive: true, icon: <Trash2 />, onSelect: () => handleDeleteAccount(u.id) },
+    ];
+  };
+  const akunDetail = usersProfile.find((u: any) => u.id === akunBuka) || null;
+
   return (
     <div className="space-y-3">
-      <SubTabs
-        ariaLabel="Bagian dashboard pegawai"
-        value={tabDash}
-        onChange={setTabDash}
-        options={[
-          { key: "RINGKASAN", label: "Ringkasan" },
-          { key: "ABSENSI", label: "Absensi" },
-          { key: "GAJI", label: "Gaji" },
-          ...(isOwner ? [{ key: "AKUN" as const, label: "Akun" }] : []),
-        ]}
-      />
+      {mac ? <ToolbarSlot>{segmenPegawai}</ToolbarSlot> : segmenPegawai}
 
       {/* ============ RINGKASAN ============ */}
       {tabDash === "RINGKASAN" && (
-        <>
+        <div className="space-y-3 lg:grid lg:grid-cols-2 lg:items-start lg:gap-3 lg:space-y-0">
+          <div className="space-y-3">
           <Card>
             <div className="flex items-center justify-between gap-2">
               <Eyebrow icon={<CalendarDays />}>Hari ini · {labelHariIni}</Eyebrow>
@@ -1354,8 +1459,10 @@ export default function TabPegawai({ history = [], isOwner = false }: { history?
               })}
             </ListGroup>
           )}
+          </div>
 
-          <SectionHeader title="Gaji periode berjalan" accessory={<button type="button" onClick={() => setTabDash("GAJI")} className="text-footnote font-medium text-tint">Kelola</button>} />
+          <div className="space-y-3">
+          <SectionHeader className="lg:pt-0" title="Gaji periode berjalan" accessory={<button type="button" onClick={() => setTabDash("GAJI")} className="text-footnote font-medium text-tint">Kelola</button>} />
           <Card>
             <Eyebrow icon={<Banknote />}>Perlu dibayar</Eyebrow>
             <div className="mt-2"><Amount value={totalGajiIni} size="display" fitAt={15} /></div>
@@ -1368,7 +1475,7 @@ export default function TabPegawai({ history = [], isOwner = false }: { history?
             )}
             <LineList className="mt-3 border-t border-sep">
               {gajiPeriodeIni.map((g) => (
-                <button key={g.p.email} type="button" onClick={() => setTabDash("GAJI")} className="flex w-full items-center gap-3 py-2.5 text-left transition-opacity active:opacity-50">
+                <button key={g.p.email} type="button" onClick={() => setGajiBuka(g.p.email)} className="flex w-full items-center gap-3 py-2.5 text-left transition-opacity active:opacity-50">
                   <UserAvatar photoUrl={g.p.photoUrl} email={g.p.email} profileColor={g.p.profileColor} size="sm" />
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-subhead font-medium capitalize text-label">{namaPegawai(g.p.email)}</div>
@@ -1389,28 +1496,16 @@ export default function TabPegawai({ history = [], isOwner = false }: { history?
             </LineList>
           </Card>
           <Footnote>Hari kerja berganti pukul 06.00. Denda telat & tidak absen pulang dihitung otomatis dari absensi dan bisa dicoret di bagian Gaji.</Footnote>
-        </>
+          </div>
+        </div>
       )}
 
       {/* ============ ABSENSI ============ */}
       {tabDash === "ABSENSI" && (
         <>
-          <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 no-scrollbar" role="tablist" aria-label="Pilih pegawai">
-            {[{ id: "all", label: `Semua (${activeEmployees.length})` }, ...activeEmployees.map((e) => ({ id: e.id, label: namaPegawai(e.id) }))].map((x) => {
-              const aktif = filterPegawaiAbsen === x.id;
-              return (
-                <button
-                  key={x.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={aktif}
-                  onClick={() => setFilterPegawaiAbsen(x.id)}
-                  className={`hit-44 h-9 shrink-0 rounded-full px-4 text-footnote font-semibold capitalize transition-colors ${aktif ? "bg-action text-action-label shadow-sm" : "apple-card text-label hover:bg-white/40 dark:hover:bg-white/[0.08]"}`}
-                >
-                  {x.label}
-                </button>
-              );
-            })}
+          <div className="flex items-center gap-2">
+            <PopUpButton label="Pegawai" value={filterPegawaiAbsen} options={pilihanPegawai} onChange={setFilterPegawaiAbsen} />
+            {isLogAbsensiLoaded && <span className="text-caption text-label-2 tabular-nums">{groupedLogAbsensi.length} bulan</span>}
           </div>
 
           {!isLogAbsensiLoaded ? (
@@ -1420,123 +1515,127 @@ export default function TabPegawai({ history = [], isOwner = false }: { history?
             </EmptyState>
           ) : groupedLogAbsensi.length === 0 ? (
             <EmptyState icon={<CalendarDays />} title="Belum ada riwayat absensi" />
+          ) : mac ? (
+            <DataTable<BarisAbsen>
+              ariaLabel="Riwayat absensi"
+              columns={kolomAbsen}
+              groups={grupAbsen}
+              rowKey={(r) => r.key}
+              selectedKey={absenPilih?.key || null}
+              onSelect={(r) => {
+                if (panelKanan) setAbsenPilih(r);
+                else {
+                  const f = fotoAbsen(r);
+                  if (f.length === 1) setPhotoPopup(f[0].url);
+                  else if (f.length > 1) setPhotoPopup({ title: `Foto absen ${namaPegawai(r.email)}`, items: f });
+                }
+              }}
+            />
           ) : (
-            groupedLogAbsensi.map(([bulan, weeks, totalDays, monthlySummary, labelPeriode]) => {
-              const buka = expandedLogBulan.includes(bulan);
-              return (
-                <section key={bulan} className={`${kartu} overflow-hidden`}>
-                  <button type="button" onClick={() => toggleLogBulan(bulan)} aria-expanded={buka} className="flex w-full items-center gap-3 p-4 text-left transition-colors active:bg-fill">
-                    <IconBadge color="blue"><CalendarDays /></IconBadge>
-                    <div className="min-w-0 flex-1">
-                      <div className="text-headline text-label">{labelPeriode || `Bulan ${bulan}`}</div>
-                      <div className="text-footnote text-label-2">{totalDays} hari tercatat · {weeks.length} minggu</div>
-                    </div>
-                    <ChevronDown className={`h-5 w-5 shrink-0 text-label-3 transition-transform ${buka ? "rotate-180" : ""}`} />
-                  </button>
-                  {buka && (
-                    <div className="space-y-3 border-t border-sep p-4">
-                      {monthlySummary && monthlySummary.size > 0 && (
-                        <div className="overflow-hidden rounded-tile apple-tile">
-                          <div className="grid grid-cols-[minmax(0,1fr)_repeat(3,3.25rem)] gap-1 px-3.5 py-2 text-caption font-medium text-label-2">
-                            <span>Pegawai</span><span className="text-center">Pagi</span><span className="text-center">Sore</span><span className="text-center">Libur</span>
-                          </div>
-                          {Array.from(monthlySummary.values()).map((s) => (
-                            <div key={s.email} className="grid grid-cols-[minmax(0,1fr)_repeat(3,3.25rem)] items-center gap-1 border-t border-sep px-3.5 py-2 text-subhead">
-                              <span className="truncate capitalize text-label">{namaPegawai(s.email)}</span>
-                              <span className="text-center font-semibold tabular-nums text-label">{s.pagi}</span>
-                              <span className="text-center font-semibold tabular-nums text-label">{s.sore}</span>
-                              <span className="text-center font-semibold tabular-nums text-label-2">{s.libur}</span>
-                            </div>
-                          ))}
+            <ListGroup>
+              {groupedLogAbsensi.map(([bulan, weeks, totalDays, , labelPeriode]: any) => (
+                <ListRow
+                  key={bulan}
+                  icon={<CalendarDays />}
+                  iconColor="blue"
+                  title={labelPeriode || `Bulan ${bulan}`}
+                  subtitle={`${totalDays} hari tercatat · ${weeks.length} minggu`}
+                  onClick={() => setBulanBuka(bulan)}
+                />
+              ))}
+            </ListGroup>
+          )}
+          <Footnote>Riwayat absensi per bulan kalender (sama untuk semua pegawai). {mac ? "Klik baris untuk melihat foto bukti." : "Ketuk bulan, lalu ketuk jam untuk melihat foto bukti."}</Footnote>
+          {(() => {
+            const g = groupedLogAbsensi.find((x: any) => x[0] === bulanBuka);
+            if (!g) return null;
+            const [bulan, weeks, totalDays, monthlySummary, labelPeriode] = g as any;
+            return (
+              <Sheet open onClose={() => setBulanBuka(null)} size="lg" variant="grouped" title={labelPeriode || `Bulan ${bulan}`} subtitle={`${totalDays} hari tercatat`}>
+                <div className="space-y-4">
+                  {monthlySummary && monthlySummary.size > 0 && (
+                    <div className="overflow-hidden rounded-tile apple-tile">
+                      <div className="grid grid-cols-[minmax(0,1fr)_repeat(3,3.25rem)] gap-1 px-3.5 py-2 text-caption font-medium text-label-2">
+                        <span>Pegawai</span><span className="text-center">Pagi</span><span className="text-center">Sore</span><span className="text-center">Libur</span>
+                      </div>
+                      {Array.from(monthlySummary.values()).map((x: any) => (
+                        <div key={x.email} className="grid grid-cols-[minmax(0,1fr)_repeat(3,3.25rem)] items-center gap-1 border-t border-sep px-3.5 py-2 text-subhead">
+                          <span className="truncate capitalize text-label">{namaPegawai(x.email)}</span>
+                          <span className="text-center font-semibold tabular-nums text-label">{x.pagi}</span>
+                          <span className="text-center font-semibold tabular-nums text-label">{x.sore}</span>
+                          <span className="text-center font-semibold tabular-nums text-label-2">{x.libur}</span>
                         </div>
-                      )}
-                      {weeks.map((week) => {
-                        const keyMinggu = `${bulan}_w${week.weekNum}`;
-                        const bukaM = expandedLogMinggu.includes(keyMinggu);
-                        return (
-                          <div key={keyMinggu} className="overflow-hidden rounded-tile ring-1 ring-sep">
-                            <button type="button" onClick={() => toggleLogMinggu(keyMinggu)} aria-expanded={bukaM} className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors active:bg-fill">
-                              <div className="min-w-0 flex-1">
-                                <div className="text-subhead font-semibold text-label">Minggu {week.weekNum}</div>
-                                <div className="truncate text-caption text-label-2">{week.dateRange} · {week.days.size} hari tercatat</div>
-                              </div>
-                              <ChevronDown className={`h-4 w-4 shrink-0 text-label-3 transition-transform ${bukaM ? "rotate-180" : ""}`} />
-                            </button>
-                            {bukaM &&
-                              Array.from(week.days.entries()).map(([hari, listPegawai]) => {
-                                const keyHari = `${keyMinggu}_${hari}`;
-                                const bukaH = expandedLogHari.includes(keyHari);
-                                return (
-                                  <div key={keyHari} className="border-t border-sep">
-                                    <button type="button" onClick={() => toggleLogHari(keyHari)} aria-expanded={bukaH} className="flex w-full items-center gap-3 px-3.5 py-2.5 text-left transition-colors active:bg-fill">
-                                      <span className="min-w-0 flex-1 truncate text-subhead text-label">{labelHari(hari)}</span>
-                                      <Pill>{listPegawai.length} pegawai</Pill>
-                                      <ChevronDown className={`h-4 w-4 shrink-0 text-label-3 transition-transform ${bukaH ? "rotate-180" : ""}`} />
-                                    </button>
-                                    {bukaH && (
-                                      <div className="space-y-2 bg-surface-2 p-2.5">
-                                        {listPegawai.map((pData: any, idx: number) => (
-                                          <div key={idx} className="rounded-tile bg-surface p-3">
-                                            <div className="flex items-center gap-2.5">
-                                              <span className="min-w-0 flex-1 truncate text-subhead font-semibold capitalize text-label">{namaPegawai(pData.email)}</span>
-                                              {!pData.isLibur && <span className="shrink-0 text-caption text-label-2">{pData.shift || "Shift belum tercatat"}</span>}
-                                            </div>
-                                            {pData.isLibur ? (
-                                              <div className="mt-2"><Pill>Libur</Pill></div>
-                                            ) : (
-                                              <div className="mt-2 grid grid-cols-2 gap-2">
-                                                <button
-                                                  type="button"
-                                                  disabled={!pData.photoMasuk}
-                                                  onClick={() => setPhotoPopup(pData.photoMasuk)}
-                                                  className="flex items-center justify-between rounded-control bg-surface-2 px-3 py-2 text-left disabled:cursor-default"
-                                                >
-                                                  <span>
-                                                    <span className="block text-caption text-label-2">Masuk</span>
-                                                    <span className={`text-subhead font-semibold tabular-nums ${pData.waktuMasuk === "-" ? "text-label-3" : "text-label"}`}>{jamDari(pData.waktuMasuk)}</span>
-                                                  </span>
-                                                  {pData.photoMasuk && <Camera className="h-4 w-4 text-tint" aria-label="Lihat foto masuk" />}
-                                                </button>
-                                                <button
-                                                  type="button"
-                                                  disabled={!pData.photoPulang}
-                                                  onClick={() => {
-                                                    const items = [{ label: "Identitas", url: pData.photoPulang }];
-                                                    (Array.isArray(pData.evidencePulang) ? pData.evidencePulang : []).forEach((e: any) => e?.url && items.push({ label: e.label || "Bukti", url: e.url }));
-                                                    setPhotoPopup(items.length > 1 ? { title: `Foto absen pulang (${pData.shift || "shift"})`, items } : pData.photoPulang);
-                                                  }}
-                                                  className="flex items-center justify-between rounded-control bg-surface-2 px-3 py-2 text-left disabled:cursor-default"
-                                                >
-                                                  <span>
-                                                    <span className="block text-caption text-label-2">Pulang</span>
-                                                    <span className={`text-subhead font-semibold tabular-nums ${pData.waktuPulang === "-" ? "text-warning" : "text-label"}`}>{pData.waktuPulang === "-" ? "Belum" : jamDari(pData.waktuPulang)}</span>
-                                                  </span>
-                                                  {pData.photoPulang && (
-                                                    <span className="flex items-center gap-0.5 text-caption font-semibold text-tint">
-                                                      <Camera className="h-4 w-4" aria-label="Lihat foto pulang" />
-                                                      {Array.isArray(pData.evidencePulang) && pData.evidencePulang.length > 0 && `+${pData.evidencePulang.length}`}
-                                                    </span>
-                                                  )}
-                                                </button>
-                                              </div>
-                                            )}
-                                          </div>
-                                        ))}
-                                      </div>
-                                    )}
-                                  </div>
-                                );
-                              })}
-                          </div>
-                        );
-                      })}
+                      ))}
                     </div>
                   )}
-                </section>
-              );
-            })
+                  {weeks.map((week: any) => (
+                    <section key={week.weekNum}>
+                      <SectionHeader className="pt-0" title={`Minggu ${week.weekNum} · ${week.dateRange}`} />
+                      <ListGroup>
+                        {Array.from(week.days.entries()).map(([hari, listPegawai]: any) => (
+                          <div key={hari} className="border-b border-sep px-4 py-2.5 last:border-b-0">
+                            <div className="mb-1.5 text-footnote font-semibold text-label-2">{labelHari(hari)}</div>
+                            <div className="space-y-1.5">
+                              {listPegawai.map((pData: any, idx: number) => {
+                                const r: BarisAbsen = { key: String(idx), bulan, hari, email: pData.email, shift: pData.shift || "", isLibur: !!pData.isLibur, waktuMasuk: pData.waktuMasuk, waktuPulang: pData.waktuPulang, photoMasuk: pData.photoMasuk, photoPulang: pData.photoPulang, evidencePulang: pData.evidencePulang };
+                                const foto = fotoAbsen(r);
+                                return (
+                                  <button
+                                    key={idx}
+                                    type="button"
+                                    disabled={!foto.length}
+                                    onClick={() => (foto.length === 1 ? setPhotoPopup(foto[0].url) : setPhotoPopup({ title: `Foto absen ${namaPegawai(r.email)}`, items: foto }))}
+                                    className="flex w-full items-center gap-2 rounded-control text-left disabled:cursor-default"
+                                  >
+                                    <span className="min-w-0 flex-1 truncate text-subhead font-medium capitalize text-label">{namaPegawai(r.email)}</span>
+                                    {r.isLibur ? (
+                                      <Pill>Libur</Pill>
+                                    ) : (
+                                      <span className="shrink-0 text-footnote tabular-nums text-label-2">
+                                        {jamDari(r.waktuMasuk)} – {r.waktuPulang === "-" ? <span className="text-warning">belum pulang</span> : jamDari(r.waktuPulang)}
+                                      </span>
+                                    )}
+                                    {foto.length > 0 && <Camera className="h-4 w-4 shrink-0 text-tint" aria-label="Lihat foto" />}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ))}
+                      </ListGroup>
+                    </section>
+                  ))}
+                </div>
+              </Sheet>
+            );
+          })()}
+          {mac && absenPilih && (
+            <Sheet open inspector onClose={() => setAbsenPilih(null)} size="sm" variant="grouped" title={namaPegawai(absenPilih.email)} subtitle={labelHari(absenPilih.hari)}>
+              <div className="space-y-3">
+                <dl className="divide-y divide-sep overflow-hidden rounded-tile bg-fill/40 text-callout">
+                  {[
+                    ["Shift", absenPilih.isLibur ? "Libur" : absenPilih.shift || "—"],
+                    ["Masuk", absenPilih.isLibur ? "—" : jamDari(absenPilih.waktuMasuk)],
+                    ["Pulang", absenPilih.isLibur ? "—" : absenPilih.waktuPulang === "-" ? "Belum" : jamDari(absenPilih.waktuPulang)],
+                  ].map(([k, v]) => (
+                    <div key={k} className="flex items-center justify-between gap-3 px-3 py-1.5"><dt className="text-label-2">{k}</dt><dd className="font-medium tabular-nums text-label">{v}</dd></div>
+                  ))}
+                </dl>
+                {fotoAbsen(absenPilih).length === 0 ? (
+                  <p className="text-caption text-label-2">Tidak ada foto bukti.</p>
+                ) : (
+                  <div className="grid grid-cols-2 gap-2">
+                    {fotoAbsen(absenPilih).map((f) => (
+                      <button key={f.url} type="button" onClick={() => setPhotoPopup(f.url)} className="overflow-hidden rounded-tile ring-1 ring-edge text-left">
+                        <img src={f.url} alt={f.label} className="aspect-square w-full object-cover" loading="lazy" />
+                        <span className="block truncate px-2 py-1 text-caption text-label-2">{f.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </Sheet>
           )}
-          <Footnote>Riwayat absensi per bulan kalender (sama untuk semua pegawai). Ketuk jam untuk melihat foto bukti.</Footnote>
         </>
       )}
 
@@ -1544,14 +1643,47 @@ export default function TabPegawai({ history = [], isOwner = false }: { history?
       {tabDash === "GAJI" && (
         <>
           {isOwner && <div className="pt-1"><PanelIkuOwner /></div>}
-          <SectionHeader title="Gaji per pegawai" className="pt-1" />
-          <div className="grid gap-3 lg:grid-cols-2">
-            {pegawaiData.length === 0 && <EmptyState icon={<Users />} title="Belum ada pegawai" />}
-            {pegawaiData.map((p) => (
-              <PegawaiCard key={p.email} pegawai={p} onSave={handleSaveGaji} onTutupBuku={handleTutupBuku} onUbahGajiPokok={handleUbahGajiPokok} isOwner={isOwner} onUpdateCutoff={handleUpdateEmployeeCutoff} />
-            ))}
-          </div>
+          <SectionHeader title="Gaji per pegawai" className="pt-1 desk:pt-0" />
+          {pegawaiData.length === 0 ? (
+            <EmptyState icon={<Users />} title="Belum ada pegawai" />
+          ) : mac ? (
+            <DataTable<BarisGaji>
+              ariaLabel="Gaji per pegawai"
+              columns={kolomGaji}
+              groups={[{ key: "semua", title: "", rows: gajiPeriodeIni }]}
+              rowKey={(g) => g.p.email}
+              selectedKey={gajiBuka}
+              onSelect={(g) => setGajiBuka(g.p.email)}
+            />
+          ) : (
+            <ListGroup>
+              {gajiPeriodeIni.map((g) => (
+                <button key={g.p.email} type="button" onClick={() => setGajiBuka(g.p.email)} className="group/row flex w-full items-center gap-3 pl-4 pr-3 text-left transition-colors active:bg-fill">
+                  <UserAvatar photoUrl={g.p.photoUrl} email={g.p.email} profileColor={g.p.profileColor} size="md" />
+                  <div className="flex min-h-[60px] min-w-0 flex-1 items-center gap-3 border-b border-sep py-2.5 group-last/row:border-b-0">
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-callout font-medium capitalize text-label">{namaPegawai(g.p.email)}</div>
+                      <div className="text-caption text-label-2">{g.periode}</div>
+                      {g.nominal > 0 && <div className="text-caption text-warning">Potongan −{rpShort(g.nominal)}</div>}
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <div className="text-subhead font-semibold tabular-nums text-label">{rupiah(g.bersih)}</div>
+                      <div className={`text-caption ${g.bukti ? "text-positive" : "text-label-2"}`}>{g.bukti ? "Ada bukti" : "Belum ada bukti"}</div>
+                    </div>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-label-3" aria-hidden />
+                  </div>
+                </button>
+              ))}
+            </ListGroup>
+          )}
+          {pegawaiGaji && (
+            <Sheet open onClose={() => setGajiBuka(null)} size="lg" variant="grouped" title={`Gaji ${namaPegawai(pegawaiGaji.email)}`} subtitle={pegawaiGaji.email}>
+              <PegawaiCard pegawai={pegawaiGaji} onSave={handleSaveGaji} onTutupBuku={handleTutupBuku} onUbahGajiPokok={handleUbahGajiPokok} isOwner={isOwner} onUpdateCutoff={handleUpdateEmployeeCutoff} />
+            </Sheet>
+          )}
 
+          <div className="space-y-3 lg:grid lg:grid-cols-2 lg:items-start lg:gap-3 lg:space-y-0">
+          <div>
           <SectionHeader title="Rangkuman per bulan" />
           {groupedByMonth.length === 0 ? (
             <EmptyState icon={<Banknote />} title="Belum ada riwayat gaji" />
@@ -1563,6 +1695,8 @@ export default function TabPegawai({ history = [], isOwner = false }: { history?
             </ListGroup>
           )}
 
+          </div>
+          <div className="space-y-3">
           <SectionHeader title="Ongkir antar pegawai" />
           <ListGroup>
             {[
@@ -1570,9 +1704,9 @@ export default function TabPegawai({ history = [], isOwner = false }: { history?
               { l: "Sampai", v: ongkirEnd, set: setOngkirEnd },
             ].map((x) => (
               <div key={x.l} className="group/row flex w-full items-center gap-3 pl-4 pr-3">
-                <div className="flex min-h-[48px] min-w-0 flex-1 items-center justify-between gap-3 border-b border-sep py-1.5 group-last/row:border-b-0">
+                <div className="flex min-h-[48px] min-w-0 flex-1 items-center justify-between gap-3 border-b border-sep py-1.5 group-last/row:border-b-0 desk:min-h-[36px]">
                   <span className="text-callout text-label">{x.l}</span>
-                  <input type="date" value={x.v} onChange={(e) => x.set(e.target.value)} aria-label={`${x.l} tanggal ongkir`} className="!w-auto !min-h-0 h-9 min-w-[132px] rounded-control bg-fill px-3 text-center text-[16px] tabular-nums text-label outline-none focus:ring-2 focus:ring-tint/40" />
+                  <DateField value={x.v} onChange={x.set} ariaLabel={`${x.l} tanggal ongkir`} className="w-[150px]" />
                 </div>
               </div>
             ))}
@@ -1630,81 +1764,98 @@ export default function TabPegawai({ history = [], isOwner = false }: { history?
               />
             );
           })()}
+          </div>
+          </div>
         </>
       )}
 
       {/* ============ AKUN ============ */}
       {tabDash === "AKUN" && isOwner && (
         <>
-          <SectionHeader title={`Akun terdaftar · ${usersProfile.length}`} className="pt-1" />
+          <div className="flex items-center gap-2">
+            <SectionHeader title={`Akun terdaftar · ${usersProfile.length}`} className="flex-1 pt-1 desk:pt-0" />
+            <Button variant="filled" size="sm" icon={<UserPlus />} onClick={() => setFormAkunBuka(true)}>Akun</Button>
+          </div>
           <ListGroup>
             {usersProfile.map((u) => {
               const isOwnerAccount = u.id.toLowerCase().trim() === "owner@gmail.com";
               const nonaktif = u.status === "nonaktif";
               const p = pegawaiData.find((x: any) => x.email.toLowerCase().trim() === u.id.toLowerCase().trim());
-              const pilih = "h-8 rounded-control bg-fill pl-2.5 pr-7 text-footnote font-semibold text-label outline-none focus:ring-2 focus:ring-tint/40";
-              const panah = <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-label-2" aria-hidden />;
+              const peran = u.role === "super admin" ? "Super Admin" : isOwnerAccount ? "Root Owner" : "Admin";
               return (
-                <div key={u.id} className="group/row flex w-full items-start gap-3 pl-4 pr-3">
-                  <UserAvatar photoUrl={u.photoUrl} email={u.id} profileColor={u.profileColor} size="md" showStatusBadge statusBadgeActive={!nonaktif} className="mt-2.5" />
-                  <div className="min-w-0 flex-1 border-b border-sep py-2.5 group-last/row:border-b-0">
-                    <div className="flex items-center gap-2">
-                      <span className={`min-w-0 flex-1 truncate text-callout font-medium ${nonaktif ? "text-label-3 line-through" : "text-label"}`}>{u.id}</span>
+                <ContextMenu key={u.id} items={() => menuAkun(u)} label={u.id}>
+                  <div className="group/row flex w-full items-center gap-3 pl-4 pr-3">
+                    <UserAvatar photoUrl={u.photoUrl} email={u.id} profileColor={u.profileColor} size="md" showStatusBadge statusBadgeActive={!nonaktif} />
+                    <div className="flex min-h-[56px] min-w-0 flex-1 items-center gap-3 border-b border-sep py-2 group-last/row:border-b-0 desk:min-h-[44px]">
+                      <button type="button" disabled={isOwnerAccount || mac} onClick={() => setAkunBuka(u.id)} className="min-w-0 flex-1 text-left disabled:cursor-default">
+                        <span className={`block truncate text-callout font-medium ${nonaktif ? "text-label-3 line-through" : "text-label"}`}>{u.id}</span>
+                        <span className="block truncate text-caption text-label-2">{peran}{p ? ` · buka aplikasi ${p.loginsCount}×` : ""}</span>
+                      </button>
                       {isOwnerAccount ? <Pill tone="tint">Pemilik</Pill> : nonaktif ? <Pill tone="negative">Nonaktif</Pill> : null}
+                      {/* Desktop: pop-up hak akses & status langsung di baris; Hapus lewat klik kanan */}
+                      {mac && !isOwnerAccount && (
+                        <>
+                          <PopUpButton label={`Hak akses ${u.id}`} value={u.role || "admin"} options={[{ key: "admin", label: "Admin" }, { key: "super admin", label: "Super Admin" }]} onChange={(v) => handleChangeRole(u.id, v)} />
+                          <PopUpButton label={`Status ${u.id}`} value={u.status || "aktif"} options={[{ key: "aktif", label: "Aktif" }, { key: "nonaktif", label: "Nonaktif" }]} onChange={(v) => handleChangeStatus(u.id, v)} />
+                        </>
+                      )}
+                      {!mac && !isOwnerAccount && <ChevronRight className="h-4 w-4 shrink-0 text-label-3" aria-hidden />}
                     </div>
-                    <div className="text-caption text-label-2">
-                      {u.role === "super admin" ? "Super Admin" : isOwnerAccount ? "Root Owner" : "Admin"}
-                      {p ? ` · buka aplikasi ${p.loginsCount}×` : ""}
-                    </div>
-                    {!isOwnerAccount && (
-                      <div className="mt-2 flex flex-wrap items-center gap-2">
-                        <span className="relative">
-                          <select aria-label={`Hak akses ${u.id}`} value={u.role || "admin"} onChange={(e) => handleChangeRole(u.id, e.target.value)} className={pilih}>
-                            <option value="admin">Admin</option>
-                            <option value="super admin">Super Admin</option>
-                          </select>
-                          {panah}
-                        </span>
-                        <span className="relative">
-                          <select aria-label={`Status ${u.id}`} value={u.status || "aktif"} onChange={(e) => handleChangeStatus(u.id, e.target.value)} className={pilih}>
-                            <option value="aktif">Aktif</option>
-                            <option value="nonaktif">Nonaktif</option>
-                          </select>
-                          {panah}
-                        </span>
-                        <Button variant="destructive" size="sm" icon={<Trash2 />} className="ml-auto" onClick={() => handleDeleteAccount(u.id)} disabled={isDeletingEmail === u.id}>
-                          Hapus
-                        </Button>
-                      </div>
-                    )}
                   </div>
-                </div>
+                </ContextMenu>
               );
             })}
           </ListGroup>
 
-          <SectionHeader title="Daftarkan akun baru" />
-          <Card>
+          {/* HP: detail akun (Hak akses & Status = menu iOS, Hapus di dasar) */}
+          {akunDetail && (
+            <Sheet open onClose={() => setAkunBuka(null)} size="sm" variant="grouped" title={namaPegawai(akunDetail.id)} subtitle={akunDetail.id}>
+              <div className="space-y-5">
+                <ListGroup>
+                  <PickerRow<string>
+                    title="Hak akses"
+                    value={akunDetail.role || "admin"}
+                    options={[{ key: "admin", label: "Admin", desc: "Pembukuan, monitoring, analitik pegawai" }, { key: "super admin", label: "Super Admin", desc: "Ditambah dashboard & pengaturan" }]}
+                    onChange={(v) => handleChangeRole(akunDetail.id, v)}
+                  />
+                  <PickerRow<string>
+                    title="Status"
+                    value={akunDetail.status || "aktif"}
+                    options={[{ key: "aktif", label: "Aktif" }, { key: "nonaktif", label: "Nonaktif", desc: "Tidak bisa masuk aplikasi" }]}
+                    onChange={(v) => handleChangeStatus(akunDetail.id, v)}
+                  />
+                </ListGroup>
+                <ListGroup>
+                  <ListRow
+                    icon={<Trash2 />}
+                    title={isDeletingEmail === akunDetail.id ? "Menghapus…" : "Hapus akun"}
+                    destructive
+                    onClick={() => { handleDeleteAccount(akunDetail.id); setAkunBuka(null); }}
+                  />
+                </ListGroup>
+                <Footnote className="px-4">Menghapus akun tidak menghapus riwayat gaji.</Footnote>
+              </div>
+            </Sheet>
+          )}
+
+          {/* Form akun baru (lembar) */}
+          <Sheet open={formAkunBuka} onClose={() => setFormAkunBuka(false)} size="sm" variant="grouped" title="Daftarkan akun baru">
+            <Card>
             <form onSubmit={handleCreateAccount} className="space-y-3">
-              <label className="block">
-                <span className="mb-1.5 block px-1 text-footnote font-medium text-label-2">Email akun</span>
-                <input type="email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder="pegawai@gmail.com" required autoComplete="off" className="h-11 w-full rounded-field bg-fill px-3.5 text-[16px] text-label outline-none placeholder:text-label-3 focus:ring-2 focus:ring-tint/40" />
-              </label>
-              <label className="block">
-                <span className="mb-1.5 block px-1 text-footnote font-medium text-label-2">Password</span>
-                <input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="Minimal 6 karakter" required autoComplete="new-password" className="h-11 w-full rounded-field bg-fill px-3.5 text-[16px] text-label outline-none placeholder:text-label-3 focus:ring-2 focus:ring-tint/40" />
-              </label>
+              <TextField label="Email akun" type="email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder="pegawai@gmail.com" required autoComplete="off" />
+              <TextField label="Password" type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="Minimal 6 karakter" required autoComplete="new-password" />
               <div>
                 <span className="mb-1.5 block px-1 text-footnote font-medium text-label-2">Hak akses</span>
                 <SubTabs size="sm" ariaLabel="Hak akses akun baru" value={newRole} onChange={setNewRole} options={[{ key: "admin", label: "Admin" }, { key: "super admin", label: "Super Admin" }]} />
               </div>
               {createError && <Notice tone="negative">{createError}</Notice>}
               {createSuccess && <Notice tone="info">{createSuccess}</Notice>}
-              <Button type="submit" size="lg" block disabled={creatingAccount} icon={<UserPlus />}>
+              <Button type="submit" size="lg" block className="desk:ml-auto desk:flex" disabled={creatingAccount} icon={<UserPlus />}>
                 {creatingAccount ? "Mendaftarkan…" : "Daftarkan akun"}
               </Button>
             </form>
-          </Card>
+            </Card>
+          </Sheet>
           <Footnote>Super Admin bisa membuka Dashboard & Pengaturan. Akun pemilik (owner@gmail.com) dilindungi dan tidak bisa dihapus. Menghapus akun tidak menghapus riwayat gaji.</Footnote>
         </>
       )}
