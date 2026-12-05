@@ -66,6 +66,7 @@ const RincianBiayaSheet: React.FC<{
       size="md"
       variant="grouped"
       title={title}
+      inspector
       subtitle={`${periode} · ${items.length} transaksi`}
       icon={<Receipt />}
       iconColor="red"

@@ -908,10 +908,6 @@ export default function App() {
             ]}
           />
 
-          {/* APP VERSION INDICATOR MOBILE */}
-          <div className="md:hidden fixed bottom-[calc(84px+env(safe-area-inset-bottom))] right-3 z-30 text-caption2 font-mono text-label-3 pointer-events-none">
-            V{versionData.version}
-          </div>
 
           <LiveCursors users={activeUsers} currentUserEmail={user?.email || ""} />
           

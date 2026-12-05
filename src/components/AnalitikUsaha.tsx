@@ -22,8 +22,9 @@ import { isBelanjaStok, periodRange, TransaksiOwner } from "../lib/keuangan";
 import { tebakModalBaris, useBarisUsahaManual } from "../lib/pemasukanUsaha";
 import { pad, persen, rpShort, rupiah } from "../lib/format";
 import { dariYmd, tanggalHariKerja, toLocalYmd } from "../lib/dateLocal";
-import { Amount, BarRow, Button, Card, ChartTip, EmptyState, IconBadge, ImagePreviewModal, konfirmasi, LineItem, LineList, MARK, Notice, notify, Pill, SearchField, SectionHeader, Sheet, SplitBar, StatTile, SubTabs, tanya, TileValue, sumbu, useTemaGrafik } from "../ui";
+import { Amount, BarRow, Button, Card, ChartTip, ContextMenu, DataTable, EmptyState, IconBadge, ImagePreviewModal, konfirmasi, LineItem, LineList, MARK, Notice, notify, Pill, SearchField, SectionHeader, Sheet, SplitBar, StatTile, SubTabs, tanya, TileValue, sumbu, useDesktopMac, useTemaGrafik, type KolomData } from "../ui";
 import { HeroArus } from "./analitik/HeroArus";
+import { PanelKunci } from "./analitik/PanelKunci";
 import { hitungLabaBarang, hitungUntungUsaha } from "../lib/labaUsaha";
 import RincianBiayaSheet from "./analitik/RincianBiayaSheet";
 
@@ -75,6 +76,23 @@ export default function AnalitikUsaha(props: FilterProps) {
   const [showN, setShowN] = useState(20);
   const [selected, setSelected] = useState<PosSale | null>(null);
   const [bukaBiaya, setBukaBiaya] = useState(false);
+  // Tab dalam: Ringkasan (analisis) · Nota (riwayat nota) — halaman tidak lagi sepanjang 5 ribu px
+  const [tab, setTab] = useState<"ringkasan" | "nota">("ringkasan");
+  const mac = useDesktopMac();
+  useEffect(() => {
+    if (!mac || tab !== "nota") return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "f") {
+        const el = document.getElementById("cari-nota-usaha") as HTMLInputElement | null;
+        if (!el) return;
+        e.preventDefault();
+        el.focus();
+        el.select();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mac, tab]);
 
   // Riwayat nota = nota yang DIBUAT di periode ini
   const inPeriod = useMemo(() => raw.filter((s) => s.ts >= period.from && s.ts <= period.to), [raw, period.from, period.to]);
@@ -272,6 +290,71 @@ export default function AnalitikUsaha(props: FilterProps) {
   const tema = useTemaGrafik();
   const totalKotor = st.omzet + st.diskon;
 
+  const salinNoNota = (x: PosSale) => {
+    navigator.clipboard?.writeText(x.noNota).then(
+      () => notify("No. nota disalin", "positive"),
+      () => notify("Gagal menyalin teks.", "warning")
+    );
+  };
+  const menuNota = (x: PosSale) => [
+    { label: "Lihat detail nota", icon: <Receipt />, onSelect: () => setSelected(x) },
+    { label: "Salin no. nota", onSelect: () => salinNoNota(x) },
+  ];
+  const statusNota = (x: PosSale) =>
+    x.batal ? (
+      <Pill>{x.status === "BATAL_PEMBELI" ? "DP hangus" : x.status === "BATAL_URBAN" ? "DP kembali" : "Batal"}</Pill>
+    ) : isNotaTandaJadi(x) ? (
+      <Pill tone="tint">Tanda jadi</Pill>
+    ) : isDpTerbuka(x) ? (
+      <Pill tone="warning">Belum lunas</Pill>
+    ) : x.lunasTs ? (
+      <Pill tone="positive">DP · lunas</Pill>
+    ) : (
+      <span className="text-label-2">Lunas</span>
+    );
+  const kolomNota: KolomData<PosSale>[] = [
+    { key: "no", label: "No. nota", width: "132px", sort: (x) => x.noNota, render: (x) => <span className={`font-mono ${x.batal ? "text-label-3 line-through" : ""}`}>{x.noNota}</span> },
+    {
+      key: "waktu",
+      label: "Waktu",
+      width: "112px",
+      sort: (x) => Math.max(x.ts, Number(x.lunasTs) || 0),
+      render: (x) => <span className="text-label-2">{new Date(x.ts).toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>,
+    },
+    {
+      key: "pembeli",
+      label: "Pembeli",
+      sort: (x) => x.pembeli || "",
+      render: (x) => (
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className={`truncate font-medium ${x.batal ? "text-label-3 line-through" : ""}`}>{x.pembeli || "Pelanggan"}</span>
+          {!x.batal && adaTukarTambah(x) && <Pill>Tukar tambah</Pill>}
+          {!x.batal && infoNego(x).ada && <Pill tone="tint">Nego</Pill>}
+        </span>
+      ),
+    },
+    { key: "kasir", label: "Kasir", width: "96px", sort: (x) => x.kasirNama || "", render: (x) => <span className="text-label-2">{String(x.kasirNama || "—").split("@")[0]}</span> },
+    { key: "qty", label: "Barang", width: "64px", align: "right", sort: (x) => (x.items || []).reduce((a, i) => a + i.qty, 0), render: (x) => (x.items || []).reduce((a, i) => a + i.qty, 0) },
+    {
+      key: "bayar",
+      label: "Bayar",
+      width: "84px",
+      sort: (x) => x.metode || "",
+      render: (x) => <span className="text-label-2">{x.metode === "TRANSFER" ? "Transfer" : "Tunai"}</span>,
+    },
+    {
+      key: "total",
+      label: "Total",
+      width: "104px",
+      align: "right",
+      sort: (x) => (isNotaTandaJadi(x) ? -1 : x.total),
+      render: (x) => (
+        <span className={`font-semibold ${x.batal ? "text-label-3 line-through" : isNotaTandaJadi(x) ? "text-tint" : ""}`}>{isNotaTandaJadi(x) ? "Menyusul" : rupiah(x.total)}</span>
+      ),
+    },
+    { key: "status", label: "Status", width: "104px", render: statusNota },
+  ];
+
   return (
     <div className="space-y-3">
       <FilterComp
@@ -281,54 +364,74 @@ export default function AnalitikUsaha(props: FilterProps) {
 
       {error && <Notice tone="negative">Gagal memuat transaksi POS: {error}</Notice>}
 
-      {/* HASIL USAHA: uang masuk vs keluar */}
-      <HeroArus
-        eyebrow={`Usaha · ${period.label}`}
-        eyebrowIcon={<Store />}
-        net={uang.selisih}
-        masuk={uang.masuk}
-        keluar={uang.keluar}
-        loading={loading}
-        masukSub="uang didapat"
-        keluarSub="uang dikeluarkan"
-      >
-        <LineList className="mt-3 border-t border-sep">
-          <LineItem
-            dot={MARK.masuk}
-            label="Penjualan POS"
-            note={[
-              `${st.nota} nota`,
-              st.tukar > 0 && `bruto ${rpShort(st.posOmzet)} − tukar ${rpShort(st.tukar)}`,
-              st.dpLama > 0 && `DP lama di saldo −${rpShort(st.dpLama)}`,
-            ].filter(Boolean).join(" · ")}
-            value={rupiah(st.posKasMasuk)}
-            muted={st.posKasMasuk === 0}
-          />
-          {st.manualOmzet > 0 && <LineItem dot={MARK.masuk} label="Rincian pembukuan" note={`${st.manualN} input admin`} value={rupiah(st.manualOmzet)} />}
-          {dp.berjalan > 0 && <LineItem dot={MARK.masuk} label="DP belum lunas" note={`${dp.berjalanN} nota · sisa ${rpShort(dp.sisa)}`} value={rupiah(dp.berjalan)} />}
-          {dp.hangus > 0 && <LineItem dot={MARK.masuk} label="DP hangus" note={`${dp.hangusN} nota batal`} value={rupiah(dp.hangus)} />}
-          <LineItem dot={MARK.masuk} label="Pemasukan lain" note="modal dll." value={rupiah(uang.lain)} muted={uang.lain === 0} />
-          <LineItem dot={MARK.keluar} label="Belanja stok" value={`${uang.belanjaStok > 0 ? "−" : ""}${rupiah(uang.belanjaStok)}`} muted={uang.belanjaStok === 0} />
-          {uang.tukarKeluar > 0 && <LineItem dot={MARK.keluar} label="Selisih tukar tambah" note="kas dibayar ke pembeli" value={`−${rupiah(uang.tukarKeluar)}`} />}
-          <LineItem dot={MARK.keluar} label="Biaya operasional" note={biayaOperasional.length ? `${biayaOperasional.length} transaksi` : undefined} value={`${uang.operasional > 0 ? "−" : ""}${rupiah(uang.operasional)}`} muted={uang.operasional === 0} onClick={lihatBiaya} />
-        </LineList>
-        {growth !== null && !loading && (
-          <div className="mt-3 flex items-center gap-2 border-t border-sep pt-3 text-footnote text-label-2">
-            <Pill tone={growth >= 0 ? "positive" : "negative"} icon={growth >= 0 ? <TrendingUp /> : <TrendingDown />}>
-              {growth >= 0 ? "+" : "−"}{persen(Math.abs(growth))}
-            </Pill>
-            <span className="min-w-0">
-              Penjualan {growth >= 0 ? "naik" : "turun"} dari periode sebelumnya ({rupiah(prevOmzet)})
-            </span>
-          </div>
+      {/* Tab dalam Usaha */}
+      <div className="flex items-center gap-2">
+        <SubTabs
+          size="sm"
+          ariaLabel="Bagian usaha"
+          value={tab}
+          onChange={setTab}
+          className="flex-1 desk:flex-none"
+          options={[{ key: "ringkasan", label: "Ringkasan" }, { key: "nota", label: "Nota", count: riwayat.length }]}
+        />
+      </div>
+
+      {/* HASIL USAHA (uang masuk vs keluar) — desktop: panel kanan; HP: hanya di tab Ringkasan */}
+      <PanelKunci>
+        {(panel) => (panel || tab === "ringkasan") && (
+            <HeroArus
+              bare={panel}
+              eyebrow={`Usaha · ${period.label}`}
+              eyebrowIcon={<Store />}
+              net={uang.selisih}
+              masuk={uang.masuk}
+              keluar={uang.keluar}
+              loading={loading}
+              masukSub="uang didapat"
+              keluarSub="uang dikeluarkan"
+            >
+              <LineList className="mt-3 border-t border-sep">
+                <LineItem
+                  dot={MARK.masuk}
+                  label="Penjualan POS"
+                  note={[
+                    `${st.nota} nota`,
+                    st.tukar > 0 && `bruto ${rpShort(st.posOmzet)} − tukar ${rpShort(st.tukar)}`,
+                    st.dpLama > 0 && `DP lama di saldo −${rpShort(st.dpLama)}`,
+                  ].filter(Boolean).join(" · ")}
+                  value={rupiah(st.posKasMasuk)}
+                  muted={st.posKasMasuk === 0}
+                />
+                {st.manualOmzet > 0 && <LineItem dot={MARK.masuk} label="Rincian pembukuan" note={`${st.manualN} input admin`} value={rupiah(st.manualOmzet)} />}
+                {dp.berjalan > 0 && <LineItem dot={MARK.masuk} label="DP belum lunas" note={`${dp.berjalanN} nota · sisa ${rpShort(dp.sisa)}`} value={rupiah(dp.berjalan)} />}
+                {dp.hangus > 0 && <LineItem dot={MARK.masuk} label="DP hangus" note={`${dp.hangusN} nota batal`} value={rupiah(dp.hangus)} />}
+                <LineItem dot={MARK.masuk} label="Pemasukan lain" note="modal dll." value={rupiah(uang.lain)} muted={uang.lain === 0} />
+                <LineItem dot={MARK.keluar} label="Belanja stok" value={`${uang.belanjaStok > 0 ? "−" : ""}${rupiah(uang.belanjaStok)}`} muted={uang.belanjaStok === 0} />
+                {uang.tukarKeluar > 0 && <LineItem dot={MARK.keluar} label="Selisih tukar tambah" note="kas dibayar ke pembeli" value={`−${rupiah(uang.tukarKeluar)}`} />}
+                <LineItem dot={MARK.keluar} label="Biaya operasional" note={biayaOperasional.length ? `${biayaOperasional.length} transaksi` : undefined} value={`${uang.operasional > 0 ? "−" : ""}${rupiah(uang.operasional)}`} muted={uang.operasional === 0} onClick={lihatBiaya} />
+              </LineList>
+              {growth !== null && !loading && (
+                <div className="mt-3 flex items-center gap-2 border-t border-sep pt-3 text-footnote text-label-2">
+                  <Pill tone={growth >= 0 ? "positive" : "negative"} icon={growth >= 0 ? <TrendingUp /> : <TrendingDown />}>
+                    {growth >= 0 ? "+" : "−"}{persen(Math.abs(growth))}
+                  </Pill>
+                  <span className="min-w-0">
+                    Penjualan {growth >= 0 ? "naik" : "turun"} dari periode sebelumnya ({rupiah(prevOmzet)})
+                  </span>
+                </div>
+              )}
+            </HeroArus>
         )}
-      </HeroArus>
+      </PanelKunci>
+
+      {tab === "ringkasan" && (
+      <div className="space-y-3 lg:grid lg:grid-cols-2 lg:items-stretch lg:gap-3 lg:space-y-0">
 
       {/* LABA & MARGIN */}
       {(adaData || uang.keluar > 0) && (
-        <>
-          <SectionHeader title="Laba" />
-          <Card title="Laba & margin" subtitle="Sesudah modal barang & biaya operasional" icon={<Coins />} iconColor="green">
+        <section className="flex flex-col">
+          <SectionHeader title="Laba" className="lg:hidden" />
+          <Card className="flex-1" title="Laba & margin" subtitle="Sesudah modal barang & biaya operasional" icon={<Coins />} iconColor="green">
             <div className="grid grid-cols-2 gap-2">
               {[
                 { l: "Laba kotor", v: untung.kotor, m: untung.marginKotor, s: "penjualan − modal" },
@@ -417,18 +520,19 @@ export default function AnalitikUsaha(props: FilterProps) {
               {laba.nilaiTukarTotal > 0 && ` Nota tukar tambah dihitung dari kas diterima + modal barang masuk diakui (${rupiah(laba.modalTukarMasuk)}), jadi tidak menggandakan belanja stok dan sisa untung diakui saat barang tukar tambah terjual.`}
             </p>
           </Card>
-        </>
+        </section>
       )}
 
       {!loading && !adaData ? (
-        <EmptyState icon={<Receipt />} title="Belum ada penjualan di periode ini">
+        <EmptyState className="lg:col-span-2" icon={<Receipt />} title="Belum ada penjualan di periode ini">
           Penjualan tercatat otomatis dari nota POS (Selesaikan &amp; Cetak Nota) dan dari Rincian Pemasukan Usaha di pembukuan harian.
         </EmptyState>
       ) : (
         <>
-          <SectionHeader title="Penjualan" />
           {/* Ringkasan penjualan */}
-          <Card title="Ringkasan" accessory={<span className="tabular-nums">{st.transaksi} transaksi</span>}>
+          <section className="flex flex-col">
+          <SectionHeader title="Penjualan" className="lg:hidden" />
+          <Card className="flex-1" title="Ringkasan penjualan" accessory={<span className="tabular-nums">{st.transaksi} transaksi</span>}>
             <div className="grid grid-cols-2 gap-2">
               <StatTile label="Tunai" dot={MARK.tunai} value={<TileValue>{rpShort(st.cash)}</TileValue>} sub={`${st.cashN} transaksi`} />
               <StatTile label="Transfer / QRIS" dot={MARK.transfer} value={<TileValue>{rpShort(st.transfer)}</TileValue>} sub={`${st.transferN} transaksi`} />
@@ -448,13 +552,14 @@ export default function AnalitikUsaha(props: FilterProps) {
               </p>
             )}
           </Card>
+          </section>
 
           {/* Grafik omzet */}
           <Card
             title={chart.mode === "hari" ? "Omzet per hari" : "Omzet per bulan"}
             subtitle={bestDay && bestDay.omzet > 0 ? `Tertinggi ${bestDay.full} · ${rpShort(bestDay.omzet)}` : "Belum ada penjualan"}
           >
-            <div className="-ml-2 h-[200px]">
+            <div className="-ml-2 h-[180px] desk:h-[220px]">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={chart.data} margin={{ top: 8, right: 4, left: 0, bottom: 0 }} barCategoryGap="20%">
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={tema.grid} />
@@ -481,7 +586,7 @@ export default function AnalitikUsaha(props: FilterProps) {
                 <div key={kunciStok(r.ref)} className="group/row flex items-center gap-3 pl-4 pr-4">
                   <div className="flex min-h-[52px] min-w-0 flex-1 items-center justify-between gap-3 border-b border-sep py-2 group-last/row:border-b-0">
                     <div className="min-w-0">
-                      <div className="truncate text-subhead font-medium text-label">{r.ref.item}</div>
+                      <div className="line-clamp-2 text-subhead font-medium text-label">{r.ref.item}</div>
                       <div className="truncate text-caption text-label-2">{r.ref.kategori} · terjual {r.terjual}</div>
                     </div>
                     <Pill tone={r.status === "habis" ? "negative" : "warning"}>{r.status === "habis" ? "Habis" : `Sisa ${r.sisa}`}</Pill>
@@ -529,7 +634,7 @@ export default function AnalitikUsaha(props: FilterProps) {
             </div>
           </Card>
 
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-2 lg:contents">
             {/* Kasir */}
             <Card title="Per kasir" icon={<Users />} iconColor="purple">
               <div className="space-y-3.5">
@@ -541,7 +646,7 @@ export default function AnalitikUsaha(props: FilterProps) {
 
             {/* Jam ramai */}
             <Card className="flex flex-col" bodyClassName="flex-1 flex flex-col" title="Jam ramai" icon={<Clock />} iconColor="orange" accessory={jamRamai ? <>Puncak <b className="font-semibold text-label">{jamRamai.label}.00</b></> : null}>
-              <div className="-ml-2 min-h-[150px] flex-1">
+              <div className="-ml-2 h-[180px] flex-1 desk:h-[220px]">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={jam} margin={{ top: 4, right: 4, left: 0, bottom: 0 }} barCategoryGap="18%">
                     <XAxis dataKey="label" {...sumbu(tema.tick)} interval={0} />
@@ -567,8 +672,28 @@ export default function AnalitikUsaha(props: FilterProps) {
         </>
       )}
 
-      {/* Riwayat nota */}
-      <SectionHeader title="Nota" />
+      </div>
+      )}
+
+      {/* Tab Nota — HP: daftar inset (tekan lama = menu); desktop: tabel macOS + detail di panel kanan */}
+      {tab === "nota" && (mac ? (
+        <div className="space-y-2">
+          <div className="flex items-center gap-2">
+            <span className="text-caption text-label-2 tabular-nums">{riwayat.length} nota{loading ? " · memuat…" : ""}</span>
+            <SearchField inputId="cari-nota-usaha" value={cari} onChange={setCari} placeholder="Cari no. nota, pembeli, barang" className="ml-auto w-64" />
+          </div>
+          <DataTable<PosSale>
+            ariaLabel="Riwayat nota"
+            columns={kolomNota}
+            groups={[{ key: "semua", title: "", rows: riwayat }]}
+            rowKey={(x) => x.id || x.noNota}
+            selectedKey={selected ? selected.id || selected.noNota : null}
+            onSelect={setSelected}
+            menu={menuNota}
+            empty={loading ? "Memuat…" : "Tidak ada nota."}
+          />
+        </div>
+      ) : (
       <Card title="Riwayat nota" accessory={<span className="tabular-nums">{riwayat.length} nota</span>} flush>
         <div className="px-4 pb-2">
           <SearchField value={cari} onChange={(v) => { setCari(v); setShowN(20); }} placeholder="Cari no. nota, pembeli, barang…" />
@@ -578,8 +703,8 @@ export default function AnalitikUsaha(props: FilterProps) {
         ) : (
           <div>
             {riwayat.slice(0, showN).map((s) => (
+              <ContextMenu key={s.id || s.noNota} label={s.noNota} items={() => menuNota(s)}>
               <button
-                key={s.id || s.noNota}
                 type="button"
                 onClick={() => setSelected(s)}
                 className="group/row flex w-full items-center gap-3 pl-4 pr-3 text-left transition-colors active:bg-fill"
@@ -606,6 +731,7 @@ export default function AnalitikUsaha(props: FilterProps) {
                   <ChevronRight className="h-4 w-4 shrink-0 text-label-3" aria-hidden />
                 </div>
               </button>
+              </ContextMenu>
             ))}
           </div>
         )}
@@ -617,6 +743,7 @@ export default function AnalitikUsaha(props: FilterProps) {
           </div>
         )}
       </Card>
+      ))}
 
       <NotaDetailSheet sale={selected} live={semua.find((s) => s.id && s.id === selected?.id) || selected} onClose={() => setSelected(null)} />
 
@@ -697,6 +824,7 @@ const NotaDetailSheet: React.FC<{ sale: PosSale | null; live: PosSale | null; on
         size="md"
         variant="grouped"
         zClassName="z-[260]"
+        inspector
         title={<span className="font-mono">{live.noNota}</span>}
         subtitle={fmtTanggalNota(live.ts)}
         footer={

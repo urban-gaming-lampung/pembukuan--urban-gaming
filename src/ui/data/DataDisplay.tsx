@@ -122,7 +122,7 @@ export const StatTile: React.FC<{
                 {icon}
               </span>
             ))}
-          <span className={cx("truncate", gaya && accent !== "gray" && "font-semibold")}>{label}</span>
+          <span className={cx("line-clamp-2 break-words", gaya && accent !== "gray" && "font-semibold")}>{label}</span>
         </span>
         <span className="flex shrink-0 items-center gap-1">
           {badge}
@@ -130,7 +130,7 @@ export const StatTile: React.FC<{
         </span>
       </div>
       <div className="mt-2 min-w-0 leading-tight">{value}</div>
-      {sub && <div className="mt-1 truncate text-caption text-label-2">{sub}</div>}
+      {sub && <div className="mt-1 line-clamp-2 text-caption text-label-2">{sub}</div>}
       {progress !== undefined && (
         <div className="mt-2.5 h-1 w-full overflow-hidden rounded-full bg-fill">
           <div
@@ -142,7 +142,7 @@ export const StatTile: React.FC<{
     </>
   );
   const base = cx(
-    "min-w-0 rounded-tile px-3.5 sm:px-4 py-3 sm:py-3.5 text-left transition-[transform,opacity,background-color] duration-150",
+    "min-w-0 rounded-tile px-3.5 sm:px-4 py-3 sm:py-3.5 desk:px-3 desk:py-2.5 text-left transition-[transform,opacity,background-color] duration-150",
     gaya ? gaya.bg : cx("apple-tile ring-1 ring-black/[0.03] dark:ring-white/[0.03]", onClick && "apple-tile-interactive"),
     className
   );

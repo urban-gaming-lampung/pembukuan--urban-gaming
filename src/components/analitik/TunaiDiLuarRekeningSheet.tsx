@@ -172,6 +172,7 @@ export const TunaiDiLuarRekeningSheet: React.FC<Props> = ({ open, onClose, posis
       icon={<Wallet />}
       iconColor="orange"
       size="md"
+      inspector
       footer={
         <div className="space-y-2.5">
           <p className="text-caption text-label-2">

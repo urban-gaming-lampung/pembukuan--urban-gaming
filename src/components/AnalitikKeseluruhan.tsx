@@ -2,6 +2,7 @@ import React, { useMemo, useState } from "react";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine } from "recharts";
 import { Gamepad2, Store, BarChart3, Layers, Wallet, Loader2, Sparkles } from "lucide-react";
 import FilterComp from "./Filter";
+import { PanelKunci } from "./analitik/PanelKunci";
 import { dpHangus, gabungNota, isDpTerbuka, tanggalPenjualan, terjualDalam, totalDibayar, usePosSales, usePosSalesLunas } from "../lib/posSales";
 import { arusKasNota, ringkasPosisiDana } from "../lib/akuntansiUsaha";
 import { Bisnis, bisnisOf, isBelanjaStok, pemasukanRental, pengeluaranAdminRental, periodRange, TransaksiOwner } from "../lib/keuangan";
@@ -238,52 +239,71 @@ export default function AnalitikKeseluruhan(props: Props) {
 
       {error && <Notice tone="negative">Gagal memuat transaksi POS: {error}</Notice>}
 
-      {/* LABA BERSIH = laba rental + laba usaha */}
-      <Card>
-        <div className="flex items-center justify-between gap-2">
-          <Eyebrow icon={<Sparkles />}>Laba bersih · {period.label}</Eyebrow>
-          {!memuatLaba && labaTotal !== 0 && <StatusPill net={labaTotal} />}
-        </div>
-        <div className="mt-2 min-h-[40px]">
-          {memuatLaba ? <Loader2 className="h-8 w-8 animate-spin text-label-3" aria-label="Memuat" /> : <Amount value={labaTotal} signed tone="auto" size="display" fitAt={15} />}
-        </div>
-        <p className="mt-1 text-footnote text-label-2">Laba rental + laba usaha. Belanja stok tidak dihitung biaya; yang dihitung modal barang yang sudah terjual.</p>
-        <div className="mt-4 grid grid-cols-2 gap-2">
-          <StatTile
-            label="Laba rental"
-            dot={MARK.transfer}
-            value={<Amount value={labaRental} signed tone="auto" size="headline" fitAt={13} />}
-            sub={`Masuk ${rpShort(d.rental.masuk)} − keluar ${rpShort(d.rental.keluar)}`}
-          />
-          <StatTile
-            label="Laba usaha"
-            dot={MARK.tunai}
-            value={memuatLaba ? <span className="text-headline text-label-3">…</span> : <Amount value={labaUsaha.bersih} signed tone="auto" size="headline" fitAt={13} />}
-            sub={memuatLaba ? "Menghitung modal…" : `Kotor ${rpShort(labaUsaha.kotor)} − biaya ${rpShort(labaUsaha.operasional)}${labaUsaha.lain ? ` + lain ${rpShort(labaUsaha.lain)}` : ""}`}
-          />
-        </div>
-        {!memuatLaba && labaUsaha.terhitung > 0 && (
-          <LineList className="mt-3 border-t border-sep">
-            <LineItem label="Penjualan usaha" note="POS + rincian pembukuan" value={rupiah(labaUsaha.terhitung)} />
-            <LineItem label="Modal barang terjual" value={`−${rupiah(labaUsaha.hpp)}`} />
-            <LineItem label="Biaya operasional usaha" value={`−${rupiah(labaUsaha.operasional)}`} muted={!labaUsaha.operasional} />
-            {labaUsaha.lain > 0 && <LineItem label="Pemasukan lain usaha" value={`+${rupiah(labaUsaha.lain)}`} />}
-          </LineList>
-        )}
-      </Card>
-
-      {/* ARUS UANG (uang nyata masuk − keluar, termasuk belanja stok) */}
-      <SectionHeader title="Arus uang" />
-      <HeroArus
-        eyebrow={`Arus uang · ${period.label}`}
-        eyebrowIcon={<Layers />}
-        net={d.net}
-        masuk={d.masuk}
-        keluar={d.keluar}
-        loading={loading}
-        kalimat={loading ? undefined : d.u.stok > 0 ? `Uang masuk − uang keluar, termasuk belanja stok ${rpShort(d.u.stok)} yang jadi barang di toko.` : undefined}
-        rasio
-      />
+      {/* LABA BERSIH & ARUS UANG — desktop: panel kanan (angka kunci) */}
+      <PanelKunci>
+        {(panel) => {
+          const isiLaba = (
+            <>
+              <div className="flex items-center justify-between gap-2">
+                <Eyebrow icon={<Sparkles />}>Laba bersih · {period.label}</Eyebrow>
+                {!memuatLaba && labaTotal !== 0 && <StatusPill net={labaTotal} />}
+              </div>
+              <div className="mt-2 min-h-[40px]">
+                {memuatLaba ? <Loader2 className="h-8 w-8 animate-spin text-label-3" aria-label="Memuat" /> : <Amount value={labaTotal} signed tone="auto" size="display" fitAt={15} />}
+              </div>
+              <p className="mt-1 text-footnote text-label-2">Laba rental + laba usaha. Belanja stok tidak dihitung biaya; yang dihitung modal barang yang sudah terjual.</p>
+              <div className="mt-4 grid grid-cols-2 gap-2">
+                <StatTile
+                  label="Laba rental"
+                  dot={MARK.transfer}
+                  value={<Amount value={labaRental} signed tone="auto" size="headline" fitAt={13} />}
+                  sub={`Masuk ${rpShort(d.rental.masuk)} − keluar ${rpShort(d.rental.keluar)}`}
+                />
+                <StatTile
+                  label="Laba usaha"
+                  dot={MARK.tunai}
+                  value={memuatLaba ? <span className="text-headline text-label-3">…</span> : <Amount value={labaUsaha.bersih} signed tone="auto" size="headline" fitAt={13} />}
+                  sub={memuatLaba ? "Menghitung modal…" : `Kotor ${rpShort(labaUsaha.kotor)} − biaya ${rpShort(labaUsaha.operasional)}${labaUsaha.lain ? ` + lain ${rpShort(labaUsaha.lain)}` : ""}`}
+                />
+              </div>
+              {!memuatLaba && labaUsaha.terhitung > 0 && (
+                <LineList className="mt-3 border-t border-sep">
+                  <LineItem label="Penjualan usaha" note="POS + rincian pembukuan" value={rupiah(labaUsaha.terhitung)} />
+                  <LineItem label="Modal barang terjual" value={`−${rupiah(labaUsaha.hpp)}`} />
+                  <LineItem label="Biaya operasional usaha" value={`−${rupiah(labaUsaha.operasional)}`} muted={!labaUsaha.operasional} />
+                  {labaUsaha.lain > 0 && <LineItem label="Pemasukan lain usaha" value={`+${rupiah(labaUsaha.lain)}`} />}
+                </LineList>
+              )}
+            </>
+          );
+          const arus = (
+            <HeroArus
+              bare={panel}
+              eyebrow={`Arus uang · ${period.label}`}
+              eyebrowIcon={<Layers />}
+              net={d.net}
+              masuk={d.masuk}
+              keluar={d.keluar}
+              loading={loading}
+              kalimat={loading ? undefined : d.u.stok > 0 ? `Uang masuk − uang keluar, termasuk belanja stok ${rpShort(d.u.stok)} yang jadi barang di toko.` : undefined}
+              rasio
+            />
+          );
+          return panel ? (
+            <>
+              <div>{isiLaba}</div>
+              {arus}
+            </>
+          ) : (
+            <>
+              <Card>{isiLaba}</Card>
+              {/* ARUS UANG (uang nyata masuk − keluar, termasuk belanja stok) */}
+              <SectionHeader title="Arus uang" />
+              {arus}
+            </>
+          );
+        }}
+      </PanelKunci>
 
       {/* PER MODEL USAHA */}
       <SectionHeader title="Arus per usaha" />
@@ -413,7 +433,7 @@ export default function AnalitikKeseluruhan(props: Props) {
             title={grafik.per === "hari" ? "Per hari" : "Per bulan"}
             accessory={<Legend items={[{ color: MARK.masuk, label: "Masuk" }, { color: MARK.keluar, label: "Keluar" }]} />}
           >
-            <div className="-ml-2 h-[220px]">
+            <div className="-ml-2 h-[180px] desk:h-[240px]">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={grafik.data} stackOffset="sign" margin={{ top: 8, right: 4, left: 0, bottom: 0 }} barCategoryGap="20%">
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={tema.grid} />

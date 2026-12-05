@@ -1,11 +1,10 @@
 import React, { useMemo, useState, useEffect } from "react";
-import HistoryPembukuan from "./HistoryPembukuan";
-import { AlertCircle, Activity, ChevronRight, ClipboardEdit, Terminal } from "lucide-react";
+import { AlertCircle, Activity, ChevronRight, ClipboardEdit, History, Terminal } from "lucide-react";
 import { doc, setDoc, onSnapshot, query, collection, updateDoc, orderBy } from "firebase/firestore";
 import { db } from "../lib/firebase";
 import { HistoryItem, RowSewa } from "../lib/types";
 import { rupiah, formatDateShort, toInt } from "../lib/format";
-import { Amount, Button, Card, ChartTip, EmptyState, Eyebrow, konfirmasi, MOTION, Notice, notify, Pill, Sheet, SubTabs } from "../ui";
+import { Amount, Button, Card, ChartTip, EmptyState, Eyebrow, konfirmasi, MOTION, Notice, notify, Pill, Sheet, SubTabs, ToolbarSlot, useDesktopMac, useInspector } from "../ui";
 import TabPegawai from "./TabPegawai";
 import HalamanRekrutmen from "./HalamanRekrutmen";
 import AnalitikUsaha from "./AnalitikUsaha";
@@ -772,6 +771,9 @@ const PageOwner: React.FC<PageOwnerProps> = ({
     return insights;
   }, [totalPemasukanBulanIni, totalPengeluaranBulanIni, labaBersih, expenseChartData, occupancyData, topUnitsData, peakHoursData]);
 
+  // Rincian di panel kanan desktop (lebar 320px) → tata letak satu kolom
+  const { terlihat: inspTerlihat } = useInspector();
+  const dalamPanel = useDesktopMac() && inspTerlihat;
   const renderRincianSheet = ({
     open,
     onClose,
@@ -805,6 +807,7 @@ const PageOwner: React.FC<PageOwnerProps> = ({
       <Sheet
         open={open}
         onClose={onClose}
+        inspector
         size="xl"
         variant="surface"
         zClassName="z-[600]"
@@ -813,9 +816,9 @@ const PageOwner: React.FC<PageOwnerProps> = ({
       >
         <div className="space-y-4">
           {/* Chart + Categories */}
-          <div className="flex flex-col items-start gap-6 md:flex-row">
+          <div className={dalamPanel ? "flex flex-col items-stretch gap-4" : "flex flex-col items-start gap-6 md:flex-row"}>
             {/* Donut Chart */}
-            <div className="flex w-full shrink-0 flex-col items-center md:w-[250px]">
+            <div className={dalamPanel ? "flex w-full flex-col items-center" : "flex w-full shrink-0 flex-col items-center md:w-[250px]"}>
               <div className="relative mx-auto h-[230px] w-[230px]">
                 {chartData.length > 0 ? (
                   <ResponsiveContainer width="100%" height="100%">
@@ -879,7 +882,7 @@ const PageOwner: React.FC<PageOwnerProps> = ({
 
             {/* Category Cards */}
             <div className="w-full flex-1">
-              <div className={`grid grid-cols-2 gap-2 ${isExpense ? "sm:grid-cols-3 lg:grid-cols-4" : "sm:grid-cols-4"}`}>
+              <div className={dalamPanel ? "grid grid-cols-2 gap-2" : `grid grid-cols-2 gap-2 ${isExpense ? "sm:grid-cols-3 lg:grid-cols-4" : "sm:grid-cols-4"}`}>
                 {chartData.map((cat) => {
                   const isActive = selectedCat === cat.name;
                   const pct = totalAmount > 0 ? ((cat.value / totalAmount) * 100).toFixed(1) : "0";
@@ -1033,6 +1036,20 @@ const PageOwner: React.FC<PageOwnerProps> = ({
     );
   };
 
+  const mac = useDesktopMac();
+  const segmenAnalitik = (
+    <SubTabs
+            ariaLabel="Halaman analitik"
+            value={analitikSubTab}
+            onChange={setAnalitikSubTab}
+            options={[
+              { key: "KESELURUHAN", label: "Keseluruhan" },
+              { key: "PEMBUKUAN", label: "Rental" },
+              { key: "USAHA", label: "Usaha" },
+            ]}
+          />
+  );
+
   return (
     <div className={`space-y-4 sm:space-y-6 ${MOTION.panel}`}>
       {/* Lainnya › Transaksi: pengeluaran & pemasukan owner */}
@@ -1045,17 +1062,9 @@ const PageOwner: React.FC<PageOwnerProps> = ({
       )}
 
       {bagian === "ANALITIK" && (
-        <div className="space-y-4">
-          <SubTabs
-            ariaLabel="Halaman analitik"
-            value={analitikSubTab}
-            onChange={setAnalitikSubTab}
-            options={[
-              { key: "KESELURUHAN", label: "Keseluruhan" },
-              { key: "PEMBUKUAN", label: "Rental" },
-              { key: "USAHA", label: "Usaha" },
-            ]}
-          />
+        <div className="space-y-4 desk:space-y-3">
+          {/* Desktop: segmented di toolbar (Periode menyusul di sebelahnya) */}
+          {mac ? <ToolbarSlot><div className="order-1">{segmenAnalitik}</div></ToolbarSlot> : segmenAnalitik}
 
           {analitikSubTab === "KESELURUHAN" ? (
             <AnalitikKeseluruhan
@@ -1094,8 +1103,12 @@ const PageOwner: React.FC<PageOwnerProps> = ({
                 onBukaPengeluaran={(k) => { setSelectedCategory(k || null); setShowAnalitikModal(true); }}
               />
 
-              {/* HISTORY PEMBUKUAN */}
-              <HistoryPembukuan items={filteredHistory} isOwner={true} />
+              {/* Riwayat pembukuan ada di Pembukuan › Riwayat (tidak digandakan di Analitik) */}
+              <div className="flex justify-center">
+                <Button variant="gray" size="md" icon={<History />} onClick={() => window.dispatchEvent(new CustomEvent("urban:buka-riwayat-pembukuan"))}>
+                  Buka riwayat pembukuan
+                </Button>
+              </div>
             </>
           )}
         </div>

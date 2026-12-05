@@ -137,7 +137,7 @@ export const Card: React.FC<{
 
 /** Judul seksi di luar kartu (huruf kecil kapital, abu) — sama dengan judul grup di Pengaturan. */
 export const SectionHeader: React.FC<{ title: React.ReactNode; accessory?: React.ReactNode; className?: string }> = ({ title, accessory, className }) => (
-  <div className={cx("flex items-end justify-between gap-3 px-4 pt-4 pb-1.5", className)}>
+  <div className={cx("flex items-end justify-between gap-3 px-4 pt-4 pb-1.5 desk:px-1 desk:pt-2 desk:pb-1", className)}>
     <h2 className="text-footnote font-semibold uppercase tracking-[0.06em] text-label-2">{title}</h2>
     {accessory && <div className="text-footnote text-label-2 shrink-0">{accessory}</div>}
   </div>
@@ -147,7 +147,7 @@ export const SectionHeader: React.FC<{ title: React.ReactNode; accessory?: React
 export const Eyebrow: React.FC<{ icon?: React.ReactNode; children: React.ReactNode }> = ({ icon, children }) => (
   <div className="flex min-w-0 items-center gap-1.5 text-caption font-semibold uppercase tracking-[0.06em] text-label-2 [&>svg]:h-3.5 [&>svg]:w-3.5 [&>svg]:shrink-0">
     {icon}
-    <span className="truncate">{children}</span>
+    <span className="line-clamp-2">{children}</span>
   </div>
 );
 
@@ -234,8 +234,8 @@ export const LineItem: React.FC<{
       <span className="flex min-w-0 items-start gap-2">
         {dot && <span aria-hidden className="mt-1.5 h-2 w-2 shrink-0 rounded-full" style={{ background: dot }} />}
         <span className="min-w-0">
-          <span className={cx("block truncate text-subhead text-label", total && "font-semibold")}>{label}</span>
-          {note && <span className="block truncate text-caption text-label-2">{note}</span>}
+          <span className={cx("line-clamp-2 text-subhead text-label", total && "font-semibold")}>{label}</span>
+          {note && <span className="line-clamp-2 text-caption text-label-2">{note}</span>}
         </span>
       </span>
       <span className="flex shrink-0 items-center gap-1">

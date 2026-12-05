@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine, Cell } from "recharts";
 import { BarChart3, Clock, Gamepad2, Sparkles, Target, Wallet } from "lucide-react";
 import FilterComp from "./Filter";
@@ -12,6 +12,7 @@ import {
   type Nada, type WarnaIkon,
 } from "../ui";
 import { HeroArus } from "./analitik/HeroArus";
+import { PanelKunci } from "./analitik/PanelKunci";
 
 /** Satu rekomendasi otomatis (dihitung di PageOwner dari angka yang sama). */
 export type RekomendasiRental = {
@@ -138,56 +139,69 @@ export default function AnalitikRental(p: Props) {
   const maxJam = Math.max(0, ...p.jamRamai.map((h) => h.count));
   const puncak = p.jamRamai.reduce((b, x) => (x.count > (b?.count || 0) ? x : b), null as null | Props["jamRamai"][number]);
   const kosong = p.masuk === 0 && p.keluar === 0 && p.filteredHistory.length === 0;
+  // ≥ 1024px (tablet mendatar & desktop): kartu 2 kolom, judul seksi di luar kartu disembunyikan
+  const [lg, setLg] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches);
+  useEffect(() => {
+    const m = window.matchMedia("(min-width: 1024px)");
+    const f = () => setLg(m.matches);
+    m.addEventListener("change", f);
+    return () => m.removeEventListener("change", f);
+  }, []);
 
   return (
     <div className="space-y-3">
       <FilterComp mode={p.mode} setMode={p.setMode} month={p.month} setMonth={p.setMonth} rangeStart={p.rangeStart} setRangeStart={p.setRangeStart} rangeEnd={p.rangeEnd} setRangeEnd={p.setRangeEnd} />
 
-      {/* HASIL RENTAL */}
-      <HeroArus
-        eyebrow={`Rental · ${period.label}`}
-        eyebrowIcon={<Gamepad2 />}
-        net={net}
-        masuk={p.masuk}
-        keluar={p.keluar}
-        masukSub="pendapatan kotor"
-        keluarSub="admin + owner"
-        onMasuk={() => p.onBukaPemasukan()}
-        onKeluar={() => p.onBukaPengeluaran()}
-        kalimat={
-          kosong
-            ? "Belum ada pembukuan rental di periode ini."
-            : net >= 0
-            ? <>Laba bersih rental {rupiah(net)} dari {hariTercatat} hari tercatat.</>
-            : <>Pengeluaran rental melebihi pendapatan sebesar {rupiah(-net)}.</>
-        }
-      >
-        {(p.masuk > 0 || p.keluar > 0) && (
-          <LineList className="mt-3 border-t border-sep">
-            {p.pemasukanKategori.map((x) => (
-              <LineItem key={x.name} dot={MARK.masuk} label={x.name} value={rupiah(x.value)} onClick={() => p.onBukaPemasukan(x.name)} />
-            ))}
-            {tanpaRincian !== 0 && <LineItem dot={MARK.masuk} label="Tanpa rincian" note="total pembukuan" value={rupiah(tanpaRincian)} />}
-            <LineItem dot={MARK.keluar} label="Pengeluaran admin" value={`${p.keluarAdmin > 0 ? "−" : ""}${rupiah(p.keluarAdmin)}`} muted={p.keluarAdmin === 0} onClick={() => p.onBukaPengeluaran()} />
-            <LineItem dot={MARK.keluar} label="Pengeluaran owner" value={`${p.keluarOwner > 0 ? "−" : ""}${rupiah(p.keluarOwner)}`} muted={p.keluarOwner === 0} onClick={() => p.onBukaPengeluaran()} />
-          </LineList>
+      {/* HASIL RENTAL — desktop: panel kanan (angka kunci) */}
+      <PanelKunci>
+        {(panel) => (
+            <HeroArus
+              bare={panel}
+              eyebrow={`Rental · ${period.label}`}
+              eyebrowIcon={<Gamepad2 />}
+              net={net}
+              masuk={p.masuk}
+              keluar={p.keluar}
+              masukSub="pendapatan kotor"
+              keluarSub="admin + owner"
+              onMasuk={() => p.onBukaPemasukan()}
+              onKeluar={() => p.onBukaPengeluaran()}
+              kalimat={
+                kosong
+                  ? "Belum ada pembukuan rental di periode ini."
+                  : net >= 0
+                  ? <>Laba bersih rental {rupiah(net)} dari {hariTercatat} hari tercatat.</>
+                  : <>Pengeluaran rental melebihi pendapatan sebesar {rupiah(-net)}.</>
+              }
+            >
+              {(p.masuk > 0 || p.keluar > 0) && (
+                <LineList className="mt-3 border-t border-sep">
+                  {p.pemasukanKategori.map((x) => (
+                    <LineItem key={x.name} dot={MARK.masuk} label={x.name} value={rupiah(x.value)} onClick={() => p.onBukaPemasukan(x.name)} />
+                  ))}
+                  {tanpaRincian !== 0 && <LineItem dot={MARK.masuk} label="Tanpa rincian" note="total pembukuan" value={rupiah(tanpaRincian)} />}
+                  <LineItem dot={MARK.keluar} label="Pengeluaran admin" value={`${p.keluarAdmin > 0 ? "−" : ""}${rupiah(p.keluarAdmin)}`} muted={p.keluarAdmin === 0} onClick={() => p.onBukaPengeluaran()} />
+                  <LineItem dot={MARK.keluar} label="Pengeluaran owner" value={`${p.keluarOwner > 0 ? "−" : ""}${rupiah(p.keluarOwner)}`} muted={p.keluarOwner === 0} onClick={() => p.onBukaPengeluaran()} />
+                </LineList>
+              )}
+              {p.tunai + p.transfer > 0 && (
+                <div className="mt-3 border-t border-sep pt-3">
+                  <div className="mb-2 flex items-center justify-between text-caption text-label-2">
+                    <span className="font-medium">Cara bayar</span>
+                    <span>{hariTercatat} hari tercatat</span>
+                  </div>
+                  <SplitBar
+                    ariaLabel="Pembayaran tunai dan transfer"
+                    segments={[
+                      { key: "tunai", label: "Tunai", value: p.tunai, color: MARK.tunai, note: rupiah(p.tunai) },
+                      { key: "tf", label: "Transfer", value: p.transfer, color: MARK.transfer, note: rupiah(p.transfer) },
+                    ]}
+                  />
+                </div>
+              )}
+            </HeroArus>
         )}
-        {p.tunai + p.transfer > 0 && (
-          <div className="mt-3 border-t border-sep pt-3">
-            <div className="mb-2 flex items-center justify-between text-caption text-label-2">
-              <span className="font-medium">Cara bayar</span>
-              <span>{hariTercatat} hari tercatat</span>
-            </div>
-            <SplitBar
-              ariaLabel="Pembayaran tunai dan transfer"
-              segments={[
-                { key: "tunai", label: "Tunai", value: p.tunai, color: MARK.tunai, note: rupiah(p.tunai) },
-                { key: "tf", label: "Transfer", value: p.transfer, color: MARK.transfer, note: rupiah(p.transfer) },
-              ]}
-            />
-          </div>
-        )}
-      </HeroArus>
+      </PanelKunci>
 
       {kosong ? (
         <EmptyState icon={<BarChart3 />} title="Belum ada pembukuan di periode ini">
@@ -196,7 +210,7 @@ export default function AnalitikRental(p: Props) {
       ) : (
         <>
           {/* PEMASUKAN HARIAN vs TARGET */}
-          <SectionHeader title="Pemasukan" />
+          <SectionHeader title="Pemasukan" className="desk:hidden" />
           <Card
             title={grafik.per === "hari" ? "Pemasukan per hari" : "Pemasukan per bulan"}
             subtitle={grafik.per === "hari" ? `Target ${rupiah(TARGET_HARIAN)} / hari` : "Total per bulan"}
@@ -206,7 +220,8 @@ export default function AnalitikRental(p: Props) {
               ) : undefined
             }
           >
-            <div className="-ml-2 h-[200px]">
+            <div className="desk:grid desk:grid-cols-[minmax(0,1fr)_176px] desk:items-stretch desk:gap-4">
+            <div className="-ml-2 h-[180px] desk:h-[220px]">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={grafik.data} margin={{ top: 8, right: 4, left: 0, bottom: 0 }} barCategoryGap="20%">
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={tema.grid} />
@@ -224,16 +239,19 @@ export default function AnalitikRental(p: Props) {
                 </BarChart>
               </ResponsiveContainer>
             </div>
-            <div className="mt-3 grid grid-cols-3 gap-2">
+            <div className="mt-3 grid grid-cols-3 gap-2 desk:mt-0 desk:grid-cols-1">
               <StatTile label="Rata-rata" value={<TileValue>{rpShort(grafik.rata)}</TileValue>} sub="per hari terisi" />
               <StatTile label="Capai target" value={<TileValue tone={grafik.capai > 0 ? "positive" : "neutral"}>{grafik.capai}<span className="text-footnote font-medium text-label-2"> / {grafik.terisi}</span></TileValue>} sub="hari" />
               <StatTile label="Terbaik" value={<TileValue>{grafik.terbaik ? rpShort(grafik.terbaik.v) : "–"}</TileValue>} sub={grafik.terbaik ? grafik.fmt(grafik.terbaik.tgl) : "belum ada"} />
             </div>
+            </div>
           </Card>
 
+          <div className="space-y-3 lg:grid lg:grid-cols-2 lg:items-stretch lg:gap-3 lg:space-y-0">
           {/* PENGELUARAN PER KATEGORI */}
-          <SectionHeader title="Pengeluaran" />
-          <Card title="Per kategori" subtitle="Ketuk untuk lihat transaksinya" accessory={<span className="tabular-nums">{rupiah(p.keluar)}</span>}>
+          <section className="flex flex-col">
+          <SectionHeader title="Pengeluaran" className="lg:hidden" />
+          <Card className="flex-1" title="Pengeluaran per kategori" subtitle="Ketuk untuk lihat transaksinya" accessory={<span className="tabular-nums">{rupiah(p.keluar)}</span>}>
             {p.pengeluaranKategori.length === 0 ? (
               <p className="py-1 text-footnote text-label-2">Belum ada pengeluaran di periode ini.</p>
             ) : (
@@ -252,11 +270,12 @@ export default function AnalitikRental(p: Props) {
               </div>
             )}
           </Card>
+          </section>
 
           {/* UNIT & JAM RAMAI */}
-          <SectionHeader title="Unit & jam ramai" />
-          <div className="grid gap-3 lg:grid-cols-2">
-            <Card title="Pemakaian unit" icon={<Gamepad2 />} iconColor="blue" accessory={<span className="tabular-nums">{p.utilisasi.unitDihitung} unit</span>}>
+          <section className="flex flex-col">
+            <SectionHeader title="Unit & jam ramai" className="lg:hidden" />
+            <Card className="flex-1" title="Pemakaian unit" icon={<Gamepad2 />} iconColor="blue" accessory={<span className="tabular-nums">{p.utilisasi.unitDihitung} unit</span>}>
               <div className="flex items-baseline gap-1">
                 <span className="text-title1 tabular-nums text-label">{p.utilisasi.percentage}</span>
                 <span className="text-headline text-label-2">%</span>
@@ -281,10 +300,11 @@ export default function AnalitikRental(p: Props) {
                 )}
               </div>
             </Card>
+          </section>
 
-            <Card className="flex flex-col" bodyClassName="flex-1 flex flex-col" title="Jam ramai" icon={<Clock />} iconColor="orange" accessory={puncak && puncak.count > 0 ? <>Puncak <b className="font-semibold text-label">{puncak.hour.replace(":00", ".00")}</b></> : undefined}>
+            <Card className="mt-3 flex flex-col lg:mt-0" bodyClassName="flex-1 flex flex-col" title="Jam ramai" icon={<Clock />} iconColor="orange" accessory={puncak && puncak.count > 0 ? <>Puncak <b className="font-semibold text-label">{puncak.hour.replace(":00", ".00")}</b></> : undefined}>
               {maxJam > 0 ? (
-                <div className="-ml-2 min-h-[170px] flex-1">
+                <div className="-ml-2 h-[180px] flex-1 desk:h-[220px]">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={p.jamRamai} margin={{ top: 4, right: 4, left: 0, bottom: 0 }} barCategoryGap="18%">
                       <XAxis dataKey="hour" {...sumbu(tema.tick)} tickFormatter={(v) => String(v).slice(0, 2)} interval={0} />
@@ -310,13 +330,12 @@ export default function AnalitikRental(p: Props) {
               )}
               <p className="mt-2 text-caption text-label-2">Dari jam masuk pemasukan harian & sewa. Batang tegas = jam tersibuk.</p>
             </Card>
-          </div>
 
           {/* REKOMENDASI OTOMATIS */}
           {p.rekomendasi.length > 0 && (
-            <>
-              <SectionHeader title="Rekomendasi" accessory={<span className="inline-flex items-center gap-1"><Sparkles className="h-3.5 w-3.5" />otomatis</span>} />
-              <Card flush>
+            <section className="flex flex-col">
+              <SectionHeader className="lg:hidden" title="Rekomendasi" accessory={<span className="inline-flex items-center gap-1"><Sparkles className="h-3.5 w-3.5" />otomatis</span>} />
+              <Card flush className="flex-1" title={lg ? "Rekomendasi otomatis" : undefined}>
                 {p.rekomendasi.map((r) => {
                   const g = GAYA_REKOMENDASI[r.severity];
                   const t = IKON_REKOMENDASI[r.type];
@@ -337,8 +356,9 @@ export default function AnalitikRental(p: Props) {
                   );
                 })}
               </Card>
-            </>
+            </section>
           )}
+          </div>
 
           <Footnote className="pt-1">
             Pendapatan rental = pemasukan harian + jajanan + sewa PS (ongkir sewa termasuk; biaya antarnya tercatat di pengeluaran). Rincian pemasukan usaha (isi game, servis, aksesoris) dihitung di Analitik › Usaha.

@@ -24,8 +24,10 @@ export const HeroArus: React.FC<{
   onKeluar?: () => void;
   /** Tampilkan bar "uang keluar x% dari uang masuk" */
   rasio?: boolean;
+  /** Tanpa bingkai kartu (mis. di panel kanan desktop) */
+  bare?: boolean;
   children?: React.ReactNode;
-}> = ({ eyebrow, eyebrowIcon, net, masuk, keluar, loading, kalimat, masukLabel = "Uang masuk", keluarLabel = "Uang keluar", masukSub, keluarSub, onMasuk, onKeluar, rasio, children }) => {
+}> = ({ bare, eyebrow, eyebrowIcon, net, masuk, keluar, loading, kalimat, masukLabel = "Uang masuk", keluarLabel = "Uang keluar", masukSub, keluarSub, onMasuk, onKeluar, rasio, children }) => {
   const kosong = !loading && masuk === 0 && keluar === 0;
   const teks =
     kalimat ??
@@ -39,8 +41,9 @@ export const HeroArus: React.FC<{
       ? "Belum ada uang masuk atau keluar di periode ini."
       : "Uang masuk sama dengan uang keluar.");
   const r = masuk > 0 ? (keluar / masuk) * 100 : 0;
+  const Bingkai = bare ? "div" : Card;
   return (
-    <Card>
+    <Bingkai>
       <div className="flex items-center justify-between gap-2">
         <Eyebrow icon={eyebrowIcon}>{eyebrow}</Eyebrow>
         {!loading && !kosong && <StatusPill net={net} />}
@@ -80,7 +83,7 @@ export const HeroArus: React.FC<{
         </div>
       )}
       {children}
-    </Card>
+    </Bingkai>
   );
 };
 

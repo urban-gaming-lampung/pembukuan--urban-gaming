@@ -355,7 +355,16 @@ export default function useAppController() {
       setAdminMonitoringTab("device");
     };
     window.addEventListener("urban:buka-kondisi", buka);
-    return () => window.removeEventListener("urban:buka-kondisi", buka);
+    // Analitik › Rental → Pembukuan › Riwayat
+    const bukaRiwayat = () => {
+      (window as any).__urbanBukaRiwayat = true;
+      setActiveTab("USAHA RENTAL");
+    };
+    window.addEventListener("urban:buka-riwayat-pembukuan", bukaRiwayat);
+    return () => {
+      window.removeEventListener("urban:buka-kondisi", buka);
+      window.removeEventListener("urban:buka-riwayat-pembukuan", bukaRiwayat);
+    };
   }, []);
 
   const handleOpenScan = () => {

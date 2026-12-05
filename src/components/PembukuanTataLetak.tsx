@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { InspectorIsi, SubTabs, ToolbarSlot, useInspector, usePlatform } from "../ui";
 
 /**
@@ -9,6 +9,16 @@ import { InspectorIsi, SubTabs, ToolbarSlot, useInspector, usePlatform } from ".
  *   halaman = tabel rincian lebar penuh → Pengeluaran/Setoran → Catatan admin & Challenge.
  *   Bila panel kanan disembunyikan, Input & Rekap kembali tampil di halaman.
  */
+/** Permintaan membuka riwayat pembukuan (dari halaman lain), sekali pakai. */
+export const EVENT_BUKA_RIWAYAT = "urban:buka-riwayat-pembukuan";
+function ambilPermintaanRiwayat() {
+  const w = window as any;
+  const ada = !!w.__urbanBukaRiwayat;
+  w.__urbanBukaRiwayat = false;
+  if (ada) w.__urbanScrollRiwayat = true;
+  return ada;
+}
+
 export function PembukuanTataLetak(p: {
   input: React.ReactElement;
   challenge: React.ReactNode;
@@ -21,7 +31,14 @@ export function PembukuanTataLetak(p: {
 }) {
   const mac = usePlatform() === "mac";
   const { terlihat: panelKanan } = useInspector();
-  const [tampilan, setTampilan] = useState<"hari" | "riwayat">("hari");
+  // Dibuka dari Analitik › Rental ("Buka riwayat pembukuan") → langsung ke riwayat
+  const [tampilan, setTampilan] = useState<"hari" | "riwayat">(() => (ambilPermintaanRiwayat() ? "riwayat" : "hari"));
+  useEffect(() => {
+    if (mac || !(window as any).__urbanScrollRiwayat) return;
+    (window as any).__urbanScrollRiwayat = false;
+    const t = window.setTimeout(() => document.getElementById("section-history")?.scrollIntoView({ behavior: "smooth", block: "start" }), 450);
+    return () => window.clearTimeout(t);
+  }, [mac]);
 
   if (!mac) {
     return (
