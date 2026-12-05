@@ -76,7 +76,8 @@ const simpanKunci = (k: string, v: boolean) => {
   }
 };
 
-function useLebarMinimal(px: number) {
+/** true bila lebar jendela ≥ px (ikut berubah saat jendela diubah ukurannya). */
+export function useLebarMinimal(px: number) {
   const q = `(min-width: ${px}px)`;
   const [cocok, setCocok] = useState(() => typeof window !== "undefined" && window.matchMedia(q).matches);
   useEffect(() => {

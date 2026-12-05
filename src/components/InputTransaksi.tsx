@@ -13,7 +13,7 @@ import { ambilStokMasuk, StokMasuk, useProdukJualan } from "../lib/barangJualan"
 import {
   AlertDialog, BarRow, Button, ContextMenu, DataTable, DateField, EmptyState, Eyebrow, FieldLabel, Footnote, IconButton, InspectorIsi,
   ListGroup, ListRow, MARK, Notice, Pill, SearchField, Sheet, SplitBar, SubTabs, TextField, Toast, ToolbarSlot,
-  formatTanggalPendek, useDesktopMac, useLayoutMode,
+  formatTanggalPendek, useDesktopMac, useLayoutMode, useLebarMinimal,
   type KolomData, type MenuEntry,
 } from "../ui";
 
@@ -189,7 +189,9 @@ const InputTransaksi: React.FC<{
 }> = ({ jenis, items, itemsPeriode, periode, onJenisChange }) => {
   const mac = useDesktopMac();
   const mode = useLayoutMode();
-  const split = !mac && mode !== "phone";
+  // Tablet/desktop lama: daftar + panel samping hanya bila jendela cukup lebar (iPad mendatar); iPad tegak = pola HP
+  const lebar = useLebarMinimal(1000);
+  const split = !mac && mode !== "phone" && lebar;
   const label = jenis === "PENGELUARAN" ? "Pengeluaran" : "Pemasukan";
   const labelKecil = label.toLowerCase();
   const nada = jenis === "PENGELUARAN" ? "text-negative" : "text-positive";
