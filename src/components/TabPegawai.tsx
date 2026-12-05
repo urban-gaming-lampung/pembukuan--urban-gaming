@@ -1363,7 +1363,7 @@ export default function TabPegawai({ history = [], isOwner = false }: { history?
         </span>
       ),
     },
-    { key: "periode", label: "Periode", width: "170px", render: (g) => <span className="text-label-2">{g.periode}</span> },
+    { key: "periode", label: "Periode", width: "196px", render: (g) => <span className="text-label-2">{g.periode}</span> },
     { key: "pokok", label: "Gaji pokok", width: "112px", align: "right", sort: (g) => Number(g.p.gajiPokok) || 0, render: (g) => rupiah(Number(g.p.gajiPokok) || 0) },
     {
       key: "potongan",
@@ -1374,7 +1374,7 @@ export default function TabPegawai({ history = [], isOwner = false }: { history?
       render: (g) => (g.nominal > 0 ? <span className="text-warning" title={[g.telat && `telat ${g.telat}×`, g.pulang && `lupa pulang ${g.pulang}×`].filter(Boolean).join(" · ")}>−{rupiah(g.nominal)}</span> : <span className="text-label-3">—</span>),
     },
     { key: "bersih", label: "Perlu dibayar", width: "120px", align: "right", sort: (g) => g.bersih, render: (g) => <span className="font-semibold">{rupiah(g.bersih)}</span> },
-    { key: "bukti", label: "Status", width: "112px", sort: (g) => (g.bukti ? 1 : 0), render: (g) => (g.bukti ? <Pill tone="positive">Ada bukti</Pill> : <span className="text-label-2">Belum ada bukti</span>) },
+    { key: "bukti", label: "Bukti TF", width: "88px", sort: (g) => (g.bukti ? 1 : 0), render: (g) => (g.bukti ? <Pill tone="positive">Ada</Pill> : <span className="text-label-2">Belum</span>) },
   ];
   const pegawaiGaji = pegawaiData.find((x: any) => x.email === gajiBuka) || null;
 
@@ -1395,11 +1395,46 @@ export default function TabPegawai({ history = [], isOwner = false }: { history?
     <div className="space-y-3">
       {mac ? <ToolbarSlot>{segmenPegawai}</ToolbarSlot> : segmenPegawai}
 
+      {/* Desktop: panel kanan bawaan = ringkasan hari ini & gaji perlu dibayar */}
+      {mac && (
+        <InspectorIsi bawaan>
+          <div className="space-y-4 p-3">
+            <section className="space-y-2">
+              <Eyebrow icon={<CalendarDays />}>Hari ini · {labelHariIni}</Eyebrow>
+              <div className="flex items-baseline gap-1.5">
+                <span className="text-title1 tabular-nums text-label">{hitungStatus("kerja") + hitungStatus("pulang")}</span>
+                <span className="text-callout text-label-2">/ {statusHariIni.length} pegawai hadir</span>
+              </div>
+              <ul className="divide-y divide-sep overflow-hidden rounded-tile bg-fill/40">
+                {statusHariIni.map((x) => (
+                  <li key={x.email} className="flex items-center gap-2 px-2.5 py-1.5">
+                    <UserAvatar photoUrl={x.photoUrl} email={x.email} profileColor={x.profileColor} size="xs" />
+                    <span className="min-w-0 flex-1 truncate text-callout capitalize text-label">{namaPegawai(x.email)}</span>
+                    {x.state === "kerja" ? <Pill tone="tint">Bekerja</Pill> : x.state === "pulang" ? <Pill tone="positive">Pulang</Pill> : x.state === "libur" ? <Pill>Libur</Pill> : <Pill tone="warning">Belum</Pill>}
+                  </li>
+                ))}
+              </ul>
+            </section>
+            <section className="space-y-1.5 border-t border-sep pt-4">
+              <Eyebrow icon={<Banknote />}>Gaji perlu dibayar</Eyebrow>
+              <Amount value={totalGajiIni} size="title2" />
+              {(totalTelat > 0 || totalLupaPulang > 0) && (
+                <div className="flex flex-wrap gap-1.5">
+                  {totalTelat > 0 && <Pill tone="warning">{totalTelat}× telat</Pill>}
+                  {totalLupaPulang > 0 && <Pill tone="negative">{totalLupaPulang}× tidak absen pulang</Pill>}
+                </div>
+              )}
+            </section>
+          </div>
+        </InspectorIsi>
+      )}
+
       {/* ============ RINGKASAN ============ */}
       {tabDash === "RINGKASAN" && (
         <div className="space-y-3 lg:grid lg:grid-cols-2 lg:items-start lg:gap-3 lg:space-y-0">
           <div className="space-y-3">
-          <Card>
+          {/* Desktop dengan panel kanan: angka hari ini sudah di panel → tidak digandakan */}
+          <Card className={mac && panelKanan ? "hidden" : undefined}>
             <div className="flex items-center justify-between gap-2">
               <Eyebrow icon={<CalendarDays />}>Hari ini · {labelHariIni}</Eyebrow>
               {statusHariIni.length > 0 && hitungStatus("belum") > 0 && <Pill tone="warning">{hitungStatus("belum")} belum absen</Pill>}
@@ -1423,7 +1458,7 @@ export default function TabPegawai({ history = [], isOwner = false }: { history?
             </div>
           </Card>
 
-          <SectionHeader title="Status pegawai hari ini" />
+          <SectionHeader title="Status pegawai hari ini" className={mac && panelKanan ? "pt-0" : undefined} />
           {statusHariIni.length === 0 ? (
             <EmptyState icon={<Users />} title="Belum ada pegawai aktif">Tambahkan akun pegawai di bagian Akun.</EmptyState>
           ) : (
