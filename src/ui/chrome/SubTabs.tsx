@@ -40,6 +40,9 @@ export function SubTabs<T extends string>({
       className={cx(
         "grid apple-segmented",
         kecil ? "gap-[3px] p-[3px] rounded-full" : "gap-1 p-1 rounded-full",
+        // macOS 27: segmented control ringkas (Large 28 / Regular 24), lebar mengikuti isi
+        "desk:gap-0 desk:rounded-lg desk:p-[2px]",
+        !kecil && "desk:mx-auto desk:w-fit",
         className
       )}
       style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
@@ -55,15 +58,16 @@ export function SubTabs<T extends string>({
             onClick={() => onChange(o.key)}
             className={cx(
               "leading-tight whitespace-nowrap transition-[color,background-color,box-shadow] duration-150 flex items-center justify-center gap-1.5 text-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tint",
+              "desk:rounded-md desk:font-medium desk:normal-case desk:tracking-normal",
               kecil
                 ? cx(
-                    "hit-44 min-h-[34px] py-1.5 font-bold uppercase",
+                    "hit-44 min-h-[34px] py-1.5 font-bold uppercase desk:min-h-[22px] desk:py-0.5",
                     padatKecil
                       ? "px-1.5 text-caption2 tracking-normal sm:px-3 sm:text-caption sm:tracking-wide"
                       : "px-3 text-caption tracking-wide"
                   )
                 : cx(
-                    "min-h-[44px] py-1.5 text-caption2 sm:text-footnote font-bold uppercase sm:tracking-wide",
+                    "min-h-[44px] py-1.5 text-caption2 sm:text-footnote font-bold uppercase sm:tracking-wide desk:min-h-[26px] desk:py-0.5 desk:px-5 desk:text-callout",
                     padat ? "px-1 tracking-normal sm:px-3.5" : "px-2.5 tracking-normal sm:px-3.5"
                   ),
               aktif

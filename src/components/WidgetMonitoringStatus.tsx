@@ -1,9 +1,9 @@
 import React, { useMemo, useState, useEffect } from "react";
-import { Clock, Gamepad2, MessageCircle, Monitor, Smartphone } from "lucide-react";
+import { CheckCircle2, Clock, Gamepad2, Info, MessageCircle, Monitor, Smartphone } from "lucide-react";
 import { doc, setDoc, onSnapshot } from "firebase/firestore";
 import { db, auth } from "../lib/firebase";
 import { HistoryItem, RowSewa } from "../lib/types";
-import { Button, Card, cx, Eyebrow, IconBadge, LineItem, LineList, ListGroup, Meter, Pill, Sheet, Stepper, tile, tileInteractive, type WarnaIkon } from "../ui";
+import { Button, Card, ContextMenu, cx, Eyebrow, IconBadge, LineItem, LineList, ListGroup, Meter, Pill, Sheet, Stepper, tile, tileInteractive, type WarnaIkon } from "../ui";
 import { buildSewaTable } from "../lib/priceLists";
 import { formatK } from "../lib/format";
 import { formatWa } from "../lib/wa";
@@ -271,14 +271,23 @@ const WidgetMonitoringStatus: React.FC<WidgetMonitoringStatusProps> = ({
         {daftarJalan.length === 0 ? (
           <div className={cx(tile, "px-4 py-5 text-center text-footnote text-label-2")}>Tidak ada unit jalan. Semua unit ready di toko.</div>
         ) : (
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 desk:grid-cols-[repeat(auto-fill,minmax(190px,1fr))]">
             {daftarJalan.map((u) => {
               const isWarning = u.isDone && !u.isVerified;
               const ingatkan = waktunyaIngatkan(u);
               const telat = isWarning && u.endMs ? hitungDendaTelat(u.jenis, u.endMs, now) : null;
               return (
-                <div
+                <ContextMenu
                   key={u.uid}
+                  className="flex min-w-0"
+                  label={`Biling ${u.id}`}
+                  items={[
+                    { label: "Lihat detail", icon: <Info />, onSelect: () => setSelectedUnit(u) },
+                    ...(bisaIngatkan(u) && !u.isVerified ? [{ label: "Ingatkan via WA", icon: <MessageCircle />, onSelect: () => kirimPengingat(u) }] : []),
+                    ...(isWarning && onVerifyActiveRental ? [{ label: "Sudah kembali", icon: <CheckCircle2 />, onSelect: () => setPaksaKembali(u) }] : []),
+                  ]}
+                >
+                <div
                   role="button"
                   tabIndex={0}
                   aria-label={`Biling ${u.id}, ${u.jenis}, ${u.namaPenyewa || "tanpa nama"}`}
@@ -291,7 +300,7 @@ const WidgetMonitoringStatus: React.FC<WidgetMonitoringStatusProps> = ({
                   }}
                   className={cx(
                     tileInteractive,
-                    "flex min-w-0 cursor-pointer flex-col p-3 text-left active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tint",
+                    "flex min-w-0 flex-1 cursor-pointer flex-col p-3 text-left active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tint desk:active:scale-100",
                     isWarning && "ring-warning/50 dark:ring-warning/50"
                   )}
                 >
@@ -361,6 +370,7 @@ const WidgetMonitoringStatus: React.FC<WidgetMonitoringStatusProps> = ({
                     </Button>
                   )}
                 </div>
+                </ContextMenu>
               );
             })}
           </div>
@@ -423,6 +433,7 @@ const WidgetMonitoringStatus: React.FC<WidgetMonitoringStatusProps> = ({
             size="sm"
             variant="grouped"
             zClassName="z-[700]"
+            inspector
             title={sel.jenis}
             subtitle={`Biling ${sel.id} · ${sel.namaPenyewa || "Tanpa nama"}`}
             footer={

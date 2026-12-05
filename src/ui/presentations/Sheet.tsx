@@ -4,6 +4,7 @@ import { X } from "lucide-react";
 import { useBodyScrollLock } from "../../hooks/useBodyScrollLock";
 import { cx } from "../foundations/cn";
 import { MOTION } from "../foundations/motion";
+import { usePlatform } from "../foundations/platform";
 import type { WarnaIkon } from "../foundations/tokens";
 import { IconBadge } from "../surfaces/Card";
 
@@ -34,6 +35,8 @@ export const Sheet: React.FC<{
   size?: keyof typeof LEBAR_SHEET;
   variant?: "grouped" | "surface";
   zClassName?: string;
+  /** Desktop (macOS): tampil di panel Inspector kanan, bukan lembar modal. Untuk detail/edit item terpilih. */
+  inspector?: boolean;
   children: React.ReactNode;
 }> = ({
   open,
@@ -49,9 +52,12 @@ export const Sheet: React.FC<{
   size = "md",
   variant = "grouped",
   zClassName = "z-[250]",
+  inspector = false,
   children,
 }) => {
-  useBodyScrollLock(open);
+  const mac = usePlatform() === "mac";
+  const hostInspector = inspector && mac && typeof document !== "undefined" ? document.getElementById("mac-inspector") : null;
+  useBodyScrollLock(open && !hostInspector);
 
   useEffect(() => {
     if (!open) return;
@@ -89,6 +95,35 @@ export const Sheet: React.FC<{
   const tarikProps = { onPointerDown: mulaiTarik, onPointerMove: geserTarik, onPointerUp: lepasTarik, onPointerCancel: lepasTarik };
 
   if (!open || typeof document === "undefined") return null;
+
+  if (hostInspector) {
+    return createPortal(
+      <div className="flex min-h-full flex-col" role="region" aria-label={typeof title === "string" ? title : "Detail"}>
+        <header className="sticky top-0 z-10 flex items-center gap-2.5 border-b border-sep apple-bar px-4 py-2.5">
+          {headerLeft ? <div className="shrink-0">{headerLeft}</div> : icon ? <IconBadge color={iconColor} size="sm">{icon}</IconBadge> : null}
+          <div className="min-w-0 flex-1">
+            {title && <h3 className="truncate text-headline text-label">{title}</h3>}
+            {subtitle && <p className="truncate text-caption text-label-2">{subtitle}</p>}
+          </div>
+          {headerRight}
+          {!hideClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Tutup"
+              title="Tutup (Esc)"
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-fill text-label-2 transition-colors hover:text-label"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </header>
+        <div className="flex-1 px-4 py-4">{children}</div>
+        {footer && <footer className="sticky bottom-0 border-t border-sep apple-bar px-4 py-3">{footer}</footer>}
+      </div>,
+      hostInspector
+    );
+  }
 
   return createPortal(
     <div

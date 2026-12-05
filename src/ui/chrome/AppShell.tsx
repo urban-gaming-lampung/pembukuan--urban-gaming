@@ -188,7 +188,15 @@ const MacShell: React.FC<{
           )}
           <div className="min-w-0 flex-1">{topBar}</div>
         </header>
-        <main className="mx-auto w-full max-w-[1440px] flex-1 space-y-4 px-6 py-5 pb-10">{children}</main>
+        <div className="flex flex-1 items-start">
+          <main className="mx-auto w-full min-w-0 max-w-[1440px] flex-1 space-y-4 px-6 py-5 pb-10">{children}</main>
+          {/* Inspector kanan: Sheet ber-prop `inspector` dirender ke sini di desktop */}
+          <aside
+            id="mac-inspector"
+            aria-label="Inspector"
+            className="sticky top-[52px] h-[calc(100vh-52px)] w-[360px] shrink-0 overflow-y-auto border-l border-sep bg-surface/60 backdrop-blur-xl"
+          />
+        </div>
       </div>
     </div>
   );

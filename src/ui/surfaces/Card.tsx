@@ -100,7 +100,7 @@ export const Card: React.FC<{
 
   return (
     <section
-      className={cx(surfaceCls, "relative min-w-0", !flush && "p-4 sm:p-5", flush && "overflow-hidden", className)}
+      className={cx(surfaceCls, "relative min-w-0", !flush && "p-4 sm:p-5 desk:p-4", flush && "overflow-hidden", className)}
       aria-label={rest["aria-label"]}
     >
       <span
@@ -180,7 +180,7 @@ export const ListRow: React.FC<{
           {icon}
         </IconBadge>
       )}
-      <div className="flex min-h-[52px] min-w-0 flex-1 items-center gap-3 border-b border-sep py-3 group-last/row:border-b-0">
+      <div className="flex min-h-[52px] min-w-0 flex-1 items-center gap-3 border-b border-sep py-3 group-last/row:border-b-0 desk:min-h-[36px] desk:py-1.5">
         <div className="min-w-0 flex-1 text-left">
           <div className={cx("text-callout truncate", destructive ? "font-medium text-negative" : "text-label")}>{title}</div>
           {subtitle && <div className="text-footnote text-label-2 truncate">{subtitle}</div>}

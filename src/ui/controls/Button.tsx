@@ -15,15 +15,15 @@ export const VARIAN_TOMBOL = {
 } as const;
 
 const UKURAN_TOMBOL = {
-  lg: "h-[50px] rounded-full px-5 text-headline",
-  md: "h-11 rounded-full px-4 text-subhead font-semibold",
-  sm: "hit-44 h-8 rounded-full px-3 text-footnote font-semibold",
+  lg: "h-[50px] rounded-full px-5 text-headline desk:h-8 desk:px-4 desk:text-body desk:font-medium",
+  md: "h-11 rounded-full px-4 text-subhead font-semibold desk:h-7 desk:px-3.5 desk:text-callout desk:font-medium",
+  sm: "hit-44 h-8 rounded-full px-3 text-footnote font-semibold desk:h-6 desk:px-2.5 desk:text-callout desk:font-medium",
 } as const;
 
 const UKURAN_IKON_TOMBOL = {
-  sm: "hit-44 h-8 w-8 [&>svg]:h-4 [&>svg]:w-4",
-  md: "hit-44 h-9 w-9 [&>svg]:h-[18px] [&>svg]:w-[18px]",
-  lg: "h-11 w-11 [&>svg]:h-5 [&>svg]:w-5",
+  sm: "hit-44 h-8 w-8 [&>svg]:h-4 [&>svg]:w-4 desk:h-6 desk:w-6 desk:[&>svg]:h-3.5 desk:[&>svg]:w-3.5",
+  md: "hit-44 h-9 w-9 [&>svg]:h-[18px] [&>svg]:w-[18px] desk:h-7 desk:w-7 desk:[&>svg]:h-4 desk:[&>svg]:w-4",
+  lg: "h-11 w-11 [&>svg]:h-5 [&>svg]:w-5 desk:h-8 desk:w-8 desk:[&>svg]:h-[18px] desk:[&>svg]:w-[18px]",
 } as const;
 
 /** Tombol ala Apple iOS & macOS: filled (aksi utama), tinted, gray, plain, destructive. */

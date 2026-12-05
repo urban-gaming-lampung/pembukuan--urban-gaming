@@ -140,7 +140,7 @@ export function ContextMenu({
 
   return (
     <div
-      className={cx("[-webkit-touch-callout:none]", className)}
+      className={cx("[-webkit-touch-callout:none] [@media(pointer:coarse)]:select-none", className)}
       onContextMenu={(e) => {
         e.preventDefault();
         buka(e.clientX, e.clientY);

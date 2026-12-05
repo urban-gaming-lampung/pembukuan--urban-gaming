@@ -198,6 +198,7 @@ const BookingDetailSheet: React.FC<{
   return (
     <Sheet
       open
+      inspector
       onClose={() => !sibuk && onClose()}
       title={b.nama || "Booking"}
       subtitle={`${b.jenisPS} · ${labelLamaBooking(b).toLowerCase()}`}

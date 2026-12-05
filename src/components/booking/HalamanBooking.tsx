@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { CalendarCheck2, CalendarClock, ChevronRight, History, Plus, Truck } from "lucide-react";
+import { CalendarCheck2, CalendarClock, ChevronRight, History, Info, Pencil, Plus, Truck } from "lucide-react";
 import {
   AKSEN_TILE,
   Button,
   Card,
+  ContextMenu,
   EmptyState,
   Eyebrow,
   IconButton,
@@ -366,14 +367,16 @@ const HalamanBooking: React.FC<{
 
             <div className="overflow-hidden rounded-tile apple-tile ring-1 ring-edge divide-y divide-sep">
               {list.map((b) => (
-                <BarisBooking
+                <ContextMenu
                   key={b.id}
-                  b={b}
-                  now={now}
-                  kelompok={k}
-                  bentrok={bentrokIds.get(b.id)}
-                  onClick={() => setLihatId(b.id)}
-                />
+                  label={`Booking ${b.nama || ""}`}
+                  items={[
+                    { label: "Lihat detail", icon: <Info />, onSelect: () => setLihatId(b.id) },
+                    { label: "Ubah booking", icon: <Pencil />, onSelect: () => setForm({ booking: b }) },
+                  ]}
+                >
+                  <BarisBooking b={b} now={now} kelompok={k} bentrok={bentrokIds.get(b.id)} onClick={() => setLihatId(b.id)} />
+                </ContextMenu>
               ))}
             </div>
           </section>
