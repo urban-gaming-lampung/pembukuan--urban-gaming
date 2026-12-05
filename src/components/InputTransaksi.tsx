@@ -13,7 +13,7 @@ import { ambilStokMasuk, StokMasuk, useProdukJualan } from "../lib/barangJualan"
 import {
   AlertDialog, BarRow, Button, ContextMenu, DataTable, DateField, EmptyState, Eyebrow, FieldLabel, Footnote, IconButton, InspectorIsi,
   ListGroup, ListRow, MARK, Notice, Pill, SearchField, Sheet, SplitBar, SubTabs, TextField, Toast, ToolbarSlot,
-  formatTanggalPendek, useDesktopMac, useLayoutMode, useLebarMinimal,
+  formatTanggalPendek, useDesktopMac, useInspector, useLayoutMode, useLebarMinimal,
   type KolomData, type MenuEntry,
 } from "../ui";
 
@@ -191,6 +191,11 @@ const InputTransaksi: React.FC<{
   const mode = useLayoutMode();
   // Tablet/desktop lama: daftar + panel samping hanya bila jendela cukup lebar (iPad mendatar); iPad tegak = pola HP
   const lebar = useLebarMinimal(1000);
+  // Mac: tabel ringkas (tanpa kolom Usaha & Asal) bila area tabel sempit
+  const { terlihat: panelTerlihat } = useInspector();
+  const lebar1400 = useLebarMinimal(1400);
+  const lebar1080 = useLebarMinimal(1080);
+  const tabelRingkas = panelTerlihat ? !lebar1400 : !lebar1080;
   const split = !mac && mode !== "phone" && lebar;
   const label = jenis === "PENGELUARAN" ? "Pengeluaran" : "Pemasukan";
   const labelKecil = label.toLowerCase();
@@ -649,7 +654,7 @@ const InputTransaksi: React.FC<{
 
   /* ═════════ macOS ═════════ */
   if (mac) {
-    const kolom: KolomData<TransaksiOwner>[] = [
+    const semuaKolom: KolomData<TransaksiOwner>[] = [
       { key: "tgl", label: "Tanggal", width: "96px", sort: (o) => o.tanggal || "", render: (o) => <span className="tabular-nums text-label-2">{tglPendek(o.tanggal)}</span> },
       { key: "nama", label: "Nama", sort: (o) => (o.nama || "").toLowerCase(), render: (o) => <span className="block truncate font-medium" title={o.nama}>{o.nama}</span> },
       { key: "kat", label: "Kategori", width: "160px", sort: (o) => (o.kategori || "").toLowerCase(), render: (o) => <span className="block truncate text-label-2" title={o.kategori}>{o.kategori || "Lainnya"}</span> },
@@ -658,6 +663,7 @@ const InputTransaksi: React.FC<{
       { key: "asal", label: "Asal", width: "92px", sort: (o) => asalOf(o), render: (o) => (asalOf(o) === "MANUAL" ? <span className="text-label-3">—</span> : <span className="text-label-2">{LABEL_ASAL[asalOf(o)]}</span>) },
       { key: "nominal", label: "Nominal", width: "120px", align: "right", sort: (o) => o.harga, render: (o) => <span className={`font-semibold tabular-nums ${nada}`}>{rupiah(o.harga)}</span> },
     ];
+    const kolom = tabelRingkas ? semuaKolom.filter((k) => k.key !== "usaha" && k.key !== "asal") : semuaKolom;
     return (
       <div className="space-y-3">
         <ToolbarSlot><div className="order-1">{segmen}</div></ToolbarSlot>
