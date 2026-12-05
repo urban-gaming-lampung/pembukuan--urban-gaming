@@ -509,7 +509,7 @@ const InputTransaksi: React.FC<{
   };
 
   const isiForm = (
-    <fieldset disabled={saving} className="space-y-4 desk:space-y-2.5">
+    <fieldset disabled={saving} className="min-w-0 space-y-4 desk:space-y-2.5">
       <TextField
         label="Nominal"
         size={mac ? "md" : "lg"}
