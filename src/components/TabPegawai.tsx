@@ -1741,7 +1741,7 @@ export default function TabPegawai({ history = [], isOwner = false }: { history?
               <div key={x.l} className="group/row flex w-full items-center gap-3 pl-4 pr-3">
                 <div className="flex min-h-[48px] min-w-0 flex-1 items-center justify-between gap-3 border-b border-sep py-1.5 group-last/row:border-b-0 desk:min-h-[36px]">
                   <span className="text-callout text-label">{x.l}</span>
-                  <DateField value={x.v} onChange={x.set} ariaLabel={`${x.l} tanggal ongkir`} className="w-[150px]" />
+                  <DateField value={x.v} onChange={x.set} ariaLabel={`${x.l} tanggal ongkir`} className="w-[184px] desk:w-[150px]" />
                 </div>
               </div>
             ))}
