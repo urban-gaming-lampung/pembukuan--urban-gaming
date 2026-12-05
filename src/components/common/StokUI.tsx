@@ -53,6 +53,48 @@ export const TileStok: React.FC<{
   );
 };
 
+export type ItemStrip = { key: string; title: string; value: number | string; sub?: string; cls: string; icon?: React.ReactNode };
+
+/**
+ * Deret ringkasan stok — SATU baris di HP & desktop (tile ringkas, sama tinggi).
+ * Bisa diketuk sebagai filter (ketuk lagi = semua). HP: label + angka; tablet/desktop: + keterangan.
+ */
+export const StripStok: React.FC<{ items: ItemStrip[]; active?: string; onPilih?: (key: string) => void; className?: string }> = ({
+  items,
+  active,
+  onPilih,
+  className = "",
+}) => (
+  <div className={`grid gap-2 ${className}`} style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
+    {items.map((t) => {
+      const isi = (
+        <>
+          <div className={`flex min-w-0 items-center gap-1 text-caption2 font-semibold sm:text-caption desk:text-caption ${t.cls}`}>
+            {t.icon && <span className="shrink-0 [&>svg]:h-3 [&>svg]:w-3 sm:[&>svg]:h-3.5 sm:[&>svg]:w-3.5" aria-hidden>{t.icon}</span>}
+            <span className="truncate">{t.title}</span>
+          </div>
+          <div className={`mt-1 text-title2 font-bold leading-none tabular-nums ${t.cls}`}>{t.value}</div>
+          {t.sub && <div className="mt-1 hidden truncate text-caption2 text-label-2 sm:block">{t.sub}</div>}
+        </>
+      );
+      const base = "min-w-0 rounded-tile apple-card p-2.5 text-left ring-1 shadow-card transition duration-200 sm:p-3";
+      if (!onPilih) return <div key={t.key} className={`${base} ring-edge`}>{isi}</div>;
+      const aktif = active === t.key;
+      return (
+        <button
+          key={t.key}
+          type="button"
+          aria-pressed={aktif}
+          onClick={() => onPilih(t.key)}
+          className={`${base} active:scale-[0.98] ${aktif ? "ring-2 ring-action" : "ring-edge hover:ring-label-3"}`}
+        >
+          {isi}
+        </button>
+      );
+    })}
+  </div>
+);
+
 /** Kartu satu kategori: judul huruf besar + keterangan kanan, lalu baris-baris barang. */
 export const KartuStok: React.FC<{ judul: string; kanan?: React.ReactNode; children: React.ReactNode; footer?: React.ReactNode }> = ({ judul, kanan, children, footer }) => (
   <div className={`${kartu} overflow-hidden`}>

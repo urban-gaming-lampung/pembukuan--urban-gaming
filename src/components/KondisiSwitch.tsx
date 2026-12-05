@@ -9,12 +9,13 @@ const KondisiSwitch: React.FC<{
   counts?: Partial<Record<Kondisi, number>>;
   size?: "md" | "sm";
   className?: string;
-}> = ({ value, onChange, counts, className = "" }) => (
+}> = ({ value, onChange, counts, size = "md", className = "" }) => (
   <SubTabs<Kondisi>
     ariaLabel="Kondisi barang"
     value={value}
     onChange={onChange}
     className={className}
+    size={size}
     options={[
       { key: "BARU", label: "Baru", count: counts?.BARU },
       { key: "SEKEN", label: "Seken", count: counts?.SEKEN },

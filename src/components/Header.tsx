@@ -105,6 +105,9 @@ export default function Header({
     let lastHeight = 0;
 
     const measure = () => {
+      // Tinggi header saat ini (termasuk mode ringkas saat menggulir) — untuk elemen melekat di bawahnya
+      const live = el.offsetHeight;
+      if (live > 0) document.documentElement.style.setProperty("--app-header-live", `${live}px`);
       if (scrolledRef.current) return;
       const h = el.offsetHeight;
       if (h > 0 && Math.abs(h - lastHeight) > 2) {

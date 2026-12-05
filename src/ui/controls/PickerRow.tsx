@@ -161,7 +161,7 @@ export function PickerRow<T extends string>({ title, value, options, onChange, d
               width: Math.min(LEBAR_MENU, (typeof window !== "undefined" ? window.innerWidth : LEBAR_MENU) - TEPI * 2),
             }}
             className={cx(
-              "fixed z-[300] overflow-hidden rounded-tile bg-surface/90 shadow-float ring-1 ring-edge backdrop-blur-xl",
+              "fixed z-[300] max-h-[calc(100vh-32px)] overflow-y-auto overscroll-contain rounded-tile bg-surface/90 shadow-float ring-1 ring-edge backdrop-blur-xl",
               "divide-y divide-sep transition-[opacity,transform] duration-150 ease-out motion-reduce:transition-none",
               "desk:divide-y-0 desk:rounded-[10px] desk:p-1",
               pos?.atas ? "origin-bottom-right" : "origin-top-right",

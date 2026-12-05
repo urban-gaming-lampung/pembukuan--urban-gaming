@@ -1112,7 +1112,6 @@ export default function POSModal({ open, onClose, isSuperAdminOrOwner, adminName
             {activeSub === "JUALAN" && (
               <div className="px-4 pt-3 border-b border-sep bg-surface/40 shrink-0">
                 <KondisiSwitch
-                  size="sm"
                   value={activeKondisi}
                   onChange={setActiveKondisi}
                   counts={{

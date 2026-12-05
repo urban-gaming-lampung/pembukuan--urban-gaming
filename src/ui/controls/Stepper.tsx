@@ -34,8 +34,8 @@ export const Stepper: React.FC<{
   const canInc = !disabled && value + step <= max;
   const btnCls =
     size === "sm"
-      ? "hit-44 h-7 w-7 [&>svg]:h-3.5 [&>svg]:w-3.5"
-      : "hit-44 h-8 w-8 [&>svg]:h-4 [&>svg]:w-4";
+      ? "hit-44 h-7 w-7 [&>svg]:h-3.5 [&>svg]:w-3.5 desk:h-5 desk:w-5 desk:[&>svg]:h-3 desk:[&>svg]:w-3"
+      : "hit-44 h-8 w-8 [&>svg]:h-4 [&>svg]:w-4 desk:h-6 desk:w-6 desk:[&>svg]:h-3.5 desk:[&>svg]:w-3.5";
 
   return (
     <div
@@ -60,7 +60,7 @@ export const Stepper: React.FC<{
         <Minus />
       </button>
       {!hideValue && (
-        <span className="min-w-[2.25rem] px-1.5 text-center text-subhead font-bold tabular-nums text-label">
+        <span className="min-w-[2.25rem] px-1.5 text-center text-subhead font-bold tabular-nums text-label desk:min-w-[1.75rem] desk:text-callout desk:font-semibold">
           {formatValue ? formatValue(value) : value}
         </span>
       )}

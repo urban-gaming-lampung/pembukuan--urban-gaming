@@ -31,3 +31,4 @@ export * from "./feedback/Feedback";
 export * from "./data/DataDisplay";
 export * from "./data/Chart";
 export * from "./data/UserAvatar";
+export * from "./data/DataTable";

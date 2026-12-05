@@ -1,5 +1,5 @@
 import React, { lazy, Suspense, useEffect, useState } from "react";
-import { SubTabs } from "../ui";
+import { SubTabs, ToolbarSlot, useDesktopMac } from "../ui";
 import StokRental from "./StokRental";
 import StokJualan from "./StokJualan";
 import { ambilPermintaanStok, EVENT_BUKA_STOK, JenisStok } from "../lib/stokRental";
@@ -28,10 +28,9 @@ const HalamanStok: React.FC<{ isOwner?: boolean; tampilJajanan: boolean }> = ({ 
   }, []);
 
   const aktif: SegmenStok = !isOwner && tab === "ATUR" ? "JUALAN" : tab;
-
-  return (
-    <div className="space-y-4 animate-in fade-in duration-300">
-      <SubTabs<SegmenStok>
+  const mac = useDesktopMac();
+  const segmen = (
+    <SubTabs<SegmenStok>
         ariaLabel="Halaman stok"
         value={aktif}
         onChange={setTab}
@@ -41,6 +40,11 @@ const HalamanStok: React.FC<{ isOwner?: boolean; tampilJajanan: boolean }> = ({ 
           ...(isOwner ? [{ key: "ATUR" as const, label: "Atur stok" }] : []),
         ]}
       />
+  );
+
+  return (
+    <div className="space-y-4 desk:space-y-3 animate-in fade-in duration-300">
+      {mac ? <ToolbarSlot>{segmen}</ToolbarSlot> : segmen}
       {aktif === "JUALAN" ? (
         <StokJualan isOwner={isOwner} onAturStok={isOwner ? () => setTab("ATUR") : undefined} />
       ) : aktif === "RENTAL" ? (

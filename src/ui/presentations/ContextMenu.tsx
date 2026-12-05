@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { Check, ChevronsUpDown } from "lucide-react";
 import { cx } from "../foundations/cn";
 import { usePlatform } from "../foundations/platform";
 
@@ -69,7 +70,7 @@ export function MenuMelayang({ x, y, items, onClose, label }: { x: number; y: nu
       aria-label={label}
       style={{ left: pos?.left ?? -9999, top: pos?.top ?? -9999 }}
       className={cx(
-        "fixed z-[300] overflow-hidden bg-surface/90 shadow-float ring-1 ring-edge backdrop-blur-xl transition-opacity duration-100",
+        "fixed z-[300] max-h-[calc(100vh-32px)] overflow-y-auto overscroll-contain bg-surface/90 shadow-float ring-1 ring-edge backdrop-blur-xl transition-opacity duration-100",
         mac ? "w-[220px] rounded-[10px] p-1" : "w-[250px] rounded-tile",
         pos ? "opacity-100" : "opacity-0"
       )}
@@ -219,6 +220,56 @@ export function MenuButton({
         {children}
       </button>
       {titik && <MenuMelayang x={titik.x} y={titik.y} label={label} items={items} onClose={() => setTitik(null)} />}
+    </>
+  );
+}
+
+/** Pop-up button macOS (HP: kapsul kecil): nilai aktif + ⌃⌄, klik → menu dengan tanda ✓. */
+export function PopUpButton<T extends string>({
+  value,
+  options,
+  onChange,
+  label,
+  className,
+}: {
+  value: T;
+  options: { key: T; label: string }[];
+  onChange: (v: T) => void;
+  label: string;
+  className?: string;
+}) {
+  const [titik, setTitik] = useState<{ x: number; y: number } | null>(null);
+  const aktif = options.find((o) => o.key === value);
+  return (
+    <>
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={!!titik}
+        aria-label={label}
+        title={label}
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          setTitik(titik ? null : { x: r.left, y: r.bottom + 4 });
+        }}
+        className={cx(
+          "inline-flex h-8 max-w-[240px] shrink-0 items-center gap-1 rounded-full bg-fill pl-3 pr-2 text-footnote font-semibold text-label transition hover:brightness-95 dark:hover:brightness-110",
+          "desk:h-6 desk:rounded-md desk:pl-2 desk:pr-1.5 desk:text-callout desk:font-medium",
+          className
+        )}
+      >
+        <span className="truncate">{aktif?.label ?? label}</span>
+        <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-label-2" aria-hidden />
+      </button>
+      {titik && (
+        <MenuMelayang
+          x={titik.x}
+          y={titik.y}
+          label={label}
+          items={options.map((o) => ({ label: o.label, icon: o.key === value ? <Check /> : undefined, onSelect: () => onChange(o.key) }))}
+          onClose={() => setTitik(null)}
+        />
+      )}
     </>
   );
 }

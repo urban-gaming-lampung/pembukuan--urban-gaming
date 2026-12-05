@@ -1,11 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, CheckCircle, ChevronRight, Clock, Copy, History, Loader2, Minus, Plus, ShoppingCart, TrendingUp, Truck, X } from "lucide-react";
+import { AlertCircle, CheckCircle, ChevronRight, Clock, Copy, History, Info, Loader2, Package, ShoppingCart, TrendingUp, Truck, X } from "lucide-react";
 import useStokData, { type StokKategori } from "../hooks/useStokData";
 import { Kondisi, kondisiStok, stokBeririsan } from "../lib/posSales";
 import { useProdukJualan } from "../lib/barangJualan";
 import KondisiSwitch from "./KondisiSwitch";
-import { Button, Card, EmptyState, Eyebrow, Notice, notify, Pill, SearchField, SelectField, Sheet, TextField } from "../ui";
-import { KartuStok, StatusChip, TileStok, LABEL_STATUS, DOT_STATUS } from "./common/StokUI";
+import {
+  Button, Card, ContextMenu, DataTable, EmptyState, Eyebrow, IconButton, InspectorIsi, Notice, notify, Pill, PickerRow, PopUpButton, SearchField, Sheet, Stepper, TextField,
+  useDesktopMac, type KolomData, type MenuEntry,
+} from "../ui";
+import { KartuStok, StatusChip, StripStok, LABEL_STATUS, DOT_STATUS, type ItemStrip } from "./common/StokUI";
 import {
   ALASAN_SHORT, StokLog, StokRow, StokStatus, buildStokRows, defaultMinStok, fmtWaktu, gantiNamaKategoriStok, isStale, pindahBarangStok,
   pulihkanStokJualanDariRiwayat, rapikanNamaStok, restockText, saveMinStok, shortName, soldMap, useMinStok, useStokLog, STALE_DAYS, kunciStok } from "../lib/stokJualan";
@@ -107,6 +110,9 @@ const StokJualan: React.FC<{ isOwner?: boolean; onAturStok?: () => void }> = ({ 
   const [cari, setCari] = useState("");
   const [selected, setSelected] = useState<StokRow | null>(null);
   const [ubahKategori, setUbahKategori] = useState<string | null>(null);
+  const mac = useDesktopMac();
+  // Desktop: saring per kategori (pop-up button di bar filter)
+  const [kat, setKat] = useState("");
 
   const kategoriJualan: StokKategori[] = Array.isArray(masterCategories?.jualan) ? masterCategories.jualan : [];
   const dataJualan = (stokState?.jualan || {}) as Record<string, Record<string, any>>;
@@ -119,6 +125,22 @@ const StokJualan: React.FC<{ isOwner?: boolean; onAturStok?: () => void }> = ({ 
     pulihkanStokJualanDariRiwayat(products).catch((e) => console.warn("Pemulihan stok dari riwayat gagal:", e));
   }, [isOwner, stokLoaded, masterLoaded, productsLoaded, dataJualan, products]);
   const [kondisi, setKondisi] = useState<Kondisi>("BARU");
+  useEffect(() => setKat(""), [kondisi]);
+  // Desktop: ⌘F / Ctrl+F → kolom cari
+  useEffect(() => {
+    if (!mac) return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "f") {
+        const el = document.getElementById("cari-stok-jualan") as HTMLInputElement | null;
+        if (!el) return;
+        e.preventDefault();
+        el.focus();
+        el.select();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mac]);
   const rowsAll = useMemo(() => buildStokRows(kategoriJualan, dataJualan, minMap), [kategoriJualan, dataJualan, minMap]);
   // Halaman Baru / Seken
   const kondisiOf = (r: { kategori: string; item: string }) => kondisiStok(r.kategori, r.item, products);
@@ -186,11 +208,24 @@ const StokJualan: React.FC<{ isOwner?: boolean; onAturStok?: () => void }> = ({ 
     return Array.from(m.entries());
   }, [logs]);
 
-  const tiles: { key: Filter; title: string; value: number; sub: string; cls: string; icon: React.ReactNode }[] = [
-    { key: "habis", title: "Habis", value: count.habis, sub: "harus beli", cls: "text-negative", icon: <AlertCircle className="w-4 h-4" /> },
-    { key: "menipis", title: "Menipis", value: count.menipis, sub: "di bawah minimum", cls: "text-warning", icon: <AlertCircle className="w-4 h-4" /> },
-    { key: "aman", title: "Aman", value: count.aman, sub: "stok cukup", cls: "text-positive", icon: <CheckCircle className="w-4 h-4" /> },
-    { key: "cek", title: "Perlu dicek", value: count.cek, sub: `> ${STALE_DAYS} hari tak berubah`, cls: "text-label", icon: <Clock className="w-4 h-4" /> },
+  const tiles: (ItemStrip & { key: Filter })[] = [
+    { key: "habis", title: "Habis", value: count.habis, sub: "harus beli", cls: "text-negative", icon: <AlertCircle /> },
+    { key: "menipis", title: "Menipis", value: count.menipis, sub: "di bawah minimum", cls: "text-warning", icon: <AlertCircle /> },
+    { key: "aman", title: "Aman", value: count.aman, sub: "stok cukup", cls: "text-positive", icon: <CheckCircle /> },
+    { key: "cek", title: "Perlu dicek", value: count.cek, sub: `> ${STALE_DAYS} hari tak berubah`, cls: "text-label", icon: <Clock /> },
+  ];
+
+  const salinBelanja = () => shareOrCopy(restockText(rows), "Daftar belanja disalin");
+  const salinLaporan = () => shareOrCopy(buildStokReport(kategoriJualan, dataJualan as any), "Laporan stok disalin");
+  const menuBarang = (r: StokRow): MenuEntry[] => [
+    { label: "Lihat detail", icon: <Info />, onSelect: () => setSelected(r) },
+    ...(onAturStok ? [{ label: "Buka Atur stok", icon: <Package />, onSelect: onAturStok }] : []),
+    "separator" as const,
+    {
+      label: "Salin nama barang",
+      icon: <Copy />,
+      onSelect: () => { salinTeksFallback(r.item).then((ok) => notify(ok ? "Nama barang disalin" : "Gagal menyalin teks.", ok ? "positive" : "warning")); },
+    },
   ];
 
   if (!stokLoaded || !masterLoaded) {
@@ -198,170 +233,342 @@ const StokJualan: React.FC<{ isOwner?: boolean; onAturStok?: () => void }> = ({ 
   }
 
   const rowTerpilih = selected ? rowsAll.find((r) => kunciStok(r) === kunciStok(selected)) || selected : null;
-
-  return (
-    <div className="space-y-4">
-      {/* Ringkasan seluruh barang jualan (baru + seken) */}
-      <div className="grid grid-cols-2 gap-2.5">
-        {tiles.map((t) => (
-          <TileStok
-            key={t.key}
-            title={t.title}
-            value={t.value}
-            sub={t.sub}
-            cls={t.cls}
-            icon={t.icon}
-            active={filter === t.key}
-            onClick={() => pilihFilter(t.key)}
-          />
-        ))}
-      </div>
-
-      {/* Halaman Baru / Seken: daftar belanja & daftar barang di bawah ini mengikuti halaman terpilih */}
-      <KondisiSwitch value={kondisi} onChange={setKondisi} counts={kondisiCount} />
-
-      {/* Aksi */}
-      <div className="space-y-2">
-        <Button
-          variant="filled"
-          size="lg"
-          block
-          disabled={!perluBeli.length}
-          icon={<ShoppingCart />}
-          onClick={() => shareOrCopy(restockText(rows), "Daftar belanja disalin")}
-        >
-          Daftar Belanja ({perluBeli.length} barang)
-        </Button>
-        <div className="grid grid-cols-2 gap-2">
-          <Button
-            variant="gray"
-            size="md"
-            block
-            icon={<Copy />}
-            onClick={() => shareOrCopy(buildStokReport(kategoriJualan, dataJualan as any), "Laporan stok disalin")}
-            className="bg-surface ring-1 ring-edge"
-          >
-            Salin laporan
-          </Button>
-          <Button variant="gray" size="md" block icon={<History />} onClick={() => setRiwayatOpen(true)} className="bg-surface ring-1 ring-edge">
-            Riwayat
-          </Button>
-        </div>
-      </div>
-
-      <>
-          {terlaris.length > 0 && filter === "semua" && !q && (
-            <Card>
-              <div className="mb-2.5">
-                <Eyebrow icon={<TrendingUp />}>Paling laku 30 hari</Eyebrow>
-              </div>
-              <div className="flex gap-2 overflow-x-auto no-scrollbar">
-                {terlaris.map((t) => (
-                  <div key={t.kategori + t.item} className="shrink-0 rounded-field bg-fill px-3 py-2">
-                    <div className="text-footnote font-semibold text-label whitespace-nowrap">{t.item}</div>
-                    <div className="text-caption2 text-label-2 whitespace-nowrap tabular-nums">{t.n} terjual · {t.kategori}</div>
-                  </div>
-                ))}
-              </div>
-            </Card>
-          )}
-
-          <SearchField value={cari} onChange={setCari} placeholder="Cari barang…" />
-
-          {filter !== "semua" && (
-            <button
-              type="button"
-              onClick={() => setFilter("semua")}
-              className="hit-44 h-8 px-3 rounded-full bg-tint/15 text-tint text-caption font-semibold inline-flex items-center gap-1.5"
-            >
-              Filter: {tiles.find((t) => t.key === filter)?.title} <X className="w-3.5 h-3.5" />
-            </button>
-          )}
-
-          {grouped.length === 0 ? (
-            <EmptyState
-              title={
-                filter === "habis" || filter === "menipis"
-                  ? `Tidak ada barang ${kondisi === "BARU" ? "baru" : "seken"} dengan status ini`
-                  : "Tidak ada barang yang cocok."
-              }
-            />
+  const pcs = (list: StokRow[]) => list.reduce((s, r) => s + r.jumlah, 0);
+  const tombolUbahKategori = (kategori: string, cls: string) =>
+    isOwner ? (
+      <button type="button" onClick={() => setUbahKategori(kategori)} aria-label={`Ganti nama kategori ${kategori}`} className={cls}>
+        Ubah
+      </button>
+    ) : null;
+  const catatanKaki = (
+    <p className="text-center text-caption text-label-3 px-4 leading-snug">
+      {isOwner ? (
+        <>
+          {mac ? "Klik barang untuk detail di panel kanan, klik kanan untuk menu." : "Ketuk barang untuk lihat riwayat, atur stok minimum, atau pindah kategori; tekan lama untuk menu."} Jumlah stok diubah lewat{" "}
+          {onAturStok ? (
+            <button type="button" onClick={onAturStok} className="font-semibold text-tint active:opacity-60">Atur stok</button>
           ) : (
-            grouped.map((g) => (
-              <KartuStok
-                key={g.kategori}
-                judul={g.kategori}
-                kanan={
-                  <span className="flex items-center gap-1">
-                    <span className="tabular-nums">{g.items.reduce((s, r) => s + r.jumlah, 0)} pcs</span>
-                    {isOwner && (
-                      <button
-                        type="button"
-                        onClick={() => setUbahKategori(g.kategori)}
-                        aria-label={`Ganti nama kategori ${g.kategori}`}
-                        className="-my-3 -mr-2 h-11 px-2 text-caption font-semibold text-tint active:opacity-60"
-                      >
-                        Ubah
-                      </button>
-                    )}
-                  </span>
-                }
-              >
-                <div className="divide-y divide-sep">
-                  {g.items.map((r) => {
-                    const sold = sold30.get(kunciStok(r)) || 0;
-                    const note = catatanOf(r);
-                    return (
-                      <button
-                        key={kunciStok(r)}
-                        type="button"
-                        onClick={() => setSelected(r)}
-                        className="w-full min-h-[56px] pl-4 pr-3 py-2.5 flex items-center gap-3 text-left active:bg-fill transition-colors"
-                      >
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span className={`w-2 h-2 rounded-full shrink-0 ${DOT_STATUS[r.status]}`} aria-hidden />
-                            <span className="text-subhead font-semibold text-label truncate">{r.item}</span>
-                          </div>
-                          {note && <div className="text-caption2 italic text-warning truncate pl-4">“{note}”</div>}
-                          <div className="mt-0.5 pl-4 flex items-center flex-wrap gap-1.5 min-w-0">
-                            {r.status !== "aman" && <StatusChip status={r.status} kurang={r.kurang} />}
-                            {r.dalamPerjalanan > 0 && (
-                              <Pill tone="warning" icon={<Truck className="w-3 h-3" />} className="tabular-nums shrink-0">
-                                {r.dalamPerjalanan} di jalan
-                              </Pill>
-                            )}
-                            <span className="text-caption2 text-label-3 truncate">
-                              min {r.min}{sold ? ` · ${sold} laku/30h` : ""} · <span className={isStale(r.lastTs) ? "text-warning" : ""}>{fmtWaktu(r.lastTs)}</span>
-                              {isOwner && !produkDari(r).length ? " · tanpa produk" : ""}
-                            </span>
-                          </div>
-                        </div>
-                        <span className={`text-headline font-semibold tabular-nums ${r.jumlah > 0 ? "text-label" : "text-label-3"}`}>{r.jumlah}</span>
-                        <ChevronRight className="w-4 h-4 text-label-3 shrink-0" aria-hidden />
-                      </button>
-                    );
-                  })}
+            "Atur stok"
+          )}
+          .
+        </>
+      ) : (
+        `${mac ? "Klik" : "Ketuk"} barang untuk lihat riwayat. Stok berkurang otomatis dari kasir; penambahan & koreksi diatur owner.`
+      )}
+    </p>
+  );
+  const kosong =
+    filter === "habis" || filter === "menipis"
+      ? `Tidak ada barang ${kondisi === "BARU" ? "baru" : "seken"} dengan status ini`
+      : "Tidak ada barang yang cocok.";
+
+  // ================= DESKTOP (macOS) =================
+  if (mac) {
+    const grupMac = grouped.filter((g) => !kat || g.kategori === kat);
+    const jumlahTampil = grupMac.reduce((s, g) => s + g.items.length, 0);
+    const kolom: KolomData<StokRow>[] = [
+      {
+        key: "item",
+        label: "Barang",
+        sort: (r) => r.item,
+        render: (r) => {
+          const note = catatanOf(r);
+          return (
+            <span className="flex min-w-0 items-center gap-2" title={note ? `${r.item} — “${note}”` : r.item}>
+              <span className={`h-2 w-2 shrink-0 rounded-full ${DOT_STATUS[r.status]}`} aria-hidden />
+              <span className="truncate font-medium">{r.item}</span>
+              {note && <span className="min-w-0 truncate text-caption italic text-warning">“{note}”</span>}
+              {isOwner && !produkDari(r).length && <span className="shrink-0 text-caption text-warning">tanpa produk</span>}
+            </span>
+          );
+        },
+      },
+      {
+        key: "status",
+        label: "Status",
+        width: "128px",
+        sort: (r) => STATUS_RANK[r.status],
+        render: (r) => (r.status === "aman" ? <span className="text-label-2">{LABEL_STATUS.aman}</span> : <StatusChip status={r.status} kurang={r.kurang} />),
+      },
+      { key: "stok", label: "Stok", width: "64px", align: "right", sort: (r) => r.jumlah, render: (r) => <span className={r.jumlah > 0 ? "font-semibold" : "text-label-3"}>{r.jumlah}</span> },
+      { key: "min", label: "Min", width: "56px", align: "right", sort: (r) => r.min, render: (r) => <span className="text-label-2">{r.min}</span> },
+      {
+        key: "laku",
+        label: "Laku 30 hr",
+        width: "88px",
+        align: "right",
+        sort: (r) => sold30.get(kunciStok(r)) || 0,
+        render: (r) => { const n = sold30.get(kunciStok(r)) || 0; return n ? n : <span className="text-label-3">—</span>; },
+      },
+      {
+        key: "jalan",
+        label: "Di jalan",
+        width: "76px",
+        align: "right",
+        sort: (r) => r.dalamPerjalanan,
+        render: (r) =>
+          r.dalamPerjalanan > 0 ? (
+            <span className="inline-flex items-center gap-1 font-medium text-warning"><Truck className="h-3 w-3" aria-hidden />{r.dalamPerjalanan}</span>
+          ) : (
+            <span className="text-label-3">—</span>
+          ),
+      },
+      {
+        key: "waktu",
+        label: "Diperbarui",
+        width: "136px",
+        sort: (r) => r.lastTs || 0,
+        render: (r) => <span className={isStale(r.lastTs) ? "text-warning" : "text-label-2"}>{fmtWaktu(r.lastTs)}</span>,
+      },
+    ];
+    const opsiKategori = [
+      { key: "", label: "Semua kategori" },
+      ...kategoriJualan.filter((c) => rows.some((r) => r.kategori === c.kategori)).map((c) => ({ key: c.kategori, label: c.kategori })),
+    ];
+    return (
+      <div className="space-y-3">
+        <StripStok items={tiles} active={filter} onPilih={(k) => pilihFilter(k as Filter)} />
+
+        <div className="flex flex-wrap items-center gap-2">
+          <KondisiSwitch size="sm" value={kondisi} onChange={setKondisi} counts={kondisiCount} />
+          <PopUpButton label="Kategori" value={kat} options={opsiKategori} onChange={setKat} />
+          <span className="text-caption text-label-2 tabular-nums">{jumlahTampil} barang</span>
+          <div className="ml-auto flex items-center gap-2">
+            <SearchField inputId="cari-stok-jualan" value={cari} onChange={setCari} placeholder="Cari barang" className="w-56" />
+            <Button variant="gray" size="sm" icon={<Copy />} onClick={salinLaporan}>Salin laporan</Button>
+            <Button variant="gray" size="sm" icon={<History />} onClick={() => setRiwayatOpen(true)}>Riwayat</Button>
+            <Button variant="filled" size="sm" icon={<ShoppingCart />} disabled={!perluBeli.length} onClick={salinBelanja}>
+              Daftar belanja · {perluBeli.length}
+            </Button>
+          </div>
+        </div>
+
+        <DataTable<StokRow>
+          ariaLabel="Stok jualan"
+          columns={kolom}
+          groups={grupMac.map((g) => ({
+            key: g.kategori,
+            title: g.kategori,
+            right: (
+              <>
+                <span>{pcs(g.items)} pcs</span>
+                {tombolUbahKategori(g.kategori, "font-medium text-tint hover:underline")}
+              </>
+            ),
+            rows: g.items,
+          }))}
+          rowKey={kunciStok}
+          selectedKey={selected ? kunciStok(selected) : null}
+          onSelect={setSelected}
+          menu={menuBarang}
+          empty={kosong}
+        />
+        {catatanKaki}
+
+        <InspectorIsi bawaan>
+          <div className="space-y-5 p-3">
+            <section className="space-y-2">
+              <Eyebrow icon={<TrendingUp />}>Paling laku 30 hari</Eyebrow>
+              {terlaris.length ? (
+                <ol className="divide-y divide-sep overflow-hidden rounded-tile bg-fill/40">
+                  {terlaris.map((t, i) => (
+                    <li key={t.kategori + t.item} className="flex items-center gap-2 px-2.5 py-1.5">
+                      <span className="w-4 shrink-0 text-caption font-semibold tabular-nums text-label-3">{i + 1}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-callout font-medium text-label">{t.item}</span>
+                        <span className="block truncate text-caption text-label-2">{t.kategori}</span>
+                      </span>
+                      <span className="shrink-0 text-callout font-semibold tabular-nums text-label">{t.n}</span>
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <p className="text-caption text-label-2">Belum ada penjualan {kondisi === "BARU" ? "barang baru" : "barang seken"} dalam 30 hari.</p>
+              )}
+            </section>
+            <section className="space-y-2">
+              <Eyebrow icon={<ShoppingCart />}>Perlu dibeli · {perluBeli.length}</Eyebrow>
+              {perluBeli.length ? (
+                <ul className="divide-y divide-sep overflow-hidden rounded-tile bg-fill/40">
+                  {[...perluBeli]
+                    .sort((x, y) => STATUS_RANK[y.status] - STATUS_RANK[x.status] || compareNatural(x.item, y.item))
+                    .map((r) => (
+                      <li key={kunciStok(r)}>
+                        <button type="button" onClick={() => setSelected(r)} className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left hover:bg-fill/70">
+                          <span className={`h-2 w-2 shrink-0 rounded-full ${DOT_STATUS[r.status]}`} aria-hidden />
+                          <span className="min-w-0 flex-1 truncate text-callout text-label">{r.item}</span>
+                          <span className="shrink-0 text-caption font-semibold tabular-nums text-label-2">beli {Math.max(1, r.kurang)}</span>
+                        </button>
+                      </li>
+                    ))}
+                </ul>
+              ) : (
+                <p className="text-caption text-label-2">Semua barang {kondisi === "BARU" ? "baru" : "seken"} stoknya cukup.</p>
+              )}
+            </section>
+          </div>
+        </InspectorIsi>
+      <Sheet
+        open={riwayatOpen}
+        onClose={() => setRiwayatOpen(false)}
+        size="lg"
+        variant="grouped"
+        title="Riwayat stok jualan"
+        subtitle="Stok masuk, koreksi, dan terjual di kasir"
+      >
+        <div className="space-y-3">
+          {logsLoading ? (
+            <div className="text-center text-footnote text-label-2 py-10">Memuat riwayat…</div>
+          ) : logsByDay.length === 0 ? (
+            <EmptyState icon={<History />} title="Belum ada riwayat">
+              Riwayat tercatat setiap kali stok masuk atau dikoreksi di Atur Stok, dan saat terjual di kasir.
+            </EmptyState>
+          ) : (
+            logsByDay.map(([day, list]) => (
+              <div key={day} className="space-y-1.5">
+                <div className="px-1">
+                  <Eyebrow>{day}</Eyebrow>
                 </div>
-              </KartuStok>
+                <Card flush>
+                  {list.map((l) => <LogRow key={l.id} l={l} />)}
+                </Card>
+              </div>
             ))
           )}
-          <p className="text-center text-caption text-label-3 px-4 leading-snug">
-            {isOwner ? (
-              <>
-                Ketuk barang untuk lihat riwayat, atur stok minimum, atau pindah kategori. Jumlah stok diubah lewat{" "}
-                {onAturStok ? (
-                  <button type="button" onClick={onAturStok} className="font-semibold text-tint active:opacity-60">Atur stok</button>
-                ) : (
-                  "Atur stok"
-                )}
-                .
-              </>
-            ) : (
-              "Ketuk barang untuk lihat riwayat. Stok berkurang otomatis dari kasir; penambahan & koreksi diatur owner."
-            )}
-          </p>
-      </>
+        </div>
+      </Sheet>
+
+      {selected && rowTerpilih && (
+        <ItemSheet
+          key={kunciStok(rowTerpilih)}
+          row={rowTerpilih}
+          catatan={catatanOf(rowTerpilih)}
+          logs={logs.filter((l) => l.kategori === rowTerpilih.kategori && l.item === rowTerpilih.item)}
+          produk={produkDari(rowTerpilih)}
+          cats={kategoriJualan}
+          isOwner={isOwner}
+          onPindah={(ke) => setSelected({ ...rowTerpilih, ...ke })}
+          onClose={() => setSelected(null)}
+        />
+      )}
+
+      {ubahKategori && (
+        <KategoriSheet
+          kategori={ubahKategori}
+          items={kategoriJualan.find((c) => c.kategori === ubahKategori)?.items || []}
+          onClose={() => setUbahKategori(null)}
+        />
+      )}
+      </div>
+    );
+  }
+
+  // ================= HP & TABLET (iOS) =================
+  return (
+    <div className="space-y-3">
+      {/* Ringkasan seluruh barang jualan (baru + seken) — satu baris, ketuk = filter */}
+      <StripStok items={tiles} active={filter} onPilih={(k) => pilihFilter(k as Filter)} />
+
+      {/* Aksi: satu baris, tinggi sama */}
+      <div className="flex items-center gap-2">
+        <Button variant="filled" size="md" className="min-w-0 flex-1" disabled={!perluBeli.length} icon={<ShoppingCart />} onClick={salinBelanja}>
+          Daftar Belanja ({perluBeli.length})
+        </Button>
+        <IconButton label="Salin laporan stok" variant="gray" size="lg" onClick={salinLaporan} className="bg-surface ring-1 ring-edge">
+          <Copy />
+        </IconButton>
+        <IconButton label="Riwayat stok" variant="gray" size="lg" onClick={() => setRiwayatOpen(true)} className="bg-surface ring-1 ring-edge">
+          <History />
+        </IconButton>
+      </div>
+
+      {terlaris.length > 0 && filter === "semua" && !q && (
+        <Card>
+          <div className="mb-2.5">
+            <Eyebrow icon={<TrendingUp />}>Paling laku 30 hari</Eyebrow>
+          </div>
+          <div className="flex gap-2 overflow-x-auto no-scrollbar">
+            {terlaris.map((t) => (
+              <div key={t.kategori + t.item} className="shrink-0 rounded-field bg-fill px-3 py-2">
+                <div className="text-footnote font-semibold text-label whitespace-nowrap">{t.item}</div>
+                <div className="text-caption2 text-label-2 whitespace-nowrap tabular-nums">{t.n} terjual · {t.kategori}</div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+
+      {/* Cari + Baru/Seken: melekat di bawah header saat menggulir */}
+      <div className="sticky top-[calc(var(--app-header-live,148px)+8px)] z-20 -mx-1 flex items-center gap-2 rounded-full p-1 apple-bar ring-1 ring-edge shadow-card">
+        <SearchField value={cari} onChange={setCari} placeholder="Cari barang…" className="min-w-0 flex-1 bg-transparent" />
+        <KondisiSwitch size="sm" value={kondisi} onChange={setKondisi} counts={kondisiCount} className="shrink-0" />
+      </div>
+
+      {filter !== "semua" && (
+        <button
+          type="button"
+          onClick={() => setFilter("semua")}
+          className="hit-44 h-8 px-3 rounded-full bg-tint/15 text-tint text-caption font-semibold inline-flex items-center gap-1.5"
+        >
+          Filter: {tiles.find((t) => t.key === filter)?.title} <X className="w-3.5 h-3.5" />
+        </button>
+      )}
+
+      {grouped.length === 0 ? (
+        <EmptyState title={kosong} />
+      ) : (
+        grouped.map((g) => (
+          <KartuStok
+            key={g.kategori}
+            judul={g.kategori}
+            kanan={
+              <span className="flex items-center gap-1">
+                <span className="tabular-nums">{pcs(g.items)} pcs</span>
+                {tombolUbahKategori(g.kategori, "-my-3 -mr-2 h-11 px-2 text-caption font-semibold text-tint active:opacity-60")}
+              </span>
+            }
+          >
+            <div className="divide-y divide-sep">
+              {g.items.map((r) => {
+                const sold = sold30.get(kunciStok(r)) || 0;
+                const note = catatanOf(r);
+                return (
+                  <ContextMenu key={kunciStok(r)} items={() => menuBarang(r)} label={r.item}>
+                    <button
+                      type="button"
+                      onClick={() => setSelected(r)}
+                      className="w-full min-h-[56px] pl-4 pr-3 py-2.5 flex items-center gap-3 text-left active:bg-fill transition-colors"
+                    >
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className={`w-2 h-2 rounded-full shrink-0 ${DOT_STATUS[r.status]}`} aria-hidden />
+                          <span className="text-subhead font-semibold text-label truncate">{r.item}</span>
+                        </div>
+                        {note && <div className="text-caption2 italic text-warning truncate pl-4">“{note}”</div>}
+                        <div className="mt-0.5 pl-4 flex items-center flex-wrap gap-1.5 min-w-0">
+                          {r.status !== "aman" && <StatusChip status={r.status} kurang={r.kurang} />}
+                          {r.dalamPerjalanan > 0 && (
+                            <Pill tone="warning" icon={<Truck className="w-3 h-3" />} className="tabular-nums shrink-0">
+                              {r.dalamPerjalanan} di jalan
+                            </Pill>
+                          )}
+                          <span className="text-caption2 text-label-3 truncate">
+                            min {r.min}{sold ? ` · ${sold} laku/30h` : ""} · <span className={isStale(r.lastTs) ? "text-warning" : ""}>{fmtWaktu(r.lastTs)}</span>
+                            {isOwner && !produkDari(r).length ? " · tanpa produk" : ""}
+                          </span>
+                        </div>
+                      </div>
+                      <span className={`text-headline font-semibold tabular-nums ${r.jumlah > 0 ? "text-label" : "text-label-3"}`}>{r.jumlah}</span>
+                      <ChevronRight className="w-4 h-4 text-label-3 shrink-0" aria-hidden />
+                    </button>
+                  </ContextMenu>
+                );
+              })}
+            </div>
+          </KartuStok>
+        ))
+      )}
+      {catatanKaki}
 
       <Sheet
         open={riwayatOpen}
@@ -395,6 +602,7 @@ const StokJualan: React.FC<{ isOwner?: boolean; onAturStok?: () => void }> = ({ 
 
       {selected && rowTerpilih && (
         <ItemSheet
+          key={kunciStok(rowTerpilih)}
           row={rowTerpilih}
           catatan={catatanOf(rowTerpilih)}
           logs={logs.filter((l) => l.kategori === rowTerpilih.kategori && l.item === rowTerpilih.item)}
@@ -474,23 +682,24 @@ const ItemSheet: React.FC<{
       size="sm"
       variant="grouped"
       zClassName="z-[320]"
+      inspector
     >
-      <div className="space-y-3.5">
+      <div className="space-y-3.5 desk:space-y-3">
         <div className="grid grid-cols-3 gap-2">
-          <div className="rounded-tile apple-tile ring-1 ring-edge p-3 text-center">
-            <div className="text-title2 font-bold text-label tabular-nums">{row.jumlah}</div>
+          <div className="rounded-tile apple-tile ring-1 ring-edge p-3 text-center desk:p-2">
+            <div className="text-title2 font-bold text-label tabular-nums desk:text-title3">{row.jumlah}</div>
             <div className="mt-1 flex justify-center">
               <Pill tone={row.status === "habis" ? "negative" : row.status === "menipis" ? "warning" : "positive"}>
                 {LABEL_STATUS[row.status]}
               </Pill>
             </div>
           </div>
-          <div className="rounded-tile apple-tile ring-1 ring-edge p-3 text-center">
-            <div className="text-title2 font-bold text-tint tabular-nums">{terjual}</div>
+          <div className="rounded-tile apple-tile ring-1 ring-edge p-3 text-center desk:p-2">
+            <div className="text-title2 font-bold text-tint tabular-nums desk:text-title3">{terjual}</div>
             <div className="text-caption2 font-semibold text-label-2 mt-1">terjual 30h</div>
           </div>
-          <div className="rounded-tile apple-tile ring-1 ring-edge p-3 text-center">
-            <div className="text-title2 font-bold text-positive tabular-nums">{masuk}</div>
+          <div className="rounded-tile apple-tile ring-1 ring-edge p-3 text-center desk:p-2">
+            <div className="text-title2 font-bold text-positive tabular-nums desk:text-title3">{masuk}</div>
             <div className="text-caption2 font-semibold text-label-2 mt-1">masuk 30h</div>
           </div>
         </div>
@@ -531,31 +740,8 @@ const ItemSheet: React.FC<{
           </div>
           {isOwner ? (
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setMin((m) => Math.max(0, m - 1))}
-                aria-label="Kurangi minimum"
-                className="w-11 h-11 rounded-full bg-fill hover:brightness-95 dark:hover:brightness-110 text-label flex items-center justify-center active:scale-95 transition"
-              >
-                <Minus className="w-4 h-4" />
-              </button>
-              <div className="w-14 text-center text-title2 font-bold tabular-nums text-label">{min}</div>
-              <button
-                type="button"
-                onClick={() => setMin((m) => Math.min(999, m + 1))}
-                aria-label="Tambah minimum"
-                className="w-11 h-11 rounded-full bg-fill hover:brightness-95 dark:hover:brightness-110 text-label flex items-center justify-center active:scale-95 transition"
-              >
-                <Plus className="w-4 h-4" />
-              </button>
-              <Button
-                variant="filled"
-                size="md"
-                loading={saving}
-                disabled={saving || min === row.min}
-                onClick={simpanMin}
-                className="ml-auto"
-              >
+              <Stepper size="sm" value={min} onChange={setMin} min={0} max={999} ariaLabel="stok minimum" />
+              <Button variant="filled" size="sm" loading={saving} disabled={saving || min === row.min} onClick={simpanMin} className="ml-auto">
                 Simpan
               </Button>
             </div>
@@ -572,12 +758,14 @@ const ItemSheet: React.FC<{
             <div className="text-caption text-label-2 mb-3">
               Pindahkan barang ini ke kategori lain. Jumlah, produk, riwayat, modal, dan nota ikut pindah.
             </div>
-            <SelectField value={tujuan} onChange={(e) => { setTujuan(e.target.value); setErrPindah(""); }} aria-label="Kategori tujuan">
-              {cats.map((c) => (
-                <option key={c.kategori} value={c.kategori}>{c.kategori}</option>
-              ))}
-              <option value={KATEGORI_BARU}>+ Kategori baru…</option>
-            </SelectField>
+            <div className="-mx-4 border-y border-sep sm:-mx-5 desk:-mx-4">
+            <PickerRow
+              title="Pindah ke"
+              value={tujuan}
+              onChange={(v) => { setTujuan(v); setErrPindah(""); }}
+              options={[...cats.map((c) => ({ key: c.kategori, label: c.kategori })), { key: KATEGORI_BARU, label: "+ Kategori baru…" }]}
+            />
+            </div>
             {tujuan === KATEGORI_BARU && (
               <TextField
                 wrapperClassName="mt-2"
@@ -589,7 +777,7 @@ const ItemSheet: React.FC<{
               />
             )}
             {errPindah && <p className="mt-2 text-caption font-medium text-negative">{errPindah}</p>}
-            <Button variant="tinted" size="md" block className="mt-3" loading={pindahSaving} disabled={!bisaPindah || pindahSaving} onClick={pindah}>
+            <Button variant="tinted" size="md" block className="mt-2" loading={pindahSaving} disabled={!bisaPindah || pindahSaving} onClick={pindah}>
               {bisaPindah ? `Pindahkan ke ${kategoriTujuan}` : "Pindahkan"}
             </Button>
           </Card>
