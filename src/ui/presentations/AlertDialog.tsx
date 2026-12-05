@@ -52,6 +52,21 @@ export const AlertDialog: React.FC<{
     return () => window.removeEventListener("keydown", onKey, true);
   }, [open, dismissible, onClose]);
 
+  // Enter = tombol utama (perilaku alert macOS/iOS dengan keyboard)
+  useEffect(() => {
+    if (!open) return;
+    const utama = actions.find((x) => x.role === "primary" && !x.disabled);
+    if (!utama) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Enter" || e.isComposing || /^(TEXTAREA|BUTTON|A)$/.test((e.target as HTMLElement)?.tagName || "")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      utama.onClick();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [open, actions]);
+
   if (!open || typeof document === "undefined") return null;
 
   const horizontal = actions.length === 2;
@@ -65,7 +80,7 @@ export const AlertDialog: React.FC<{
       />
       <div
         className={cx(
-          "relative z-10 w-full max-w-[300px] sm:max-w-[320px] overflow-hidden rounded-sheet apple-sheet p-3.5 shadow-float border border-white/65 dark:border-white/[0.14] ring-1 ring-black/10 dark:ring-white/10",
+          "relative z-10 w-full max-w-[300px] sm:max-w-[320px] overflow-hidden rounded-sheet apple-sheet p-3.5 shadow-float border border-white/65 dark:border-white/[0.14] ring-1 ring-black/10 dark:ring-white/10 desk:max-w-[280px] desk:rounded-[20px] desk:p-4",
           MOTION.dialog
         )}
       >
@@ -107,7 +122,7 @@ export const AlertDialog: React.FC<{
                 disabled={a.disabled}
                 onClick={a.onClick}
                 className={cx(
-                  "flex min-h-[48px] w-full items-center justify-center rounded-full px-4 text-subhead transition active:opacity-75 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tint",
+                  "flex min-h-[48px] w-full items-center justify-center rounded-full px-4 text-subhead transition active:opacity-75 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tint desk:min-h-[28px] desk:text-callout",
                   roleCls
                 )}
               >

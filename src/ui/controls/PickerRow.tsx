@@ -133,11 +133,15 @@ export function PickerRow<T extends string>({ title, value, options, onChange, d
         className={cx(
           "flex min-h-[52px] w-full items-center justify-between gap-3 border-b border-sep px-4 py-3 text-left transition-colors last:border-b-0",
           "active:bg-fill focus-visible:bg-fill focus-visible:outline-none disabled:opacity-40",
+          "desk:min-h-[40px] desk:py-1.5 desk:active:bg-transparent",
           className
         )}
       >
         <span className="min-w-0 text-callout font-medium text-label">{title}</span>
-        <span ref={nilaiRef} className="flex min-w-0 shrink items-center gap-1 text-callout text-label-2">
+        <span
+          ref={nilaiRef}
+          className="flex min-w-0 shrink items-center gap-1 text-callout text-label-2 desk:h-6 desk:rounded-md desk:bg-surface desk:pl-2 desk:pr-1 desk:text-label desk:shadow-sm desk:ring-1 desk:ring-edge"
+        >
           <span className="truncate">{aktif?.label ?? "—"}</span>
           <ChevronsUpDown className="h-3.5 w-3.5 shrink-0" aria-hidden />
         </span>
@@ -159,6 +163,7 @@ export function PickerRow<T extends string>({ title, value, options, onChange, d
             className={cx(
               "fixed z-[300] overflow-hidden rounded-tile bg-surface/90 shadow-float ring-1 ring-edge backdrop-blur-xl",
               "divide-y divide-sep transition-[opacity,transform] duration-150 ease-out motion-reduce:transition-none",
+              "desk:divide-y-0 desk:rounded-[10px] desk:p-1",
               pos?.atas ? "origin-bottom-right" : "origin-top-right",
               shown ? "scale-100 opacity-100" : "scale-95 opacity-0"
             )}
@@ -172,14 +177,14 @@ export function PickerRow<T extends string>({ title, value, options, onChange, d
                   role="menuitemradio"
                   aria-checked={dipilih}
                   onClick={() => pilih(o.key)}
-                  className="flex min-h-[44px] w-full items-center gap-2 py-2.5 pl-3 pr-4 text-left outline-none transition-colors hover:bg-fill/60 focus-visible:bg-fill active:bg-fill"
+                  className="group flex min-h-[44px] w-full items-center gap-2 py-2.5 pl-3 pr-4 text-left outline-none transition-colors hover:bg-fill/60 focus-visible:bg-fill active:bg-fill desk:min-h-[24px] desk:rounded-md desk:px-1.5 desk:py-1 desk:hover:bg-tint desk:focus-visible:bg-tint"
                 >
                   <span className="flex w-5 shrink-0 justify-center">
-                    {dipilih && <Check className="h-4 w-4 text-label" strokeWidth={2.5} aria-hidden />}
+                    {dipilih && <Check className="h-4 w-4 text-label desk:h-3.5 desk:w-3.5 desk:group-hover:text-white desk:group-focus-visible:text-white" strokeWidth={2.5} aria-hidden />}
                   </span>
                   <span className="min-w-0">
-                    <span className="block text-callout text-label">{o.label}</span>
-                    {o.desc && <span className="block text-caption text-label-2">{o.desc}</span>}
+                    <span className="block text-callout text-label desk:group-hover:text-white desk:group-focus-visible:text-white">{o.label}</span>
+                    {o.desc && <span className="block text-caption text-label-2 desk:group-hover:text-white/80 desk:group-focus-visible:text-white/80">{o.desc}</span>}
                   </span>
                 </button>
               );

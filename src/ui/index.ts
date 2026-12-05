@@ -19,6 +19,7 @@ export * from "./controls/PickerRow";
 
 export * from "./presentations/Sheet";
 export * from "./presentations/AlertDialog";
+export * from "./presentations/ContextMenu";
 export * from "./presentations/ImagePreviewModal";
 export * from "./presentations/Toast";
 export * from "./presentations/Pemberitahuan";

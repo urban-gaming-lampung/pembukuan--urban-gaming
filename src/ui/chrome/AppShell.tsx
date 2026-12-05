@@ -1,5 +1,7 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
+import { PanelLeft } from "lucide-react";
 import { cx } from "../foundations/cn";
+import { usePlatform } from "../foundations/platform";
 import { AKSEN_TILE, type WarnaIkon } from "../foundations/tokens";
 import { IconBadge } from "../surfaces/Card";
 
@@ -29,6 +31,169 @@ const MAX_LEBAR = {
   "7xl": "max-w-7xl",
 } as const;
 
+/** iOS 27: tab bar mengecil saat scroll turun, kembali saat scroll naik (seperti Safari/Music). */
+function useTabBarKecil(aktif: boolean) {
+  const [kecil, setKecil] = useState(false);
+  useEffect(() => {
+    if (!aktif) return;
+    let lastY = window.scrollY;
+    let raf = 0;
+    const onScroll = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const y = window.scrollY;
+        const dy = y - lastY;
+        if (y < 80) setKecil(false);
+        else if (dy > 6) setKecil(true);
+        else if (dy < -6) setKecil(false);
+        lastY = y;
+      });
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      cancelAnimationFrame(raf);
+    };
+  }, [aktif]);
+  return kecil;
+}
+
+const KUNCI_SIDEBAR = "urban.macSidebarTertutup";
+
+/**
+ * macOS 27 — jendela: sidebar kaca mengambang (Kit: Sidebars Medium, baris 32pt, radius 8)
+ * + unified toolbar 52pt + konten selebar jendela. Scroll tetap di dokumen (window).
+ */
+const MacShell: React.FC<{
+  activeKey: string;
+  onSelectKey: (key: string) => void;
+  sidebarSections: NavSection[];
+  sidebarHeader?: React.ReactNode;
+  sidebarFooter?: React.ReactNode;
+  topBar?: React.ReactNode;
+  children: React.ReactNode;
+}> = ({ activeKey, onSelectKey, sidebarSections, sidebarHeader, sidebarFooter, topBar, children }) => {
+  const [tertutup, setTertutup] = useState(() => {
+    try {
+      return localStorage.getItem(KUNCI_SIDEBAR) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const toggle = () =>
+    setTertutup((v) => {
+      try {
+        localStorage.setItem(KUNCI_SIDEBAR, v ? "0" : "1");
+      } catch {
+        /* abaikan */
+      }
+      return !v;
+    });
+
+  // Shortcut: ⌃⌘S / Ctrl+Alt+S sidebar; ⌘1–9 (Mac) / Alt+1–9 (Windows) pindah menu sidebar
+  const semua = sidebarSections.flatMap((s) => s.items);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      if (e.key.toLowerCase() === "s" && e.ctrlKey && (e.metaKey || e.altKey)) {
+        e.preventDefault();
+        toggle();
+        return;
+      }
+      if ((e.metaKey || (e.altKey && !e.ctrlKey)) && /^[1-9]$/.test(e.key)) {
+        const item = semua[Number(e.key) - 1];
+        if (item) {
+          e.preventDefault();
+          onSelectKey(item.key);
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [semua.map((i) => i.key).join("|"), onSelectKey]);
+
+  let nomor = 0;
+  return (
+    <div className="flex min-h-screen bg-transparent text-label">
+      {!tertutup && (
+        <aside aria-label="Navigasi utama" className="sticky top-0 z-20 h-screen w-[248px] shrink-0 select-none p-2 pr-0">
+          <div className="flex h-full flex-col overflow-hidden rounded-[18px] apple-glass ring-1 ring-edge shadow-card">
+            <div className="flex h-[44px] shrink-0 items-center justify-end px-2">
+              <button
+                type="button"
+                onClick={toggle}
+                title="Sembunyikan sidebar (⌃⌘S)"
+                aria-label="Sembunyikan sidebar"
+                className="flex h-7 w-7 items-center justify-center rounded-md text-label-2 transition-colors hover:bg-fill hover:text-label"
+              >
+                <PanelLeft className="h-4 w-4" />
+              </button>
+            </div>
+            {sidebarHeader && <div className="shrink-0 px-2.5 pb-2">{sidebarHeader}</div>}
+            <nav className="flex-1 space-y-3 overflow-y-auto px-2.5 pb-2">
+              {sidebarSections.map((sec, sIdx) => (
+                <div key={sec.title ?? sIdx}>
+                  {sec.title && <div className="px-2 pb-1 pt-1 text-caption2 font-semibold text-label-3">{sec.title}</div>}
+                  <div className="space-y-px">
+                    {sec.items.map((item) => {
+                      nomor += 1;
+                      const active = item.key === activeKey;
+                      const warna = AKSEN_TILE[item.color ?? "blue"];
+                      return (
+                        <button
+                          key={item.key}
+                          type="button"
+                          onClick={() => onSelectKey(item.key)}
+                          aria-current={active ? "page" : undefined}
+                          title={nomor <= 9 ? `${item.label} (⌘${nomor} / Alt+${nomor})` : item.label}
+                          className={cx(
+                            "flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-body transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tint",
+                            active ? "bg-label/[0.09] font-medium text-label dark:bg-white/[0.12]" : "text-label hover:bg-label/[0.05] dark:hover:bg-white/[0.06]"
+                          )}
+                        >
+                          <span className={cx("flex h-4 w-4 shrink-0 items-center justify-center [&>svg]:h-4 [&>svg]:w-4", warna.iconText)}>{item.icon}</span>
+                          <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                          {item.dot && <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-negative" />}
+                          {item.badge !== undefined && (
+                            <span className="shrink-0 rounded-full bg-label/[0.08] px-1.5 text-caption2 font-semibold tabular-nums text-label-2 dark:bg-white/[0.12]">
+                              {item.badge}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </nav>
+            {sidebarFooter && <div className="shrink-0 border-t border-sep px-3 py-2.5">{sidebarFooter}</div>}
+          </div>
+        </aside>
+      )}
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-30 flex h-[52px] items-center gap-2 border-b border-sep apple-bar px-4">
+          {tertutup && (
+            <button
+              type="button"
+              onClick={toggle}
+              title="Tampilkan sidebar (⌃⌘S)"
+              aria-label="Tampilkan sidebar"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-label-2 transition-colors hover:bg-fill hover:text-label"
+            >
+              <PanelLeft className="h-4 w-4" />
+            </button>
+          )}
+          <div className="min-w-0 flex-1">{topBar}</div>
+        </header>
+        <main className="mx-auto w-full max-w-[1440px] flex-1 space-y-4 px-6 py-5 pb-10">{children}</main>
+      </div>
+    </div>
+  );
+};
+
 /** Pembungkus halaman utama adaptif (macOS Sidebar + Toolbar / iOS Top Bar + Bottom Tab Bar). */
 export const AppShell: React.FC<{
   activeKey: string;
@@ -56,8 +221,25 @@ export const AppShell: React.FC<{
   maxWidth = "6xl",
   children,
 }) => {
+  const platform = usePlatform();
   const hasSidebar = sidebarSections.length > 0;
   const hasBottomTabs = mobileTabs.length > 0;
+  const tabKecil = useTabBarKecil(hasBottomTabs && platform === "ios");
+
+  if (platform === "mac" && hasSidebar) {
+    return (
+      <MacShell
+        activeKey={activeKey}
+        onSelectKey={onSelectKey}
+        sidebarSections={sidebarSections}
+        sidebarHeader={sidebarHeader}
+        sidebarFooter={sidebarFooter}
+        topBar={topBar}
+      >
+        {children}
+      </MacShell>
+    );
+  }
 
   return (
     <div className="flex min-h-screen bg-transparent text-label">
@@ -145,12 +327,20 @@ export const AppShell: React.FC<{
         </main>
       </div>
 
+      {/* iOS 27 scroll edge effect: konten yang lewat di bawah status bar (PWA) ikut buram */}
+      <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-[29] h-[env(safe-area-inset-top)] apple-bar md:hidden" />
+
       {hasBottomTabs && (
         <nav
           aria-label="Tab navigasi"
           className="md:hidden fixed inset-x-0 bottom-0 z-40 px-4 pt-1 pb-[max(10px,env(safe-area-inset-bottom))] pointer-events-none select-none"
         >
-          <div className="mx-auto max-w-md pointer-events-auto rounded-full apple-glass border border-[var(--ui-glass-border)] shadow-float p-1">
+          <div
+            className={cx(
+              "mx-auto pointer-events-auto rounded-full apple-glass border border-[var(--ui-glass-border)] shadow-float p-1 transition-[max-width,transform] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]",
+              tabKecil ? "max-w-[300px] translate-y-1" : "max-w-md"
+            )}
+          >
             {/* 5 tab: celah & padding dirapatkan supaya label (Monitoring, Pembukuan) tetap utuh di HP 360px */}
             <div className={cx("grid", mobileTabs.length >= 5 ? "gap-0.5" : "gap-1")} style={{ gridTemplateColumns: `repeat(${mobileTabs.length}, minmax(0, 1fr))` }}>
               {mobileTabs.map((item) => {
@@ -162,7 +352,8 @@ export const AppShell: React.FC<{
                     onClick={() => onSelectKey(item.key)}
                     aria-current={active ? "page" : undefined}
                     className={cx(
-                      "relative flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-full py-1 transition duration-200",
+                      "relative flex flex-col items-center justify-center gap-0.5 rounded-full py-1 transition-[min-height,color,background-color,transform] duration-200",
+                      tabKecil ? "min-h-[40px]" : "min-h-[52px]",
                       mobileTabs.length >= 5 ? "px-0" : "px-2",
                       " active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tint",
                       active
@@ -174,7 +365,7 @@ export const AppShell: React.FC<{
                       {item.icon}
                       {item.dot && <span aria-hidden className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-negative ring-2 ring-surface" />}
                     </span>
-                    <span className={cx("max-w-full truncate text-caption2 leading-tight", active ? "font-semibold" : "font-medium")}>
+                    <span className={cx("max-w-full truncate text-caption2 leading-tight", active ? "font-semibold" : "font-medium", tabKecil && "sr-only")}>
                       {item.shortLabel ?? item.label}
                     </span>
                   </button>

@@ -13,7 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { PresenceData } from "../hooks/usePresence";
-import { AlertDialog, warnaPengguna } from "../ui";
+import { AlertDialog, useDesktopMac, warnaPengguna } from "../ui";
 
 type HeaderProps = {
   rootRef?: React.RefObject<HTMLDivElement>;
@@ -142,6 +142,9 @@ export default function Header({
   };
 
   const namaPendek = userEmail?.split("@")[0] || "User";
+  // macOS 27 (desktop beta): header menjadi isi unified toolbar 52pt — tanpa panel kaca, tombol ringkas
+  const mac = useDesktopMac();
+  const ringkas = scrolled || mac;
 
   const utilityIcons = (compact?: boolean, showSettings?: boolean) => (
     <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
@@ -187,7 +190,7 @@ export default function Header({
               icon={<X className="w-4 h-4" />}
               label="Batal"
               variant="secondary"
-              compact={scrolled}
+              compact={ringkas}
               className="flex-1 md:flex-none justify-center"
             />
             <ActionButton
@@ -195,7 +198,7 @@ export default function Header({
               icon={<Save className="w-4 h-4" />}
               label="Simpan"
               variant="primary"
-              compact={scrolled}
+              compact={ringkas}
               className="flex-1 md:flex-none justify-center"
             />
           </div>
@@ -205,15 +208,15 @@ export default function Header({
               icon={<Plus className="w-4 h-4" />}
               label="Baru"
               variant="tinted"
-              compact={scrolled}
+              compact={ringkas}
               className="flex-1 md:flex-none justify-center"
             />
             <ActionButton
               onClick={onSharePDF}
               icon={<Share className="w-4 h-4" />}
-              label={scrolled ? "PDF" : "Export PDF"}
+              label={ringkas ? "PDF" : "Export PDF"}
               variant="secondary"
-              compact={scrolled}
+              compact={ringkas}
               className="flex-1 md:flex-none justify-center"
             />
           </div>
@@ -223,17 +226,17 @@ export default function Header({
           <ActionButton
             onClick={handleCreateCheck}
             icon={<Plus className="w-4 h-4" />}
-            label={scrolled ? "Catat" : hasData ? "Tambah Data" : "Catatan"}
+            label={ringkas ? "Catat" : hasData ? "Tambah Data" : "Catatan"}
             variant="primary"
-            compact={scrolled}
+            compact={ringkas}
             className="flex-1 md:flex-none justify-center"
           />
           <ActionButton
             onClick={onSharePDF}
             icon={<Share className="w-4 h-4" />}
-            label={scrolled ? "PDF" : "Export PDF"}
+            label={ringkas ? "PDF" : "Export PDF"}
             variant="secondary"
-            compact={scrolled}
+            compact={ringkas}
             className="flex-1 md:flex-none justify-center"
           />
         </div>
@@ -242,12 +245,12 @@ export default function Header({
   );
 
   // Floating frosted-glass panel
-  const glassContainer = [
+  const glassContainer = mac ? "w-full" : [
     "mx-auto w-full max-w-6xl px-4 md:px-8 transition-[padding] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]",
     scrolled ? "pt-[max(0.65rem,env(safe-area-inset-top))] sm:pt-4" : "pt-[max(1rem,env(safe-area-inset-top))] sm:pt-6",
   ].join(" ");
 
-  const glassPanel = [
+  const glassPanel = mac ? "relative" : [
     "relative overflow-hidden apple-glass",
     "border border-[var(--ui-glass-border)] ring-1 ring-edge",
     "transition-[padding,border-radius,background-color] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]",
@@ -261,7 +264,7 @@ export default function Header({
       <div ref={containerRef} className={glassContainer}>
         <div className={glassPanel}>
           {/* Subtle glass top-left highlight */}
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/50 via-transparent to-transparent dark:from-white/5" />
+          {!mac && <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/50 via-transparent to-transparent dark:from-white/5" />}
 
           {/* MOBILE HEADER (< md): Versi awal (Avatar + Greeting + Presence + Utility Icons di atas, Aksi penuh di bawah) */}
           <div className="flex flex-col gap-3 md:hidden relative z-10">
@@ -336,7 +339,7 @@ export default function Header({
                 </div>
               </div>
 
-              <div className="flex items-center shrink-0">{utilityIcons(scrolled, !isSuperAdminOrOwner)}</div>
+              <div className="flex items-center shrink-0">{utilityIcons(ringkas, !isSuperAdminOrOwner)}</div>
             </div>
 
             {renderActionButtons()}
@@ -348,14 +351,14 @@ export default function Header({
               <div className="min-w-0">
                 <h1
                   className={`font-bold tracking-tight text-label truncate transition-[font-size] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
-                    scrolled ? "text-headline" : "text-title1"
+                    mac ? "text-title3" : scrolled ? "text-headline" : "text-title1"
                   }`}
                 >
                   {sectionTitle || "Pembukuan Digital"}
                 </h1>
                 <div
                   className={`text-footnote text-label-2 truncate transition-[max-height,opacity] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
-                    scrolled ? "opacity-0 max-h-0 overflow-hidden" : "opacity-100 max-h-6"
+                    scrolled || mac ? "opacity-0 max-h-0 overflow-hidden" : "opacity-100 max-h-6"
                   }`}
                 >
                   URBAN Gaming · Pembukuan Digital
@@ -366,7 +369,7 @@ export default function Header({
             <div className="flex items-center gap-2 shrink-0">
               {renderActionButtons()}
               <div className="w-px h-7 bg-sep mx-1" aria-hidden />
-              {utilityIcons(scrolled, false)}
+              {utilityIcons(ringkas, false)}
             </div>
           </div>
         </div>
@@ -438,7 +441,7 @@ const ActionButton = ({
   className?: string;
 }) => {
   const base =
-    "group relative flex items-center gap-1.5 rounded-full transition-[transform,opacity,background-color,padding] duration-200 active:scale-[0.97] disabled:opacity-50 font-semibold select-none overflow-hidden whitespace-nowrap";
+    "group relative flex items-center gap-1.5 rounded-full transition-[transform,opacity,background-color,padding] duration-200 active:scale-[0.97] disabled:opacity-50 font-semibold select-none overflow-hidden whitespace-nowrap desk:min-h-[30px] desk:py-1 desk:text-callout desk:font-medium";
   const size = compact ? "px-3.5 py-1.5 text-footnote" : "px-4 py-2.5 min-h-[42px] text-subhead";
   const variants: Record<ButtonVariant, string> = {
     primary: "bg-action text-action-label hover:opacity-90 shadow-card",

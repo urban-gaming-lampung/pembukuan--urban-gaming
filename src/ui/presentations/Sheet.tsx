@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { useBodyScrollLock } from "../../hooks/useBodyScrollLock";
@@ -62,25 +62,60 @@ export const Sheet: React.FC<{
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
 
+  // iOS 27: tarik gagang / kepala lembar ke bawah untuk menutup (HP & tablet)
+  const [tarik, setTarik] = useState(0);
+  const awal = useRef<{ y: number; t: number } | null>(null);
+  useEffect(() => {
+    if (!open) setTarik(0);
+  }, [open]);
+  const mulaiTarik = (e: React.PointerEvent) => {
+    if (e.pointerType === "mouse" || (e.target as HTMLElement).closest("button,a,input,select,textarea")) return;
+    awal.current = { y: e.clientY, t: performance.now() };
+    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+  };
+  const geserTarik = (e: React.PointerEvent) => {
+    if (!awal.current) return;
+    const dy = e.clientY - awal.current.y;
+    setTarik(dy > 0 ? dy : dy / 6);
+  };
+  const lepasTarik = (e: React.PointerEvent) => {
+    if (!awal.current) return;
+    const dy = e.clientY - awal.current.y;
+    const v = dy / Math.max(1, performance.now() - awal.current.t);
+    awal.current = null;
+    if (dy > 120 || (dy > 40 && v > 0.6)) onClose();
+    setTarik(0);
+  };
+  const tarikProps = { onPointerDown: mulaiTarik, onPointerMove: geserTarik, onPointerUp: lepasTarik, onPointerCancel: lepasTarik };
+
   if (!open || typeof document === "undefined") return null;
 
   return createPortal(
-    <div className={cx("fixed inset-0 flex items-end justify-center sm:items-center sm:p-6", zClassName)} role="dialog" aria-modal="true">
-      <div className={cx("absolute inset-0 bg-black/40 dark:bg-black/75 backdrop-blur-[8px]", MOTION.backdrop)} onClick={onClose} aria-hidden />
+    <div
+      className={cx("fixed inset-0 flex items-end justify-center sm:items-center sm:p-6 desk:items-start desk:pt-[60px]", zClassName)}
+      role="dialog"
+      aria-modal="true"
+    >
+      <div
+        className={cx("absolute inset-0 bg-black/40 dark:bg-black/75 backdrop-blur-[8px] desk:bg-black/20 desk:backdrop-blur-0 dark:desk:bg-black/45", MOTION.backdrop)}
+        onClick={onClose}
+        aria-hidden
+      />
       <div
         className={cx(
-          "relative z-10 flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-sheet shadow-float border border-white/65 dark:border-white/[0.14] ring-1 ring-black/10 dark:ring-white/10 sm:max-h-[86vh] sm:rounded-[32px]",
+          "relative z-10 flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-sheet shadow-float border border-white/65 dark:border-white/[0.14] ring-1 ring-black/10 dark:ring-white/10 sm:max-h-[86vh] sm:rounded-[32px] desk:max-h-[calc(100vh-96px)] desk:rounded-[20px]",
           MOTION.sheet,
           variant === "grouped" ? "apple-sheet-grouped" : "apple-sheet",
           LEBAR_SHEET[size]
         )}
+        style={tarik ? { transform: `translateY(${tarik}px)`, transition: "none" } : undefined}
       >
-        <div className="flex justify-center pt-2.5 pb-1 sm:hidden" aria-hidden>
+        <div className="flex touch-none justify-center pt-2.5 pb-1 sm:hidden" aria-hidden {...tarikProps}>
           <div className="h-[5px] w-9 rounded-full bg-label-3/50" />
         </div>
 
         {(title || subtitle || icon || headerLeft || headerRight || !hideClose) && (
-          <header className="apple-bar flex shrink-0 items-center justify-between gap-3 border-b border-sep px-4 sm:px-5 py-3.5">
+          <header className="apple-bar flex shrink-0 touch-pan-x items-center justify-between gap-3 border-b border-sep px-4 py-3.5 sm:px-5 desk:py-2.5" {...tarikProps}>
             {headerLeft ? (
               <div className="shrink-0">{headerLeft}</div>
             ) : icon ? (
@@ -108,7 +143,7 @@ export const Sheet: React.FC<{
           </header>
         )}
 
-        <div className="flex-1 overflow-y-auto px-4 sm:px-5 py-4 sm:py-5">{children}</div>
+        <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-5 sm:py-5 desk:py-4">{children}</div>
 
         {footer && (
           <footer className="apple-bar shrink-0 border-t border-sep px-4 sm:px-5 pt-3 pb-[max(14px,env(safe-area-inset-bottom))]">
