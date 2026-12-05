@@ -290,7 +290,9 @@ const StokMasukSheet: React.FC<{
   produkDihapus?: boolean;
   onClose: () => void;
   onDone: (msg: string) => void;
-}> = ({ rec, produkNama, produkDihapus, onClose, onDone }) => {
+  /** Desktop (macOS): tampil di panel kanan bila panel terlihat */
+  inspector?: boolean;
+}> = ({ rec, produkNama, produkDihapus, onClose, onDone, inspector = false }) => {
   const { stokState, masterCategories } = useStokData();
   const { products } = useProdukJualan();
   const cats = Array.isArray(masterCategories?.jualan) ? masterCategories.jualan : [];
@@ -378,9 +380,10 @@ const StokMasukSheet: React.FC<{
     <Sheet
       open
       onClose={() => !busy && onClose()}
-      title="Stok Masuk"
+      title="Stok masuk"
       subtitle={rec.item}
       size="sm"
+      inspector={inspector}
       variant="grouped"
       zClassName="z-[320]"
       footer={

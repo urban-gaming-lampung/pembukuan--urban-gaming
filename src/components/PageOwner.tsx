@@ -9,6 +9,7 @@ import TabPegawai from "./TabPegawai";
 import HalamanRekrutmen from "./HalamanRekrutmen";
 import AnalitikUsaha from "./AnalitikUsaha";
 import InputTransaksi from "./InputTransaksi";
+import Filter from "./Filter";
 import AnalitikKeseluruhan from "./AnalitikKeseluruhan";
 import AnalitikRental, { type RekomendasiRental } from "./AnalitikRental";
 import { bisnisOf, catatLogPembukuan, JenisTransaksi, pemasukanRental, pengeluaranAdminRental, periodRange, ringkasPembukuan, saringPeriode, useTransaksiOwner } from "../lib/keuangan";
@@ -1058,6 +1059,13 @@ const PageOwner: React.FC<PageOwnerProps> = ({
           jenis={transaksiSubTab}
           onJenisChange={setTransaksiSubTab}
           items={transaksiSubTab === "PENGELUARAN" ? ownerExpenses : ownerIncomes}
+          itemsPeriode={transaksiSubTab === "PENGELUARAN" ? filteredOwnerExpenses : filteredOwnerIncomes}
+          periode={
+            <Filter
+              mode={filterMode} setMode={setFilterMode} month={filterMonth} setMonth={setFilterMonth}
+              rangeStart={rangeStart} setRangeStart={setRangeStart} rangeEnd={rangeEnd} setRangeEnd={setRangeEnd}
+            />
+          }
         />
       )}
 

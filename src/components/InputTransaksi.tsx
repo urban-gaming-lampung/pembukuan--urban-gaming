@@ -1,72 +1,209 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, Package, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Package, PencilLine, Plus, Trash2 } from "lucide-react";
 import { addDoc, collection, deleteDoc, doc, updateDoc } from "firebase/firestore";
 import { isKategoriGajiPegawai, SUMBER_GAJI } from "../lib/gajiBuku";
 import { SUMBER_DP_BOOKING } from "../lib/bookingSewa";
 import { db } from "../lib/firebase";
-import { rupiah, formatRibuanInput } from "../lib/format";
+import { rupiah, rpShort, formatRibuanInput } from "../lib/format";
 import { toLocalYmd } from "../lib/dateLocal";
 import { Bisnis, bisnisOf, JenisTransaksi, KOLEKSI, metodeOwner, TransaksiOwner } from "../lib/keuangan";
-import RupiahIcon from "./common/RupiahIcon";
 import StokMasukSheet from "./StokMasukSheet";
+import { StripStok, type ItemStrip } from "./common/StokUI";
 import { ambilStokMasuk, StokMasuk, useProdukJualan } from "../lib/barangJualan";
-import { AlertDialog, Button, Card, EmptyState, Footnote, Notice, Pill, SubTabs, Toast } from "../ui";
+import {
+  AlertDialog, BarRow, Button, ContextMenu, DataTable, DateField, EmptyState, Eyebrow, FieldLabel, Footnote, IconButton, InspectorIsi,
+  ListGroup, ListRow, MARK, Notice, Pill, SearchField, Sheet, SplitBar, SubTabs, TextField, Toast, ToolbarSlot,
+  formatTanggalPendek, useDesktopMac, useLayoutMode,
+  type KolomData, type MenuEntry,
+} from "../ui";
 
-const TEMA = {
-  PENGELUARAN: {
-    judul: "Input Pengeluaran",
-    angka: "text-negative",
-    iconColor: "red" as const,
-    pillTone: "tint" as const,
-    contohNama: "Contoh: Bayar Wi-Fi",
-    contohKat: "Ketik kategori pengeluaran...",
-  },
-  PEMASUKAN: {
-    judul: "Input Pemasukan",
-    angka: "text-positive",
-    iconColor: "green" as const,
-    pillTone: "positive" as const,
-    contohNama: "Contoh: Tambahan modal owner",
-    contohKat: "Ketik kategori pemasukan...",
-  },
-} as const;
+/* ───────── util tampilan ───────── */
+const BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+const kunciBulan = (ymd: string) => (ymd || "").slice(0, 7);
+const judulBulan = (k: string) => {
+  const [y, m] = k.split("-").map(Number);
+  return m ? `${BULAN[m - 1]} ${y}` : "Tanpa tanggal";
+};
+const tglPendek = (ymd: string) => formatTanggalPendek(ymd).replace(/\s\d{4}$/, "") || ymd;
 
-const kosong = (bisnis: Bisnis) => ({
-  nama: "",
-  harga: "",
-  kategori: "",
-  tanggal: toLocalYmd(),
-  bisnis,
-  metode: "TRANSFER" as "TRANSFER" | "CASH",
-});
-const bulanKey = (tanggal: string) => {
-  const d = new Date(tanggal);
-  return `${String(d.getMonth() + 1).padStart(2, "0")}/${String(d.getFullYear()).slice(-2)}`;
+type Asal = "MANUAL" | "STOK" | "BOOKING" | "GAJI" | "ARSIP_GAJI";
+const asalOf = (o: TransaksiOwner): Asal =>
+  o.sumber === SUMBER_DP_BOOKING ? "BOOKING"
+  : o.sumber === SUMBER_GAJI ? "GAJI"
+  : isKategoriGajiPegawai(o.kategori) ? "ARSIP_GAJI"
+  : o.sumber === "input_stok" ? "STOK"
+  : "MANUAL";
+const LABEL_ASAL: Record<Asal, string> = { MANUAL: "Manual", STOK: "Stok masuk", BOOKING: "Booking", GAJI: "Gaji", ARSIP_GAJI: "Arsip gaji" };
+const KET_ASAL: Partial<Record<Asal, string>> = {
+  BOOKING: "Dicatat otomatis dari DP booking. Ubah atau batalkan lewat menu Booking.",
+  GAJI: "Dicatat otomatis dari menu Gaji (tandai sudah dibayar / tutup buku). Ubah lewat menu Gaji.",
+  ARSIP_GAJI: "Arsip pembayaran gaji lama. Gaji pegawai sekarang dicatat otomatis dari menu Gaji.",
+};
+const LABEL_USAHA: Record<Bisnis, string> = { RENTAL: "Rental", USAHA: "Usaha" };
+
+type Saring = "SEMUA" | "RENTAL" | "USAHA" | "TRANSFER" | "CASH";
+type Form = { nama: string; harga: string; kategori: string; tanggal: string; bisnis: Bisnis; metode: "TRANSFER" | "CASH" };
+const kosong = (bisnis: Bisnis, tanggal = toLocalYmd()): Form => ({ nama: "", harga: "", kategori: "", tanggal, bisnis, metode: "TRANSFER" });
+
+/** Baris form: iOS label di atas, macOS label kiri (sama dengan TextField/DateField). */
+const BarisForm: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
+  <div className="min-w-0 desk:grid desk:grid-cols-[minmax(88px,30%)_minmax(0,1fr)] desk:items-center desk:gap-x-3">
+    <FieldLabel>{label}</FieldLabel>
+    {children}
+  </div>
+);
+
+/**
+ * Kolom teks dengan saran dari riwayat.
+ * HP/tablet: chip 1 baris (geser). macOS: combo box — menu saran tersaring saat mengetik (↑↓ Enter Esc).
+ */
+const KolomSaran: React.FC<{
+  label: React.ReactNode;
+  value: string;
+  onChange: (v: string) => void;
+  saran: string[];
+  onPilih: (v: string) => void;
+  placeholder: string;
+  aktif?: (s: string) => boolean;
+  mac: boolean;
+}> = ({ label, value, onChange, saran, onPilih, placeholder, aktif, mac }) => {
+  const [buka, setBuka] = useState(false);
+  const [sorot, setSorot] = useState(0);
+  const tutupTimer = useRef<number>();
+  const daftar = saran.filter((s) => s.toLowerCase() !== value.trim().toLowerCase()).slice(0, 8);
+  useEffect(() => setSorot(0), [value, buka]);
+
+  if (!mac) {
+    return (
+      <div className="min-w-0">
+        <TextField label={label} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} autoComplete="off" />
+        {saran.length > 0 && (
+          <div className="-mx-4 mt-2 flex gap-1.5 overflow-x-auto px-4 no-scrollbar sm:-mx-5 sm:px-5">
+            {saran.slice(0, 20).map((s) => {
+              const on = aktif?.(s);
+              return (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => onPilih(s)}
+                  className={`h-8 shrink-0 whitespace-nowrap rounded-full px-3 text-footnote font-medium ring-1 ring-inset transition active:scale-95 ${
+                    on ? "bg-action text-action-label ring-action" : "bg-fill text-label-2 ring-edge/70"
+                  }`}
+                >
+                  {s}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  const pilih = (s: string) => { onPilih(s); setBuka(false); };
+  return (
+    <div className="relative min-w-0">
+      <TextField
+        label={label}
+        value={value}
+        placeholder={placeholder}
+        autoComplete="off"
+        role="combobox"
+        aria-expanded={buka && daftar.length > 0}
+        onChange={(e) => { onChange(e.target.value); setBuka(true); }}
+        onFocus={() => setBuka(true)}
+        onBlur={() => { tutupTimer.current = window.setTimeout(() => setBuka(false), 120); }}
+        onKeyDown={(e) => {
+          if (!buka || !daftar.length) { if (e.key === "ArrowDown") setBuka(true); return; }
+          if (e.key === "ArrowDown") { e.preventDefault(); setSorot((i) => Math.min(daftar.length - 1, i + 1)); }
+          else if (e.key === "ArrowUp") { e.preventDefault(); setSorot((i) => Math.max(0, i - 1)); }
+          else if (e.key === "Enter") { e.preventDefault(); pilih(daftar[sorot]); }
+          else if (e.key === "Escape") { e.stopPropagation(); setBuka(false); }
+        }}
+        rightElement={
+          saran.length > 0 ? (
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-label="Tampilkan saran"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => setBuka((b) => !b)}
+              className="-mr-1 flex h-5 w-5 items-center justify-center rounded text-label-2 hover:bg-fill"
+            >
+              <ChevronDown className="h-3.5 w-3.5" />
+            </button>
+          ) : undefined
+        }
+      />
+      {buka && daftar.length > 0 && (
+        <ul
+          role="listbox"
+          className="absolute right-0 z-30 mt-1 max-h-56 w-[calc(70%-12px)] min-w-[160px] overflow-y-auto rounded-lg bg-surface/95 p-1 shadow-float ring-1 ring-edge backdrop-blur-xl"
+          onMouseDown={(e) => { e.preventDefault(); window.clearTimeout(tutupTimer.current); }}
+        >
+          {daftar.map((s, i) => (
+            <li key={s}>
+              <button
+                type="button"
+                role="option"
+                aria-selected={i === sorot}
+                onMouseEnter={() => setSorot(i)}
+                onClick={() => pilih(s)}
+                className={`block w-full truncate rounded-md px-2 py-1 text-left text-body ${i === sorot ? "bg-tint text-white" : "text-label"}`}
+              >
+                {s}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
 };
 
 /**
- * Form + histori transaksi owner (PENGELUARAN / PEMASUKAN) — satu komponen untuk keduanya (SSOT).
- * Histori dipisah per model usaha: RENTAL dan USAHA.
+ * Lainnya › Transaksi — pengeluaran & pemasukan owner (satu komponen untuk keduanya, SSOT).
+ * HP: daftar dulu (per bulan), detail & form di lembar. Tablet: daftar + panel samping.
+ * macOS: tabel per bulan, ringkasan/detail/form di panel kanan.
+ * Logic simpan/hapus/validasi/ingatan riwayat tidak berubah.
  */
-const InputTransaksi: React.FC<{ jenis: JenisTransaksi; items: TransaksiOwner[]; onJenisChange?: (j: JenisTransaksi) => void }> = ({ jenis, items, onJenisChange }) => {
-  const t = TEMA[jenis];
+const InputTransaksi: React.FC<{
+  jenis: JenisTransaksi;
+  /** Semua data yang dimuat (dipakai untuk saran nama/kategori) */
+  items: TransaksiOwner[];
+  /** Data yang sudah disaring periode (yang ditampilkan) */
+  itemsPeriode?: TransaksiOwner[];
+  /** Kontrol Periode (komponen Filter yang sama dengan Analitik) */
+  periode?: React.ReactNode;
+  onJenisChange?: (j: JenisTransaksi) => void;
+}> = ({ jenis, items, itemsPeriode, periode, onJenisChange }) => {
+  const mac = useDesktopMac();
+  const mode = useLayoutMode();
+  const split = !mac && mode !== "phone";
   const label = jenis === "PENGELUARAN" ? "Pengeluaran" : "Pemasukan";
-  const [tab, setTab] = useState<Bisnis>("RENTAL");
-  const [form, setForm] = useState(kosong("RENTAL"));
+  const labelKecil = label.toLowerCase();
+  const nada = jenis === "PENGELUARAN" ? "text-negative" : "text-positive";
+  const warnaBar = jenis === "PENGELUARAN" ? MARK.keluar : MARK.masuk;
+  const tampil = itemsPeriode ?? items;
+
+  const [saring, setSaring] = useState<Saring>("SEMUA");
+  const [cari, setCari] = useState("");
+  const [pilihId, setPilihId] = useState<string | null>(null);
+  const [perKat, setPerKat] = useState<string | null>(null);
+
+  const [formBuka, setFormBuka] = useState(false);
+  const [form, setForm] = useState<Form>(kosong("RENTAL"));
   const [editingId, setEditingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [kategoriAuto, setKategoriAuto] = useState(false);
-  const [bukaBulan, setBukaBulan] = useState<string[]>([]);
-  const [bukaKat, setBukaKat] = useState<string[]>([]);
-  // Histori ikut usaha yang dipilih di form (Untuk usaha: Rental / Usaha)
-  useEffect(() => { setTab(form.bisnis); }, [form.bisnis]);
+  const [formErr, setFormErr] = useState("");
+  const usahaTerakhir = useRef<Bisnis>("RENTAL");
 
   // Pengeluaran "Dari stok masuk": dibuka di lembar stok masuk supaya stok & pengeluaran tetap sinkron
   const { products } = useProdukJualan();
   const [stokMasuk, setStokMasuk] = useState<StokMasuk | null>(null);
   const [hapusTarget, setHapusTarget] = useState<{ o: TransaksiOwner; missingStok?: boolean } | null>(null);
   const [hapusBusy, setHapusBusy] = useState(false);
-  const [formErr, setFormErr] = useState("");
   const [toast, setToast] = useState("");
   const toastTimer = useRef<number | null>(null);
   const tampilToast = (m: string) => {
@@ -82,21 +219,22 @@ const InputTransaksi: React.FC<{ jenis: JenisTransaksi; items: TransaksiOwner[];
     } catch (e: any) { tampilToast("Gagal membuka stok masuk: " + (e?.message || e)); }
   };
 
-  // Ganti Pengeluaran <-> Pemasukan: kosongkan isian, pertahankan usaha & tanggal yang dipilih
+  // Ganti Pengeluaran <-> Pemasukan: tutup form & detail, pertahankan usaha & tanggal terakhir
   const jenisAwal = useRef(jenis);
   useEffect(() => {
     if (jenisAwal.current === jenis) return;
     jenisAwal.current = jenis;
     setEditingId(null);
     setKategoriAuto(false);
-    setBukaBulan([]);
-    setBukaKat([]);
-    setForm((f) => ({ ...kosong(f.bisnis), tanggal: f.tanggal }));
+    setFormErr("");
+    setFormBuka(false);
+    setPilihId(null);
+    setPerKat(null);
+    setForm((f) => kosong(f.bisnis, f.tanggal));
   }, [jenis]);
 
-  // Saran nama & kategori dari riwayat manual (bukan yang dibuat otomatis oleh stok masuk)
+  /* ───────── saran & ingatan dari riwayat manual (logic sama) ───────── */
   const manual = useMemo(() => items.filter((o) => o.sumber !== "input_stok" && o.sumber !== SUMBER_GAJI && o.sumber !== SUMBER_DP_BOOKING && !isKategoriGajiPegawai(o.kategori)), [items]);
-  // Saran mengikuti usaha yang dipilih (Rental / Usaha); usaha baru tanpa riwayat -> pakai semua
   const manualBisnis = useMemo(() => {
     const x = manual.filter((o) => bisnisOf(o) === form.bisnis);
     return x.length ? x : manual;
@@ -146,7 +284,9 @@ const InputTransaksi: React.FC<{ jenis: JenisTransaksi; items: TransaksiOwner[];
     setKategoriAuto(!!m);
   };
 
+  /* ───────── simpan / edit / hapus (logic sama) ───────── */
   const nominal = parseInt(form.harga.replace(/\D/g, "") || "0", 10);
+  const bisaSimpan = !saving && !!form.nama.trim() && !!nominal && !!form.tanggal;
   const simpan = async () => {
     if (!form.nama.trim() || !nominal || !form.tanggal) return;
     if (jenis === "PENGELUARAN" && isKategoriGajiPegawai(form.kategori)) {
@@ -167,20 +307,39 @@ const InputTransaksi: React.FC<{ jenis: JenisTransaksi; items: TransaksiOwner[];
       if (editingId) await updateDoc(doc(db, KOLEKSI[jenis], editingId), data);
       else await addDoc(collection(db, KOLEKSI[jenis]), { ...data, timestamp: Date.now() });
       tampilToast(editingId ? `${label} diperbarui` : `${label} disimpan`);
+      usahaTerakhir.current = form.bisnis;
       setEditingId(null);
       setKategoriAuto(false);
       setForm(kosong(form.bisnis));
+      setFormBuka(false);
     } catch (e: any) {
-      setFormErr(`Gagal menyimpan ${label.toLowerCase()}: ` + (e?.message || e));
+      setFormErr(`Gagal menyimpan ${labelKecil}: ` + (e?.message || e));
     }
     setSaving(false);
+  };
+  const baru = () => {
+    const b: Bisnis = saring === "RENTAL" || saring === "USAHA" ? saring : usahaTerakhir.current;
+    setFormErr("");
+    setEditingId(null);
+    setKategoriAuto(false);
+    setForm((f) => (formBuka && !editingId ? f : kosong(b)));
+    setPilihId(null);
+    setFormBuka(true);
   };
   const edit = (o: TransaksiOwner) => {
     setFormErr("");
     setForm({ nama: o.nama, harga: String(o.harga), kategori: o.kategori, tanggal: o.tanggal, bisnis: bisnisOf(o), metode: metodeOwner(o) });
     setEditingId(o.id);
     setKategoriAuto(false);
-    document.getElementById(`input-${jenis.toLowerCase()}-section`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    setPilihId(o.id);
+    setFormBuka(true);
+  };
+  const tutupForm = () => {
+    if (saving) return;
+    setFormErr("");
+    setFormBuka(false);
+    setEditingId(null);
+    setKategoriAuto(false);
   };
   const hapus = (o: TransaksiOwner) => setHapusTarget({ o });
   const konfirmasiHapus = async () => {
@@ -189,6 +348,7 @@ const InputTransaksi: React.FC<{ jenis: JenisTransaksi; items: TransaksiOwner[];
     try {
       await deleteDoc(doc(db, KOLEKSI[jenis], hapusTarget.o.id));
       tampilToast(hapusTarget.missingStok ? "Pengeluaran dihapus" : `${label} dihapus`);
+      if (pilihId === hapusTarget.o.id) setPilihId(null);
       setHapusTarget(null);
     } catch (e: any) {
       tampilToast("Gagal menghapus: " + (e?.message || e));
@@ -196,308 +356,258 @@ const InputTransaksi: React.FC<{ jenis: JenisTransaksi; items: TransaksiOwner[];
       setHapusBusy(false);
     }
   };
-  const batal = () => { setFormErr(""); setEditingId(null); setKategoriAuto(false); setForm(kosong(form.bisnis)); };
 
-  // Histori per usaha -> per bulan -> per kategori
-  const perUsaha = { RENTAL: items.filter((o) => bisnisOf(o) === "RENTAL"), USAHA: items.filter((o) => bisnisOf(o) === "USAHA") };
+  /* ───────── data tampil ───────── */
+  const jumlah = (l: TransaksiOwner[]) => l.reduce((s, o) => s + o.harga, 0);
+  const lolosSaring = (o: TransaksiOwner) =>
+    saring === "SEMUA" ? true : saring === "RENTAL" || saring === "USAHA" ? bisnisOf(o) === saring : metodeOwner(o) === saring;
+  const q = cari.trim().toLowerCase();
+  const daftar = useMemo(
+    () =>
+      tampil
+        .filter(lolosSaring)
+        .filter((o) => !q || (o.nama || "").toLowerCase().includes(q) || (o.kategori || "").toLowerCase().includes(q))
+        .sort((a, b) => (b.tanggal || "").localeCompare(a.tanggal || "") || (Number(b.timestamp) || 0) - (Number(a.timestamp) || 0)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [tampil, saring, q]
+  );
   const bulanan = useMemo(() => {
     const m = new Map<string, TransaksiOwner[]>();
-    perUsaha[tab].forEach((o) => { const k = bulanKey(o.tanggal); m.set(k, [...(m.get(k) || []), o]); });
-    return Array.from(m.entries()).sort((a, b) => {
-      const [m1, y1] = a[0].split("/"); const [m2, y2] = b[0].split("/");
-      return y1 !== y2 ? Number(y2) - Number(y1) : Number(m2) - Number(m1);
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items, tab]);
-  const toggle = (arr: string[], set: (v: string[]) => void, k: string) => set(arr.includes(k) ? arr.filter((x) => x !== k) : [...arr, k]);
+    daftar.forEach((o) => { const k = kunciBulan(o.tanggal); m.set(k, [...(m.get(k) || []), o]); });
+    return Array.from(m.entries()).sort((a, b) => b[0].localeCompare(a[0]));
+  }, [daftar]);
+  const perKategori = (l: TransaksiOwner[]) =>
+    Array.from(l.reduce((m, o) => m.set(o.kategori || "Lainnya", (m.get(o.kategori || "Lainnya") || 0) + o.harga), new Map<string, number>()))
+      .sort((a, b) => b[1] - a[1]);
 
-  const inputCls = "w-full h-12 px-3.5 py-0 rounded-field bg-surface-2 border border-sep text-[16px] sm:text-subhead font-medium text-label placeholder:text-label-3 focus:outline-none focus:ring-2 focus:ring-tint/30";
-  const lblCls = "block text-footnote font-medium text-label-2 px-0.5";
+  const per = {
+    RENTAL: tampil.filter((o) => bisnisOf(o) === "RENTAL"),
+    USAHA: tampil.filter((o) => bisnisOf(o) === "USAHA"),
+    TRANSFER: tampil.filter((o) => metodeOwner(o) === "TRANSFER"),
+    CASH: tampil.filter((o) => metodeOwner(o) === "CASH"),
+  };
+  const sub = (n: number) => `${n} transaksi`;
+  // Angka tile: lengkap di Mac (17px), ringkas di HP/tablet ("Rp 3,8 jt") supaya muat 3 kolom
+  const nilai = (n: number) => <span className="text-headline">{mac ? rupiah(n) : `Rp ${rpShort(n)}`}</span>;
+  const tiles: ItemStrip[] = [
+    { key: "SEMUA", title: "Total", value: nilai(jumlah(tampil)), sub: sub(tampil.length), cls: nada },
+    { key: "RENTAL", title: "Rental", value: nilai(jumlah(per.RENTAL)), sub: sub(per.RENTAL.length), cls: "text-label" },
+    { key: "USAHA", title: "Usaha", value: nilai(jumlah(per.USAHA)), sub: sub(per.USAHA.length), cls: "text-label" },
+    ...(mac
+      ? [
+          { key: "TRANSFER", title: "Transfer", value: nilai(jumlah(per.TRANSFER)), sub: sub(per.TRANSFER.length), cls: "text-label" },
+          { key: "CASH", title: "Tunai", value: nilai(jumlah(per.CASH)), sub: sub(per.CASH.length), cls: "text-label" },
+        ]
+      : []),
+  ];
+  const tilesHp = tiles.map((t) => ({ ...t, title: t.key === "SEMUA" ? "Semua" : t.title }));
 
-  return (
-    <div className="space-y-4">
-      <div id={`input-${jenis.toLowerCase()}-section`} className="scroll-mt-4">
-        <Card
-          title={editingId ? `Edit ${label}` : t.judul}
-          subtitle={editingId ? "Perbarui catatan transaksi yang dipilih" : undefined}
-          icon={<RupiahIcon />}
-          iconColor={t.iconColor}
-        >
-          <div className="grid grid-cols-1 gap-4 mb-5">
-            {onJenisChange && !editingId && (
-              <div className="flex flex-col gap-1.5">
-                <label className={lblCls}>Jenis transaksi</label>
-                <SubTabs<JenisTransaksi>
-                  ariaLabel="Jenis transaksi"
-                  value={jenis}
-                  onChange={onJenisChange}
-                  options={[
-                    { key: "PENGELUARAN", label: "Pengeluaran", tone: "text-negative" },
-                    { key: "PEMASUKAN", label: "Pemasukan", tone: "text-positive" },
-                  ]}
-                />
-              </div>
-            )}
-            <div className="flex flex-col gap-1.5">
-              <label className={lblCls}>Untuk usaha</label>
-              <SubTabs<Bisnis>
-                value={form.bisnis}
-                onChange={(b) => setForm((f) => ({ ...f, bisnis: b }))}
-                options={[{ key: "RENTAL", label: "Rental" }, { key: "USAHA", label: "Usaha" }]}
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <label className={lblCls}>Sumber dana</label>
-              <SubTabs<"TRANSFER" | "CASH">
-                ariaLabel="Sumber dana"
-                value={form.metode}
-                onChange={(m) => setForm((f) => ({ ...f, metode: m }))}
-                options={[
-                  { key: "TRANSFER", label: "Transfer" },
-                  { key: "CASH", label: "Tunai" },
-                ]}
-              />
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              <div className="flex flex-col gap-1.5">
-                <label className={lblCls}>Tanggal</label>
-                <input type="date" value={form.tanggal} onChange={(e) => setForm({ ...form, tanggal: e.target.value })} className={`${inputCls} custom-date-input tabular-nums`} />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <label className={lblCls}>Nominal {label}</label>
-                <div className="relative">
-                  <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[16px] sm:text-subhead font-semibold text-label-3">Rp</span>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    value={form.harga === "" ? "" : formatRibuanInput(form.harga, { allowZero: true })}
-                    onChange={(e) => {
-                      const raw = e.target.value.replace(/\D/g, "");
-                      setForm({ ...form, harga: raw });
-                    }}
-                    className={`${inputCls} pl-10 tabular-nums font-semibold`}
-                    placeholder="0"
-                  />
-                </div>
-              </div>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <label className={lblCls}>Nama {label}</label>
-              <input type="text" value={form.nama} onChange={(e) => setForm({ ...form, nama: e.target.value })} className={inputCls} placeholder={t.contohNama} />
-              {saranNama.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 mt-1">
-                  {saranNama.map((n) => (
-                    <button
-                      key={n}
-                      type="button"
-                      onClick={() => pilihNama(n)}
-                      className="min-h-[34px] px-3 py-1 rounded-full text-caption font-semibold bg-fill hover:bg-surface-2 text-label-2 hover:text-label border border-sep transition-colors active:scale-95"
-                    >
-                      {n}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <div className="flex items-center gap-2 px-0.5">
-                <label className="text-footnote font-medium text-label-2">Kategori</label>
-                {kategoriAuto && form.kategori && <Pill tone={t.pillTone}>Otomatis dari riwayat</Pill>}
-              </div>
-              <input type="text" value={form.kategori} onChange={(e) => { setKategoriAuto(false); setForm({ ...form, kategori: e.target.value }); }} className={inputCls} placeholder={t.contohKat} />
-              {saranKategori.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 mt-1">
-                  {saranKategori.map((c) => {
-                    const aktif = c.toLowerCase() === form.kategori.trim().toLowerCase();
-                    return (
-                      <button
-                        key={c}
-                        type="button"
-                        onClick={() => { setKategoriAuto(false); setForm({ ...form, kategori: c }); }}
-                        className={`min-h-[34px] px-3 py-1 rounded-full text-caption font-semibold border transition-colors active:scale-95 ${
-                          aktif
-                            ? "bg-action text-action-label border-action"
-                            : "bg-surface-2 hover:bg-fill text-label-2 hover:text-label border-sep"
-                        }`}
-                      >
-                        {c}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </div>
+  const dipilih = pilihId ? tampil.find((o) => o.id === pilihId) || items.find((o) => o.id === pilihId) || null : null;
+  useEffect(() => { if (pilihId && !dipilih) setPilihId(null); }, [pilihId, dipilih]);
 
-          {formErr && (
-            <Notice tone="negative" className="mb-4">{formErr}</Notice>
-          )}
+  const menuBaris = (o: TransaksiOwner): MenuEntry[] => {
+    const a = asalOf(o);
+    if (a === "MANUAL")
+      return [
+        { label: "Edit…", icon: <PencilLine />, onSelect: () => edit(o) },
+        "separator",
+        { label: "Hapus…", icon: <Trash2 />, destructive: true, onSelect: () => hapus(o) },
+      ];
+    if (a === "STOK") return [{ label: "Buka stok masuk…", icon: <Package />, onSelect: () => bukaStokMasuk(o) }];
+    return [{ label: "Lihat detail", onSelect: () => setPilihId(o.id) }];
+  };
+  const buka = (o: TransaksiOwner) => (asalOf(o) === "MANUAL" ? edit(o) : asalOf(o) === "STOK" ? bukaStokMasuk(o) : setPilihId(o.id));
 
-          <div className="flex gap-2.5">
-            <Button
-              variant="filled"
-              size="lg"
-              className="flex-1"
-              loading={saving}
-              disabled={saving || !form.nama.trim() || !nominal}
-              onClick={simpan}
-            >
-              {editingId ? "Simpan Perubahan" : `Simpan ${label}`}
-            </Button>
-            {editingId && (
-              <Button variant="gray" size="lg" onClick={batal}>
-                Batal
-              </Button>
-            )}
-          </div>
-        </Card>
+  /* ───────── keyboard (macOS) ───────── */
+  useEffect(() => {
+    if (!mac) return;
+    const onKey = (e: KeyboardEvent) => {
+      const ada = document.querySelector('[aria-modal="true"]');
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f" && !ada) {
+        e.preventDefault();
+        (document.getElementById("cari-transaksi") as HTMLInputElement | null)?.focus();
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s" && formBuka) {
+        e.preventDefault();
+        if (bisaSimpan) simpan();
+      }
+      const tag = (e.target as HTMLElement)?.tagName;
+      if ((e.key === "Delete" || e.key === "Backspace") && !ada && !formBuka && dipilih && asalOf(dipilih) === "MANUAL" && tag !== "INPUT" && tag !== "TEXTAREA") {
+        e.preventDefault();
+        hapus(dipilih);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  /* ───────── bagian bersama ───────── */
+  const lencana = (o: TransaksiOwner, usaha: boolean) => {
+    const a = asalOf(o);
+    return (
+      <>
+        {usaha && <span className="text-caption2 text-label-3">{LABEL_USAHA[bisnisOf(o)]}</span>}
+        {metodeOwner(o) === "CASH" && <Pill tone="warning">Tunai</Pill>}
+        {a !== "MANUAL" && <Pill tone="neutral">{LABEL_ASAL[a]}</Pill>}
+      </>
+    );
+  };
+
+  const isiDetail = (o: TransaksiOwner) => {
+    const a = asalOf(o);
+    return (
+      <div className="space-y-4 desk:space-y-3">
+        <div className="text-center desk:text-left">
+          <div className={`text-title1 font-bold tabular-nums desk:text-title2 ${nada}`}>{rupiah(o.harga)}</div>
+          <div className="mt-1 text-callout font-medium text-label break-words">{o.nama}</div>
+        </div>
+        <ListGroup>
+          <ListRow title="Kategori" value={o.kategori || "Lainnya"} />
+          <ListRow title="Tanggal" value={formatTanggalPendek(o.tanggal) || o.tanggal} />
+          <ListRow title="Untuk usaha" value={LABEL_USAHA[bisnisOf(o)]} />
+          <ListRow title="Sumber dana" value={metodeOwner(o) === "CASH" ? "Tunai" : "Transfer"} />
+          <ListRow title="Asal" value={LABEL_ASAL[a]} />
+        </ListGroup>
+        {KET_ASAL[a] && <Footnote className="px-1">{KET_ASAL[a]}</Footnote>}
+        {a === "STOK" && <Footnote className="px-1">Ubah jumlah, modal, atau hapus lewat stok masuk — jumlah stok ikut sinkron.</Footnote>}
       </div>
+    );
+  };
+  const footerDetail = (o: TransaksiOwner) => {
+    const a = asalOf(o);
+    if (a === "MANUAL")
+      return (
+        <div className="grid grid-cols-2 gap-2">
+          <Button variant="destructive" size="lg" icon={<Trash2 />} onClick={() => hapus(o)}>Hapus</Button>
+          <Button variant="filled" size="lg" icon={<PencilLine />} onClick={() => edit(o)}>Edit</Button>
+        </div>
+      );
+    if (a === "STOK")
+      return (
+        <Button variant="filled" size="lg" block icon={<Package />} onClick={() => bukaStokMasuk(o)}>
+          Buka stok masuk
+        </Button>
+      );
+    return null;
+  };
 
-      <Card title={`Histori ${label}`} subtitle={`${perUsaha[tab].length} transaksi tercatat`}>
+  const isiForm = (
+    <fieldset disabled={saving} className="space-y-4 desk:space-y-2.5">
+      <TextField
+        label="Nominal"
+        size="lg"
+        inputMode="numeric"
+        autoFocus={!editingId && !mac}
+        value={form.harga === "" ? "" : formatRibuanInput(form.harga, { allowZero: true })}
+        onChange={(e) => setForm((f) => ({ ...f, harga: e.target.value.replace(/\D/g, "") }))}
+        placeholder="0"
+        leftIcon={<span className="text-callout font-semibold text-label-3 desk:text-body">Rp</span>}
+        inputClassName="tabular-nums font-semibold !text-title3 desk:!text-body"
+      />
+      <KolomSaran
+        mac={mac}
+        label="Nama"
+        value={form.nama}
+        onChange={(v) => setForm((f) => ({ ...f, nama: v }))}
+        saran={saranNama}
+        onPilih={pilihNama}
+        placeholder={jenis === "PENGELUARAN" ? "Contoh: Bayar Wi-Fi" : "Contoh: Tambahan modal owner"}
+      />
+      <KolomSaran
+        mac={mac}
+        label={
+          <span className="inline-flex items-center gap-1.5">
+            Kategori
+            {kategoriAuto && form.kategori && <Pill tone={jenis === "PENGELUARAN" ? "tint" : "positive"} className="normal-case tracking-normal">Otomatis</Pill>}
+          </span>
+        }
+        value={form.kategori}
+        onChange={(v) => { setKategoriAuto(false); setForm((f) => ({ ...f, kategori: v })); }}
+        saran={saranKategori}
+        onPilih={(c) => { setKategoriAuto(false); setForm((f) => ({ ...f, kategori: c })); }}
+        aktif={(c) => c.toLowerCase() === form.kategori.trim().toLowerCase()}
+        placeholder="Contoh: Wifi"
+      />
+      <DateField label="Tanggal" value={form.tanggal} onChange={(v) => setForm((f) => ({ ...f, tanggal: v || f.tanggal }))} />
+      <BarisForm label="Untuk usaha">
         <SubTabs<Bisnis>
-          className="mb-4"
-          value={tab}
-          onChange={setTab}
-          options={[
-            { key: "RENTAL", label: "Rental", count: perUsaha.RENTAL.length },
-            { key: "USAHA", label: "Usaha", count: perUsaha.USAHA.length },
-          ]}
+          size="sm"
+          ariaLabel="Untuk usaha"
+          value={form.bisnis}
+          onChange={(b) => setForm((f) => ({ ...f, bisnis: b }))}
+          options={[{ key: "RENTAL", label: "Rental" }, { key: "USAHA", label: "Usaha" }]}
         />
+      </BarisForm>
+      <BarisForm label="Sumber dana">
+        <SubTabs<"TRANSFER" | "CASH">
+          size="sm"
+          ariaLabel="Sumber dana"
+          value={form.metode}
+          onChange={(m) => setForm((f) => ({ ...f, metode: m }))}
+          options={[{ key: "TRANSFER", label: "Transfer" }, { key: "CASH", label: "Tunai" }]}
+        />
+      </BarisForm>
+      {formErr && <Notice tone="negative">{formErr}</Notice>}
+    </fieldset>
+  );
+  const footerForm = (
+    <div className={mac || split ? "grid grid-cols-2 gap-2" : ""}>
+      {(mac || split) && <Button variant="gray" size="lg" onClick={tutupForm} disabled={saving}>Batal</Button>}
+      <Button variant="filled" size="lg" block={!mac && !split} loading={saving} disabled={!bisaSimpan} onClick={simpan}>
+        Simpan
+      </Button>
+    </div>
+  );
+  const judulForm = editingId ? `Edit ${labelKecil}` : `${label} baru`;
 
-        {bulanan.length === 0 ? (
-          <EmptyState title={`Belum ada ${label.toLowerCase()} ${tab === "RENTAL" ? "rental" : "usaha"}`}>
-            Tidak ada catatan pada periode ini.
-          </EmptyState>
-        ) : (
-          <div className="flex flex-col gap-3">
-            {bulanan.map(([bk, list]) => {
-              const buka = bukaBulan.includes(`${tab}-${bk}`);
-              const total = list.reduce((s, o) => s + o.harga, 0);
-              const perKat = Array.from(
-                list.reduce((m, o) => m.set(o.kategori || "Lainnya", [...(m.get(o.kategori || "Lainnya") || []), o]), new Map<string, TransaksiOwner[]>())
-              ).sort((a, b) => b[1].reduce((s, x) => s + x.harga, 0) - a[1].reduce((s, x) => s + x.harga, 0));
-              return (
-                <div key={bk} className="rounded-tile apple-tile border border-sep overflow-hidden">
-                  <button
-                    type="button"
-                    onClick={() => toggle(bukaBulan, setBukaBulan, `${tab}-${bk}`)}
-                    className="w-full flex items-center justify-between gap-3 p-3.5 text-left transition-colors active:bg-fill/60"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span className="w-8 h-8 rounded-control bg-surface border border-sep flex items-center justify-center text-label-2 shrink-0">
-                        <ChevronDown className={`w-4 h-4 transition-transform ${buka ? "rotate-180" : ""}`} />
-                      </span>
-                      <div className="min-w-0">
-                        <div className="text-subhead font-semibold text-label">
-                          Bulan <span className="tabular-nums font-bold">{bk}</span>
-                        </div>
-                        <div className="text-caption text-label-3">{list.length} transaksi</div>
-                      </div>
-                    </div>
-                    <div className="text-right shrink-0 pl-2">
-                      <div className="text-caption2 font-semibold uppercase tracking-wider text-label-3">Total</div>
-                      <div className={`text-headline font-bold whitespace-nowrap tabular-nums ${t.angka}`}>{rupiah(total)}</div>
-                    </div>
-                  </button>
-                  {buka && (
-                    <div className="flex flex-col gap-2.5 p-3 border-t border-sep bg-canvas/50">
-                      {perKat.map(([kat, kl]) => {
-                        const kk = `${tab}-${bk}-${kat}`;
-                        const bukaK = bukaKat.includes(kk);
-                        return (
-                          <div key={kk} className="rounded-tile apple-tile border border-sep overflow-hidden">
-                            <button
-                              type="button"
-                              onClick={() => toggle(bukaKat, setBukaKat, kk)}
-                              className="w-full flex items-center justify-between gap-3 p-3 text-left transition-colors active:bg-fill/60"
-                            >
-                              <div className="flex items-center gap-2.5 min-w-0">
-                                <span className="w-7 h-7 rounded-control bg-surface-2 border border-sep flex items-center justify-center text-label-2 shrink-0">
-                                  <ChevronDown className={`w-4 h-4 transition-transform ${bukaK ? "rotate-180" : ""}`} />
-                                </span>
-                                <div className="min-w-0">
-                                  <div className="text-subhead font-semibold text-label truncate">{kat}</div>
-                                  <div className="text-caption text-label-3">{kl.length} transaksi</div>
-                                </div>
-                              </div>
-                              <div className={`text-subhead font-bold whitespace-nowrap tabular-nums shrink-0 pl-2 ${t.angka}`}>
-                                {rupiah(kl.reduce((s, x) => s + x.harga, 0))}
-                              </div>
-                            </button>
-                            {bukaK && (
-                              <div className="divide-y divide-sep border-t border-sep">
-                                {kl.map((o) => (
-                                  <div key={o.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-3.5 py-3">
-                                    <div className="min-w-0">
-                                      <div className="flex items-center gap-1.5 flex-wrap">
-                                        <span className="text-caption font-medium text-label-3 tabular-nums">{o.tanggal}</span>
-                                        {metodeOwner(o) === "CASH" && <Pill tone="warning">Tunai</Pill>}
-                                      </div>
-                                      <div className="text-subhead font-semibold text-label leading-snug break-words">{o.nama}</div>
-                                    </div>
-                                    <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
-                                      <div className={`text-subhead font-bold whitespace-nowrap tabular-nums ${t.angka}`}>{rupiah(o.harga)}</div>
-                                      {o.sumber === SUMBER_DP_BOOKING ? (
-                                        <Pill tone="neutral">Dari Booking</Pill>
-                                      ) : o.sumber === SUMBER_GAJI || isKategoriGajiPegawai(o.kategori) ? (
-                                        <Pill tone="neutral">{o.sumber === SUMBER_GAJI ? "Dari menu Gaji" : "Arsip gaji"}</Pill>
-                                      ) : o.sumber === "input_stok" ? (
-                                        <Button
-                                          variant="gray"
-                                          size="sm"
-                                          icon={<Package className="w-3.5 h-3.5" />}
-                                          onClick={() => bukaStokMasuk(o)}
-                                          title="Ubah / hapus stok masuk"
-                                        >
-                                          Dari stok masuk
-                                          <ChevronRight className="w-3.5 h-3.5 -mr-1" />
-                                        </Button>
-                                      ) : (
-                                        <div className="flex items-center gap-1.5">
-                                          <Button variant="tinted" size="sm" onClick={() => edit(o)}>Edit</Button>
-                                          <Button variant="destructive" size="sm" onClick={() => hapus(o)}>Hapus</Button>
-                                        </div>
-                                      )}
-                                    </div>
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+  const ringkasan = (
+    <div className="space-y-5 desk:space-y-4">
+      <section className="space-y-2">
+        <Eyebrow>Per kategori</Eyebrow>
+        {daftar.length ? (
+          <div className="space-y-2.5">
+            {perKategori(daftar).slice(0, 8).map(([k, v], i, arr) => (
+              <BarRow key={k} label={k} value={rupiah(v)} fraction={v / Math.max(1, arr[0][1])} color={warnaBar} />
+            ))}
           </div>
+        ) : (
+          <p className="text-caption text-label-2">Belum ada {labelKecil} pada periode ini.</p>
         )}
+      </section>
+      {daftar.length > 0 && (
+        <section className="space-y-2">
+          <Eyebrow>Sumber dana</Eyebrow>
+          <SplitBar
+            ariaLabel="Transfer dan tunai"
+            segments={[
+              { key: "tf", label: "Transfer", value: jumlah(daftar.filter((o) => metodeOwner(o) === "TRANSFER")), color: MARK.transfer, note: rupiah(jumlah(daftar.filter((o) => metodeOwner(o) === "TRANSFER"))) },
+              { key: "tunai", label: "Tunai", value: jumlah(daftar.filter((o) => metodeOwner(o) === "CASH")), color: MARK.tunai, note: rupiah(jumlah(daftar.filter((o) => metodeOwner(o) === "CASH"))) },
+            ]}
+          />
+        </section>
+      )}
+    </div>
+  );
 
-        {tab === "USAHA" && jenis === "PENGELUARAN" && (
-          <Footnote className="mt-3">
-            Ketuk “Dari stok masuk” untuk mengubah jumlah, modal, atau menghapus belanja stok — jumlah stok ikut sinkron.
-          </Footnote>
-        )}
-      </Card>
-
+  const dialogBersama = (
+    <>
       {stokMasuk && (
         <StokMasukSheet
           rec={stokMasuk}
+          inspector={mac}
           produkDihapus={!products.some((p) => p.id === stokMasuk.produkId)}
           onClose={() => setStokMasuk(null)}
           onDone={(m) => { setStokMasuk(null); tampilToast(m); }}
         />
       )}
-
       <AlertDialog
         open={!!hapusTarget}
         onClose={() => !hapusBusy && setHapusTarget(null)}
-        title={hapusTarget?.missingStok ? "Stok masuk sudah tidak ada" : `Hapus ${label.toLowerCase()}?`}
+        title={hapusTarget?.missingStok ? "Stok masuk sudah tidak ada" : `Hapus ${labelKecil}?`}
         description={
           hapusTarget?.missingStok
             ? `Catatan stok masuk untuk “${hapusTarget.o.nama}” sudah tidak ada. Hapus pengeluaran ini?`
-            : `Catatan ${label.toLowerCase()} “${hapusTarget?.o.nama ?? ""}” akan dihapus permanen.`
+            : `Catatan ${labelKecil} “${hapusTarget?.o.nama ?? ""}” akan dihapus permanen.`
         }
         icon={<Trash2 />}
         iconColor="red"
@@ -507,14 +617,190 @@ const InputTransaksi: React.FC<{ jenis: JenisTransaksi; items: TransaksiOwner[];
           { label: hapusBusy ? "Menghapus..." : "Hapus", role: "destructive", onClick: konfirmasiHapus, disabled: hapusBusy },
         ]}
       />
+      <Toast open={Boolean(toast)} message={toast} tone={toast.startsWith("Gagal") ? "negative" : "positive"} onClose={() => setToast("")} zClassName="z-[400]" />
+    </>
+  );
 
-      <Toast
-        open={Boolean(toast)}
-        message={toast}
-        tone={toast.startsWith("Gagal") ? "negative" : "positive"}
-        onClose={() => setToast("")}
-        zClassName="z-[400]"
-      />
+  const segmen = onJenisChange ? (
+    <SubTabs<JenisTransaksi>
+      ariaLabel="Jenis transaksi"
+      value={jenis}
+      onChange={onJenisChange}
+      className={mac ? "" : "min-w-0 flex-1"}
+      options={[
+        { key: "PENGELUARAN", label: "Pengeluaran" },
+        { key: "PEMASUKAN", label: "Pemasukan" },
+      ]}
+    />
+  ) : null;
+  const kosongTeks = q ? `Tidak ada ${labelKecil} yang cocok dengan “${cari.trim()}”.` : `Belum ada ${labelKecil} pada periode ini.`;
+
+  /* ═════════ macOS ═════════ */
+  if (mac) {
+    const kolom: KolomData<TransaksiOwner>[] = [
+      { key: "tgl", label: "Tanggal", width: "96px", sort: (o) => o.tanggal || "", render: (o) => <span className="tabular-nums text-label-2">{tglPendek(o.tanggal)}</span> },
+      { key: "nama", label: "Nama", sort: (o) => (o.nama || "").toLowerCase(), render: (o) => <span className="block truncate font-medium" title={o.nama}>{o.nama}</span> },
+      { key: "kat", label: "Kategori", width: "160px", sort: (o) => (o.kategori || "").toLowerCase(), render: (o) => <span className="block truncate text-label-2" title={o.kategori}>{o.kategori || "Lainnya"}</span> },
+      { key: "usaha", label: "Usaha", width: "72px", sort: (o) => bisnisOf(o), render: (o) => <span className="text-label-2">{LABEL_USAHA[bisnisOf(o)]}</span> },
+      { key: "metode", label: "Sumber", width: "76px", sort: (o) => metodeOwner(o), render: (o) => (metodeOwner(o) === "CASH" ? <span className="text-warning">Tunai</span> : <span className="text-label-2">Transfer</span>) },
+      { key: "asal", label: "Asal", width: "92px", sort: (o) => asalOf(o), render: (o) => (asalOf(o) === "MANUAL" ? <span className="text-label-3">—</span> : <span className="text-label-2">{LABEL_ASAL[asalOf(o)]}</span>) },
+      { key: "nominal", label: "Nominal", width: "120px", align: "right", sort: (o) => o.harga, render: (o) => <span className={`font-semibold tabular-nums ${nada}`}>{rupiah(o.harga)}</span> },
+    ];
+    return (
+      <div className="space-y-3">
+        <ToolbarSlot><div className="order-1">{segmen}</div></ToolbarSlot>
+        {periode}
+        <StripStok items={tiles} active={saring} onPilih={(k) => setSaring((s) => (s === k ? "SEMUA" : (k as Saring)))} />
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-caption text-label-2 tabular-nums">{daftar.length} transaksi</span>
+          <div className="ml-auto flex items-center gap-2">
+            <SearchField inputId="cari-transaksi" value={cari} onChange={setCari} placeholder="Cari nama / kategori" className="w-52" />
+            <Button variant="filled" size="sm" icon={<Plus />} onClick={baru}>{label}</Button>
+          </div>
+        </div>
+        <DataTable<TransaksiOwner>
+          ariaLabel={`Daftar ${labelKecil}`}
+          columns={kolom}
+          groups={bulanan.map(([k, l]) => ({
+            key: k,
+            title: judulBulan(k),
+            right: <span className="tabular-nums">{l.length} · <span className={`font-semibold ${nada}`}>{rupiah(jumlah(l))}</span></span>,
+            rows: l,
+          }))}
+          rowKey={(o) => o.id}
+          selectedKey={pilihId}
+          onSelect={(o) => { setPilihId(o.id); if (formBuka && editingId !== o.id) tutupForm(); }}
+          onOpen={buka}
+          menu={menuBaris}
+          empty={kosongTeks}
+        />
+        <Footnote className="px-1">Klik baris untuk detail di panel kanan, klik dua kali untuk edit, klik kanan untuk menu. ⌘F cari · ⌘S simpan · Delete hapus.</Footnote>
+
+        <InspectorIsi bawaan><div className="p-3">{ringkasan}</div></InspectorIsi>
+        <Sheet open={!!dipilih && !formBuka} onClose={() => setPilihId(null)} inspector title={`Detail ${labelKecil}`} footer={dipilih ? footerDetail(dipilih) : null}>
+          {dipilih && isiDetail(dipilih)}
+        </Sheet>
+        <Sheet open={formBuka} onClose={tutupForm} inspector title={judulForm} footer={footerForm}>
+          {isiForm}
+        </Sheet>
+        {dialogBersama}
+      </div>
+    );
+  }
+
+  /* ═════════ HP & tablet ═════════ */
+  const daftarBulan = bulanan.length === 0 ? (
+    <EmptyState title={q ? "Tidak ditemukan" : `Belum ada ${labelKecil}`}>{kosongTeks}</EmptyState>
+  ) : (
+    bulanan.map(([k, l]) => (
+      <section key={k} className="space-y-1.5">
+        <div className="flex items-end justify-between gap-3 px-4">
+          <span className="text-footnote font-semibold uppercase tracking-wide text-label-2">{judulBulan(k)}</span>
+          <button
+            type="button"
+            onClick={() => setPerKat(k)}
+            aria-label={`Per kategori ${judulBulan(k)}`}
+            className="hit-44 -mr-1 inline-flex items-center gap-0.5 text-footnote font-semibold tabular-nums text-label active:opacity-60"
+          >
+            <span className={nada}>{rupiah(jumlah(l))}</span>
+            <ChevronRight className="h-3.5 w-3.5 text-label-3" aria-hidden />
+          </button>
+        </div>
+        <ListGroup>
+          {l.map((o) => (
+            <ContextMenu key={o.id} items={() => menuBaris(o)} label={o.nama} className="group/row">
+              <button
+                type="button"
+                onClick={() => setPilihId(o.id)}
+                className={`flex w-full items-center gap-3 pl-4 pr-3 text-left transition-colors active:bg-fill ${split && pilihId === o.id ? "bg-tint/10" : ""}`}
+              >
+                <span className="flex min-h-[60px] min-w-0 flex-1 items-center gap-3 border-b border-sep py-2.5 group-last/row:border-b-0">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-callout font-medium text-label">{o.nama}</span>
+                    <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
+                      <span className="truncate text-caption text-label-2">{o.kategori || "Lainnya"} · {tglPendek(o.tanggal)}</span>
+                      {lencana(o, saring === "SEMUA")}
+                    </span>
+                  </span>
+                  <span className={`shrink-0 text-callout font-semibold tabular-nums ${nada}`}>{rupiah(o.harga)}</span>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-label-3" aria-hidden />
+                </span>
+              </button>
+            </ContextMenu>
+          ))}
+        </ListGroup>
+      </section>
+    ))
+  );
+
+  const kepala = (
+    <>
+      <div className="flex items-center gap-2">
+        {segmen}
+        <IconButton label={`Tambah ${labelKecil}`} variant="filled" size="lg" onClick={baru}>
+          <Plus />
+        </IconButton>
+      </div>
+      {periode}
+      <StripStok items={tilesHp} active={saring} onPilih={(k) => setSaring((s) => (s === k || k === "SEMUA" ? "SEMUA" : (k as Saring)))} />
+      <div className="sticky top-[calc(var(--app-header-live,148px)+8px)] z-20 -mx-1 rounded-full p-1 apple-bar ring-1 ring-edge shadow-card">
+        <SearchField value={cari} onChange={setCari} placeholder="Cari nama atau kategori" className="min-w-0 bg-transparent" />
+      </div>
+    </>
+  );
+
+  const perKatList = perKat ? bulanan.find(([k]) => k === perKat)?.[1] || [] : [];
+  const lembarPerKat = (
+    <Sheet open={!!perKat} onClose={() => setPerKat(null)} title={perKat ? judulBulan(perKat) : ""} subtitle={`${label} per kategori · ${rupiah(jumlah(perKatList))}`}>
+      <div className="space-y-3">
+        {perKategori(perKatList).map(([k, v], i, arr) => (
+          <BarRow key={k} label={k} value={rupiah(v)} fraction={v / Math.max(1, arr[0][1])} color={warnaBar} sub={`${perKatList.filter((o) => (o.kategori || "Lainnya") === k).length} transaksi`} />
+        ))}
+      </div>
+    </Sheet>
+  );
+
+  if (split) {
+    const panelJudul = formBuka ? judulForm : dipilih ? `Detail ${labelKecil}` : "Ringkasan periode";
+    const panelFooter = formBuka ? footerForm : dipilih ? footerDetail(dipilih) : null;
+    return (
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(300px,360px)] items-start gap-4">
+        <div className="min-w-0 space-y-4">
+          {kepala}
+          {daftarBulan}
+        </div>
+        <aside className="sticky top-[calc(var(--app-header-live,148px)+8px)] flex max-h-[calc(100vh-var(--app-header-live,148px)-24px)] flex-col overflow-hidden rounded-card apple-card ring-1 ring-edge shadow-card">
+          <header className="flex shrink-0 items-center justify-between gap-2 border-b border-sep px-4 py-3">
+            <span className="truncate text-headline text-label">{panelJudul}</span>
+            {(formBuka || dipilih) && (
+              <Button variant="plain" size="sm" onClick={() => (formBuka ? tutupForm() : setPilihId(null))}>Tutup</Button>
+            )}
+          </header>
+          <div className="min-h-0 flex-1 overflow-y-auto p-4">{formBuka ? isiForm : dipilih ? isiDetail(dipilih) : ringkasan}</div>
+          {panelFooter && <footer className="shrink-0 border-t border-sep px-4 py-3">{panelFooter}</footer>}
+        </aside>
+        {lembarPerKat}
+        {dialogBersama}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      {kepala}
+      {daftarBulan}
+      {jenis === "PENGELUARAN" && per.USAHA.some((o) => asalOf(o) === "STOK") && (
+        <Footnote className="px-4">Ketuk transaksi “Stok masuk” untuk mengubah jumlah, modal, atau menghapus belanja stok — jumlah stok ikut sinkron. Tekan lama untuk menu.</Footnote>
+      )}
+
+      <Sheet open={!!dipilih && !formBuka} onClose={() => setPilihId(null)} title={`Detail ${labelKecil}`} footer={dipilih ? footerDetail(dipilih) : null}>
+        {dipilih && isiDetail(dipilih)}
+      </Sheet>
+      <Sheet open={formBuka} onClose={tutupForm} title={judulForm} footer={footerForm}>
+        {isiForm}
+      </Sheet>
+      {lembarPerKat}
+      {dialogBersama}
     </div>
   );
 };

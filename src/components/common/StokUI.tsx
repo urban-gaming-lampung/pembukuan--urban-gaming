@@ -53,7 +53,7 @@ export const TileStok: React.FC<{
   );
 };
 
-export type ItemStrip = { key: string; title: string; value: number | string; sub?: string; cls: string; icon?: React.ReactNode };
+export type ItemStrip = { key: string; title: string; value: React.ReactNode; sub?: string; cls: string; icon?: React.ReactNode };
 
 /**
  * Deret ringkasan stok — SATU baris di HP & desktop (tile ringkas, sama tinggi).
