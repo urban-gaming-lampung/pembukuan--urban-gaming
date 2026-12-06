@@ -18,10 +18,7 @@ import { refAda, StokRefSelect } from "./StokRefSelect";
 import { persen, rupiah } from "../lib/format";
 import { TukarTambah, useTukarTambah } from "../lib/tukarTambah";
 import { DaftarKonfirmasiTukar, KonfirmasiTukarSheet } from "./KonfirmasiTukarSheet";
-import {
-  AKSEN_TILE, AlertDialog, Amount, Button, Card, DataTable, EmptyState, Eyebrow, Footnote, IconBadge, InspectorIsi, LineItem, LineList, ListGroup, MARK, Notice, Pill, SearchField, Sheet, SplitBar, StatTile, Toast, Toggle,
-  useDesktopMac, useInspector, type KolomData,
-} from "../ui";
+import { AKSEN_TILE, AlertDialog, Amount, Button, Card, DataTable, EmptyState, Eyebrow, Footnote, IconBadge, InspectorIsi, LineItem, LineList, ListGroup, MARK, Notice, Pill, SearchField, Sheet, SplitBar, StatTile, Toast, Toggle, useDesktopMac, useInspector, type KolomData, PilihField, DateField } from "../ui";
 import { StripStok } from "./common/StokUI";
 
 const SUBS: { key: SubKategoriJualan; label: string }[] = [
@@ -1624,14 +1621,14 @@ const BarangJualanSheet: React.FC<{
                 {qty > 0 && (
                   <div className="space-y-3 pt-1">
                     {varianList.length > 0 && (
-                      <select
+                      <PilihField<string>
+                        label="Varian"
+                        placeholder="Pilih varian…"
                         value={varian}
-                        onChange={(e) => setVarian(e.target.value)}
-                        className={`${field} ${varian ? "" : "ring-1 ring-warning"}`}
-                      >
-                        <option value="">Pilih varian…</option>
-                        {varianList.map((v) => <option key={v} value={v}>{v} (sisa {Math.max(0, Math.round(Number(data?.[efektif!.kategori]?.[v]?.jumlah) || 0))})</option>)}
-                      </select>
+                        kosongWarning
+                        onChange={setVarian}
+                        options={varianList.map((v) => ({ key: v, label: `${v} (sisa ${Math.max(0, Math.round(Number(data?.[efektif!.kategori]?.[v]?.jumlah) || 0))})` }))}
+                      />
                     )}
                     <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3">
                       <div>
@@ -1643,12 +1640,12 @@ const BarangJualanSheet: React.FC<{
                       </div>
                       <div>
                         <span className={label}>Tanggal beli</span>
-                        <input type="date" value={tanggal} onChange={(e) => setTanggal(e.target.value || toLocalYmd())} className={`${field} custom-date-input tabular-nums`} />
+                        <DateField value={tanggal} onChange={(v) => setTanggal(v || toLocalYmd())} ariaLabel="Tanggal beli" />
                       </div>
                     </div>
                     <div className="flex items-center justify-between gap-3 pt-1">
                       <div className="min-w-0">
-                        <div className="text-subhead text-label">Catat ke Pengeluaran</div>
+                        <div className="text-subhead text-label">Catat ke pengeluaran</div>
                         <div className="text-caption text-label-2">Kategori “{KATEGORI_PENGELUARAN_STOK}” · {rupiah(modalMasukN * qty)}</div>
                       </div>
                       <Toggle on={catat} onChange={setCatat} label="Catat ke pengeluaran" />

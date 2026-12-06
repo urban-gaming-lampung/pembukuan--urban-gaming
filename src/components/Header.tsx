@@ -361,26 +361,26 @@ export default function Header({
           {/* MOBILE HEADER (< md) — opsi "Judul besar" (iOS): judul halaman yang menyusut + aksi ＋ / ⋯ */}
           {gaya === "judul" && !mac ? (
             <div className="relative z-10 md:hidden">
-              <div className="flex items-center justify-between gap-2">
-                <h1
-                  className={`min-w-0 truncate font-bold tracking-tight text-label transition-[font-size] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
-                    scrolled ? "text-headline" : "text-display"
-                  }`}
-                >
-                  {sectionTitle || "Pembukuan"}
-                </h1>
+              {/* Baris bilah: info (atau judul ringkas saat menggulir) + aksi; judul besar di baris sendiri seperti iOS */}
+              <div className="flex min-h-[36px] items-center justify-between gap-2">
+                {scrolled ? (
+                  <h1 className="min-w-0 truncate text-headline font-semibold text-label">{sectionTitle || "Pembukuan"}</h1>
+                ) : (
+                  <div className="flex min-w-0 flex-wrap items-center gap-1.5">{chipInfo}</div>
+                )}
                 <div className="flex shrink-0 items-center gap-1">
                   {utilityIcons(true, !isSuperAdminOrOwner)}
                   {aksiPembukuan && aksiJudul}
                 </div>
               </div>
-              <div
-                className={`flex flex-wrap items-center gap-1.5 transition-[max-height,opacity,margin] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
-                  scrolled ? "mt-0 max-h-0 overflow-hidden opacity-0" : "mt-1.5 max-h-24 opacity-100"
+              <h1
+                className={`truncate text-display font-bold tracking-tight text-label transition-[max-height,opacity,margin] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
+                  scrolled ? "mt-0 max-h-0 overflow-hidden opacity-0" : "mt-1 max-h-12 opacity-100"
                 }`}
+                aria-hidden={scrolled}
               >
-                {chipInfo}
-              </div>
+                {sectionTitle || "Pembukuan"}
+              </h1>
             </div>
           ) : (
           /* Klasik (bawaan): Avatar + sapaan + presence + ikon utilitas di atas, aksi penuh di bawah */

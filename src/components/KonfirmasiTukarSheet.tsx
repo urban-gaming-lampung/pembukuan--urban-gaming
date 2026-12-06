@@ -14,7 +14,7 @@ import { bayarNota, kondisiProduk, namaJualan, nilaiTukarNota, PILIH_SAAT_CHECKO
 import { cocokProdukSeken, konfirmasiTukarTambah, subKategoriTukar, TukarTambah, tujuanStokBaru } from "../lib/tukarTambah";
 import { hitungFifoHppPenjualan, hitungModalTertahan } from "../lib/akuntansiUsaha";
 import { persen, rupiah } from "../lib/format";
-import { Button, LineItem, LineList, Notice, Pill, Sheet, SubTabs } from "../ui";
+import { Button, LineItem, LineList, Notice, Pill, PilihField, Sheet, SubTabs } from "../ui";
 
 type Data = Record<string, Record<string, StokItemValue>>;
 
@@ -305,11 +305,14 @@ export const KonfirmasiTukarSheet: React.FC<{
               </div>
             </div>
             {varianList.length > 0 && (
-              <select value={varian} onChange={(e) => { setVarian(e.target.value); setErr(""); }} aria-label="Varian stok"
-                className={`w-full h-12 px-3 rounded-field text-[16px] sm:text-subhead font-semibold ${varian ? "bg-fill text-label" : "bg-warning/10 text-label ring-1 ring-warning/40"}`}>
-                <option value="">Pilih varian {tujuan.ref?.kategori.toLowerCase()}…</option>
-                {varianList.map((it) => <option key={it} value={it}>{it} — stok {Math.max(0, Math.round(Number(data?.[tujuan.ref!.kategori]?.[it]?.jumlah) || 0))}</option>)}
-              </select>
+              <PilihField<string>
+                label="Varian stok"
+                placeholder={`Pilih varian ${tujuan.ref?.kategori.toLowerCase() || ""}…`}
+                value={varian}
+                kosongWarning
+                onChange={(v) => { setVarian(v); setErr(""); }}
+                options={varianList.map((it) => ({ key: it, label: `${it} — stok ${Math.max(0, Math.round(Number(data?.[tujuan.ref!.kategori]?.[it]?.jumlah) || 0))}` }))}
+              />
             )}
           </div>
 

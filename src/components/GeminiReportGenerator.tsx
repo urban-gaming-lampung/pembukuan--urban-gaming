@@ -117,7 +117,7 @@ export default function GeminiReportGenerator({
         accent="indigo"
         icon={<Sparkles />}
         iconColor="indigo"
-        title="Laporan Tutup Pembukuan"
+        title="Laporan tutup buku"
         subtitle="Wajib salin 2 laporan sekaligus: Laporan Rental & Laporan Usaha"
         accessory={
           <div className="flex flex-wrap items-center gap-2">

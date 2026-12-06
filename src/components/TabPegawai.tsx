@@ -13,10 +13,7 @@ import { getAbsenCycleInfo, getCycleInfoFromBulanTahun, getTodayYmd, BULAN_NAMES
 import { isUrbanUserDocId } from "../lib/urbanUsers";
 import { tanggalHariKerja, toLocalYmd } from "../lib/dateLocal";
 import { rpShort, rupiah, toInt, formatRibuanInput } from "../lib/format";
-import {
-  Amount, Button, Card, ContextMenu, DataTable, DateField, EmptyState, Eyebrow, Footnote, IconBadge, kartu, konfirmasi, LineItem, LineList, ListGroup, ListRow, Notice, notify, Pill, PickerRow, PopUpButton,
-  SectionHeader, Sheet, SubTabs, TextField, TileValue, ToolbarSlot, UserAvatar, useDesktopMac, InspectorIsi, useInspector, type KolomData, type MenuEntry,
-} from "../ui";
+import { Amount, Button, Card, ContextMenu, DataTable, DateField, EmptyState, Eyebrow, Footnote, IconBadge, kartu, konfirmasi, LineItem, LineList, ListGroup, ListRow, Notice, notify, Pill, PickerRow, PopUpButton, SectionHeader, Sheet, SubTabs, TextField, TileValue, ToolbarSlot, UserAvatar, useDesktopMac, InspectorIsi, useInspector, type KolomData, type MenuEntry, PilihField } from "../ui";
 import { ongkirPengantarTersimpan } from "../lib/sewa";
 import { buatCekLewatGaji, kumpulkanOngkir, ringkasOngkir } from "../lib/ongkirBayar";
 import { OngkirPegawaiSheet, StatusOngkir, pembayaranBerlaku, usePembayaranOngkir } from "./OngkirBayar";
@@ -2143,19 +2140,14 @@ const PegawaiCard = ({ pegawai, onSave, onTutupBuku, onUbahGajiPokok, isOwner = 
                 </div>
                 {isOwner ? (
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <select
-                          value={empCutoff}
-                          onChange={(e) => onUpdateCutoff?.(pegawai.email, Number(e.target.value))}
-                          className="h-8 rounded-control bg-fill px-2.5 text-footnote font-semibold text-tint outline-none focus:ring-2 focus:ring-tint/40 cursor-pointer"
-                          title="Ubah Tanggal Cutoff Gaji & Absensi"
-                      >
-                          <option value={1}>Tgl 1 (Normal)</option>
-                          {Array.from({ length: 30 }, (_, i) => i + 2).map((tgl) => (
-                              <option key={tgl} value={tgl}>
-                                  Tgl {tgl}
-                              </option>
-                          ))}
-                      </select>
+                      <PilihField<string>
+                          label="Tanggal cutoff gaji & absensi"
+                          placeholder="Cutoff"
+                          value={String(empCutoff)}
+                          onChange={(v) => onUpdateCutoff?.(pegawai.email, Number(v))}
+                          className="!h-8 !w-auto !gap-1 !px-2.5 !text-footnote !font-semibold !text-tint desk:!h-6"
+                          options={[{ key: "1", label: "Tgl 1 (normal)" }, ...Array.from({ length: 30 }, (_, i) => ({ key: String(i + 2), label: `Tgl ${i + 2}` }))]}
+                      />
                     </div>
                 ) : (
                     <Pill tone="tint">Tgl {empCutoff}</Pill>

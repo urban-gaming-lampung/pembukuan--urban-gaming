@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   Bookmark,
@@ -58,6 +58,10 @@ export default function MediaPreviewModal({
   onDelete,
 }: MediaPreviewModalProps) {
   const [justCopied, setJustCopied] = useState(false);
+  // Story: geser kiri/kanan (isi berganti, bingkai diam), ketuk tepi = sebelumnya/berikutnya, tarik turun = tutup
+  const [geser, setGeser] = useState({ dx: 0, dy: 0, animasi: false });
+  const layarRef = useRef<HTMLDivElement>(null);
+  const awalGeser = useRef<{ x: number; y: number; t: number; arah: "" | "x" | "y"; target: EventTarget | null } | null>(null);
 
   const currentIdx = item ? items.findIndex((x) => x.id === item.id) : -1;
   const canPrev = currentIdx > 0;
@@ -86,6 +90,67 @@ export default function MediaPreviewModal({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [item, hasOverlayAbove, onClose, canPrev, canNext, items, currentIdx, onSelect]);
+
+  const lebarLayar = () => layarRef.current?.offsetWidth || 300;
+  const pindah = (arah: 1 | -1) => {
+    const tujuan = items[currentIdx + arah];
+    if (!tujuan) {
+      setGeser({ dx: 0, dy: 0, animasi: true });
+      return;
+    }
+    setGeser({ dx: -arah * lebarLayar(), dy: 0, animasi: true });
+    window.setTimeout(() => {
+      onSelect(tujuan);
+      setGeser({ dx: 0, dy: 0, animasi: false });
+    }, 260);
+  };
+  const story = {
+    onPointerDown: (e: React.PointerEvent) => {
+      if (geser.animasi) return;
+      awalGeser.current = { x: e.clientX, y: e.clientY, t: performance.now(), arah: "", target: e.target };
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      const a = awalGeser.current;
+      if (!a) return;
+      const dx = e.clientX - a.x;
+      const dy = e.clientY - a.y;
+      if (!a.arah && Math.hypot(dx, dy) > 8) {
+        a.arah = Math.abs(dx) > Math.abs(dy) ? "x" : dy > 0 ? "y" : "";
+        if (a.arah) (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+      }
+      if (a.arah === "x") {
+        const ujung = (dx > 0 && !canPrev) || (dx < 0 && !canNext);
+        setGeser({ dx: ujung ? dx / 3 : dx, dy: 0, animasi: false });
+      } else if (a.arah === "y") setGeser({ dx: 0, dy: Math.max(0, dy), animasi: false });
+    },
+    onPointerUp: (e: React.PointerEvent) => {
+      const a = awalGeser.current;
+      awalGeser.current = null;
+      if (!a) return;
+      const dx = e.clientX - a.x;
+      const dy = e.clientY - a.y;
+      const v = Math.abs(dx) / Math.max(1, performance.now() - a.t);
+      if (a.arah === "x") {
+        if ((dx < -lebarLayar() * 0.22 || (dx < -30 && v > 0.5)) && canNext) pindah(1);
+        else if ((dx > lebarLayar() * 0.22 || (dx > 30 && v > 0.5)) && canPrev) pindah(-1);
+        else setGeser({ dx: 0, dy: 0, animasi: true });
+      } else if (a.arah === "y") {
+        if (dy > 120) onClose();
+        else setGeser({ dx: 0, dy: 0, animasi: true });
+      } else if ((a.target as HTMLElement | null)?.tagName !== "VIDEO") {
+        // Ketuk: sepertiga kiri = sebelumnya, sepertiga kanan = berikutnya
+        const r = layarRef.current?.getBoundingClientRect();
+        if (!r) return;
+        const x = (e.clientX - r.left) / r.width;
+        if (x < 0.33 && canPrev) pindah(-1);
+        else if (x > 0.67 && canNext) pindah(1);
+      }
+    },
+    onPointerCancel: () => {
+      awalGeser.current = null;
+      setGeser({ dx: 0, dy: 0, animasi: true });
+    },
+  };
 
   if (!item || typeof document === "undefined") return null;
 
@@ -139,7 +204,7 @@ export default function MediaPreviewModal({
 
           {/* Counter posisi media (top-left stage) */}
           {items.length > 1 && currentIdx >= 0 && (
-            <span className="absolute top-[max(12px,env(safe-area-inset-top))] left-3.5 sm:top-4 sm:left-4 z-20 inline-flex items-center px-2.5 py-1 rounded-full bg-white/[0.12] backdrop-blur-xl border border-white/15 text-caption2 font-semibold text-white/85 tabular-nums">
+            <span className="absolute top-[max(12px,env(safe-area-inset-top))] left-3.5 sm:top-4 sm:left-4 z-20 hidden sm:inline-flex items-center px-2.5 py-1 rounded-full bg-white/[0.12] backdrop-blur-xl border border-white/15 text-caption2 font-semibold text-white/85 tabular-nums">
               {currentIdx + 1} / {items.length}
             </span>
           )}
@@ -160,7 +225,7 @@ export default function MediaPreviewModal({
               type="button"
               onClick={() => onSelect(items[currentIdx - 1])}
               aria-label="Media sebelumnya"
-              className="hit-44 absolute left-2.5 sm:left-4 top-1/2 -translate-y-1/2 z-20 w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white/[0.14] hover:bg-white/[0.24] backdrop-blur-xl border border-white/20 text-white flex items-center justify-center shadow-float active:scale-95 transition"
+              className="hit-44 absolute left-2.5 sm:left-4 top-1/2 hidden sm:flex -translate-y-1/2 z-20 w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white/[0.14] hover:bg-white/[0.24] backdrop-blur-xl border border-white/20 text-white flex items-center justify-center shadow-float active:scale-95 transition"
             >
               <ChevronLeft className="w-5 h-5" />
             </button>
@@ -171,35 +236,91 @@ export default function MediaPreviewModal({
               type="button"
               onClick={() => onSelect(items[currentIdx + 1])}
               aria-label="Media berikutnya"
-              className="hit-44 absolute right-2.5 sm:right-4 top-1/2 -translate-y-1/2 z-20 w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white/[0.14] hover:bg-white/[0.24] backdrop-blur-xl border border-white/20 text-white flex items-center justify-center shadow-float active:scale-95 transition"
+              className="hit-44 absolute right-2.5 sm:right-4 top-1/2 hidden sm:flex -translate-y-1/2 z-20 w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white/[0.14] hover:bg-white/[0.24] backdrop-blur-xl border border-white/20 text-white flex items-center justify-center shadow-float active:scale-95 transition"
             >
               <ChevronRight className="w-5 h-5" />
             </button>
           )}
 
-          {/* Bingkai iPhone asli 9 : 19.5 — media mengikuti rasio aslinya (9:16 → bar hitam atas & bawah) */}
-          <div className="relative z-10 aspect-[9/19.5] h-full max-h-[min(66dvh,560px)] w-auto rounded-[44px] bg-black p-[5px] shadow-[0_24px_60px_rgba(0,0,0,0.78)] ring-1 ring-white/25 sm:h-auto sm:w-[236px] md:h-full md:max-h-[640px] md:w-auto">
-            <div className="relative h-full w-full overflow-hidden rounded-[39px] bg-black">
-              {/* Media: selalu utuh (object-contain), sisa layar jadi bar hitam */}
-              {isVideo ? (
-                <video
-                  key={item.id}
-                  src={item.mediaUrl}
-                  poster={item.thumbnailUrl}
-                  controls
-                  autoPlay
-                  loop
-                  playsInline
-                  className="absolute inset-0 h-full w-full bg-black object-contain"
-                />
-              ) : (
-                <img src={item.mediaUrl} alt={item.title} className="absolute inset-0 h-full w-full bg-black object-contain" />
-              )}
-
-              {/* Dynamic Island — kaca + Live Activity musik (sampul berputar & equalizer) */}
+          {/* Bingkai iPhone asli 9 : 19.5 — DIAM; isi (media, profil, caption) bergeser seperti story */}
+          <div
+            className="relative z-10 aspect-[9/19.5] h-full max-h-[min(80dvh,760px)] w-auto touch-none rounded-[44px] bg-black p-[5px] shadow-[0_24px_60px_rgba(0,0,0,0.78)] ring-1 ring-white/25 sm:h-auto sm:w-[236px] md:h-full md:max-h-[640px] md:w-auto"
+            style={{
+              transform: geser.dy ? `translateY(${geser.dy}px) scale(${1 - Math.min(0.15, geser.dy / 1600)})` : undefined,
+              transition: geser.animasi ? "transform 260ms cubic-bezier(0.32,0.72,0,1)" : undefined,
+            }}
+            {...story}
+          >
+            <div ref={layarRef} className="relative h-full w-full overflow-hidden rounded-[39px] bg-black">
               <div
-                key={`island-${item.id}`}
-                className="urban-island pointer-events-none absolute left-1/2 top-[1.6%] z-20 flex h-[5.4%] min-h-[22px] -translate-x-1/2 items-center justify-between overflow-hidden rounded-full bg-black px-[1.6%] shadow-[0_2px_10px_rgba(0,0,0,0.6)] ring-1 ring-white/[0.12]"
+                className="flex h-full w-full"
+                style={{
+                  transform: `translate3d(calc(${canPrev ? -100 : 0}% + ${geser.dx}px), 0, 0)`,
+                  transition: geser.animasi ? "transform 260ms cubic-bezier(0.32,0.72,0,1)" : undefined,
+                }}
+              >
+                {[canPrev ? items[currentIdx - 1] : null, item, canNext ? items[currentIdx + 1] : null].map((it, n) =>
+                  it ? (
+                    <div key={it.id} className="relative h-full w-full shrink-0 overflow-hidden bg-black">
+                      {/* Media: selalu utuh (object-contain), sisa layar jadi bar hitam */}
+                      {it.mediaType === "video" && n === 1 ? (
+                        <video
+                          key={it.id}
+                          src={it.mediaUrl}
+                          poster={it.thumbnailUrl}
+                          controls
+                          autoPlay
+                          loop
+                          playsInline
+                          className="absolute inset-0 h-full w-full bg-black object-contain"
+                        />
+                      ) : (
+                        <img
+                          src={it.mediaType === "video" ? it.thumbnailUrl || "" : it.mediaUrl}
+                          alt={n === 1 ? it.title : ""}
+                          draggable={false}
+                          className="absolute inset-0 h-full w-full bg-black object-contain"
+                        />
+                      )}
+                      {/* Profil (di bawah garis progres) */}
+                      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-black/70 via-black/30 to-transparent px-[5%] pb-4 pt-[calc(19%+12px)]">
+                        <div className="flex items-center gap-1.5 text-white sm:gap-2">
+                          <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-white/40 bg-tint text-[9px] font-bold sm:h-7 sm:w-7 sm:text-[10px]">UG</div>
+                          <div className="min-w-0">
+                            <p className="truncate text-[10px] font-bold leading-none tracking-tight sm:text-[11px]">URBAN Gaming</p>
+                            <p className="mt-0.5 truncate text-[8.5px] leading-none text-white/75 sm:text-[9.5px]">{it.category}</p>
+                          </div>
+                        </div>
+                      </div>
+                      {/* Bawah: caption + home indicator */}
+                      <div className={cx("pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/80 via-black/40 to-transparent px-[5%] pt-6", it.mediaType === "video" && n === 1 ? "pb-12" : "pb-2.5")}>
+                        {it.caption?.trim() && (
+                          <p className="line-clamp-2 text-[10.5px] font-medium leading-snug text-white drop-shadow sm:text-[11.5px]">{it.caption}</p>
+                        )}
+                        {!(it.mediaType === "video" && n === 1) && <div className="mx-auto mt-2 h-[4px] w-[36%] rounded-full bg-white/60" />}
+                      </div>
+                    </div>
+                  ) : null
+                )}
+              </div>
+
+              {/* Garis progres story (diam) — posisi dalam daftar yang sedang difilter */}
+              {items.length > 1 && currentIdx >= 0 && (() => {
+                const maks = 20;
+                const mulai = Math.max(0, Math.min(currentIdx - Math.floor(maks / 2), items.length - maks));
+                const potong = items.slice(mulai, mulai + maks);
+                return (
+                  <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex gap-[3px] px-[5%] pt-[19%]" aria-hidden>
+                    {potong.map((x, n) => (
+                      <span key={x.id} className={cx("h-[2.5px] flex-1 rounded-full transition-colors duration-200", mulai + n <= currentIdx ? "bg-white" : "bg-white/30")} />
+                    ))}
+                  </div>
+                );
+              })()}
+
+              {/* Dynamic Island — kaca + Live Activity musik (sampul berputar & equalizer), diam di tempat */}
+              <div
+                className="urban-island pointer-events-none absolute left-1/2 top-[1.6%] z-30 flex h-[5.4%] min-h-[22px] -translate-x-1/2 items-center justify-between overflow-hidden rounded-full bg-black px-[1.6%] shadow-[0_2px_10px_rgba(0,0,0,0.6)] ring-1 ring-white/[0.12]"
                 aria-hidden
               >
                 <span className="absolute inset-0 rounded-full bg-gradient-to-b from-white/[0.16] via-white/[0.04] to-transparent" />
@@ -217,31 +338,6 @@ export default function MediaPreviewModal({
                   <span className="h-full w-[2.5px] rounded-full bg-positive" />
                   <span className="h-full w-[2.5px] rounded-full bg-positive" />
                 </span>
-              </div>
-
-              {/* Atas: progres story + profil (di area bar hitam, di bawah Dynamic Island) */}
-              <div className="pointer-events-none absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-black/70 via-black/30 to-transparent px-[5%] pb-4 pt-[19%]">
-                <div className="mb-2 flex items-center gap-1">
-                  <div className="h-[2.5px] flex-1 overflow-hidden rounded-full bg-white/35">
-                    <div className="h-full w-3/4 rounded-full bg-white" />
-                  </div>
-                  <div className="h-[2.5px] flex-1 rounded-full bg-white/25" />
-                </div>
-                <div className="flex items-center gap-1.5 text-white sm:gap-2">
-                  <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-white/40 bg-tint text-[9px] font-bold sm:h-7 sm:w-7 sm:text-[10px]">UG</div>
-                  <div className="min-w-0">
-                    <p className="truncate text-[10px] font-bold leading-none tracking-tight sm:text-[11px]">URBAN Gaming</p>
-                    <p className="mt-0.5 truncate text-[8.5px] leading-none text-white/75 sm:text-[9.5px]">{item.category}</p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Bawah: caption + home indicator */}
-              <div className={cx("pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/80 via-black/40 to-transparent px-[5%] pt-6", isVideo ? "pb-12" : "pb-2.5")}>
-                {item.caption?.trim() && (
-                  <p className="line-clamp-2 text-[10.5px] font-medium leading-snug text-white drop-shadow sm:text-[11.5px]">{item.caption}</p>
-                )}
-                {!isVideo && <div className="mx-auto mt-2 h-[4px] w-[36%] rounded-full bg-white/60" />}
               </div>
             </div>
           </div>

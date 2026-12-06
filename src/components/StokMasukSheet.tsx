@@ -15,7 +15,7 @@ import {
 import { Kondisi, kondisiProduk, PILIH_SAAT_CHECKOUT, produkSubKategori, StokRef } from "../lib/posSales";
 import { inferPakaiBoxBonus, isUnitPsBaruRef, resolveKategoriStikBonus, sameBonusStik } from "../lib/psBonusFifo";
 import { rupiah } from "../lib/format";
-import { Button, Card, Footnote, konfirmasi, Notice, Pill, Sheet, Toggle } from "../ui";
+import { Button, Card, Footnote, konfirmasi, Notice, Pill, Sheet, Toggle, DateField } from "../ui";
 
 /** Angka saja dari input bebas ("01.500" -> "1500"). */
 export const digits = (s: string) => s.replace(/\D/g, "").replace(/^0+(?=\d)/, "");
@@ -458,12 +458,12 @@ const StokMasukSheet: React.FC<{
               </div>
               <div>
                 <span className="block text-caption font-medium text-label-2 mb-1.5 px-0.5">Tanggal beli</span>
-                <input type="date" value={tanggal} onChange={(e) => setTanggal(e.target.value || rec.tanggal)} className={field} />
+                <DateField value={tanggal} onChange={(v) => setTanggal(v || rec.tanggal)} ariaLabel="Tanggal beli" />
               </div>
             </div>
             <div className="flex items-center justify-between gap-3 pt-1">
               <div className="min-w-0">
-                <div className="text-subhead text-label">Catat ke Pengeluaran</div>
+                <div className="text-subhead text-label">Catat ke pengeluaran</div>
                 <div className="text-caption text-label-2">Kategori “{KATEGORI_PENGELUARAN_STOK}” · {rupiah(modalN * qty)}</div>
               </div>
               <Toggle on={catat} onChange={setCatat} label="Catat ke pengeluaran" />

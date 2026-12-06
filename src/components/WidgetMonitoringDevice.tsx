@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import { doc, setDoc, onSnapshot, deleteDoc, updateDoc } from "firebase/firestore";
 import { db, auth } from "../lib/firebase";
-import { Button, Card, cx, kelasTombol, EmptyState, Eyebrow, IconBadge, konfirmasi, ListGroup, MOTION, Pill, Sheet, Stepper, TextAreaField, tile, type WarnaIkon } from "../ui";
+import { Button, Card, cx, kelasTombol, EmptyState, Eyebrow, IconBadge, konfirmasi, ListGroup, MOTION, Pill, PilihField, Sheet, Stepper, TextAreaField, tile, type WarnaIkon } from "../ui";
 
 import useStokData, { RegisteredDevice, DeviceType } from "../hooks/useStokData";
 import { toLocalYmd } from "../lib/dateLocal";
@@ -947,25 +947,23 @@ const WidgetMonitoringDevice: React.FC<WidgetMonitoringDeviceProps> = ({ isOwner
 
                   {/* Device Type */}
                   <div className="flex flex-col gap-1.5 text-left">
-                    <label className="text-caption font-semibold uppercase tracking-wide text-label-3">Tipe device</label>
-                    <select
+                    <label className="text-footnote font-medium text-label-2">Tipe device</label>
+                    <PilihField<DeviceType>
+                      label="Tipe device"
+                      placeholder="Pilih tipe"
                       value={genType}
-                      onChange={(e) => {
-                        setGenType(e.target.value as DeviceType);
+                      onChange={(v) => {
+                        setGenType(v);
                         setEditingStickerId(null);
                       }}
-                      className="min-h-[44px] cursor-pointer rounded-control bg-surface px-3.5 py-2 text-[16px] sm:text-callout font-medium text-label ring-1 ring-edge focus:outline-none focus:ring-2 focus:ring-tint"
-                    >
-                      {(Object.keys(DEVICE_LABELS) as DeviceType[]).map(type => (
-                        <option key={type} value={type}>{DEVICE_LABELS[type]}</option>
-                      ))}
-                    </select>
+                      options={(Object.keys(DEVICE_LABELS) as DeviceType[]).map((type) => ({ key: type, label: DEVICE_LABELS[type] }))}
+                    />
                   </div>
 
                   <div className="grid grid-cols-2 gap-3">
                     {/* Number */}
                     <div className="flex flex-col gap-1.5 text-left">
-                      <label className="text-caption font-semibold uppercase tracking-wide text-label-3">Nomor unit</label>
+                      <label className="text-footnote font-medium text-label-2">Nomor unit</label>
                       <input
                         type="number"
                         inputMode="numeric"
@@ -987,25 +985,27 @@ const WidgetMonitoringDevice: React.FC<WidgetMonitoringDeviceProps> = ({ isOwner
 
                     {genType.startsWith("stik") && (
                       <div className="flex flex-col gap-1.5 text-left">
-                        <label className="text-caption font-semibold uppercase tracking-wide text-label-3">Kategori stik</label>
-                        <select
+                        <label className="text-footnote font-medium text-label-2">Kategori stik</label>
+                        <PilihField<"OP" | "OM">
+                          label="Kategori stik"
+                          placeholder="Pilih kategori"
                           value={genStikType}
-                          onChange={(e) => {
-                            setGenStikType(e.target.value as "OP" | "OM");
+                          onChange={(v) => {
+                            setGenStikType(v);
                             setEditingStickerId(null);
                           }}
-                          className="min-h-[44px] cursor-pointer rounded-control bg-surface px-3.5 py-2 text-[16px] sm:text-callout font-medium text-label ring-1 ring-edge focus:outline-none focus:ring-2 focus:ring-tint"
-                        >
-                          <option value="OM">Original Mesin (OM)</option>
-                          <option value="OP">Original Pabrik (OP)</option>
-                        </select>
+                          options={[
+                            { key: "OM", label: "Original Mesin (OM)" },
+                            { key: "OP", label: "Original Pabrik (OP)" },
+                          ]}
+                        />
                       </div>
                     )}
                   </div>
 
                   {/* Preset Colors */}
                   <div className="mt-1 flex flex-col gap-2 text-left">
-                    <label className="text-caption font-semibold uppercase tracking-wide text-label-3">Preset warna stiker</label>
+                    <label className="text-footnote font-medium text-label-2">Preset warna stiker</label>
                     <div className="grid grid-cols-3 gap-2">
                       {PRESET_COLORS.map((color, idx) => {
                         const isSelected = genBgColor === color.bg && genTextColor === color.text;
@@ -1033,7 +1033,7 @@ const WidgetMonitoringDevice: React.FC<WidgetMonitoringDeviceProps> = ({ isOwner
                   {/* Custom Colors */}
                   <div className="mt-1 grid grid-cols-2 gap-3">
                     <div className="flex flex-col gap-1.5 text-left">
-                      <label className="text-caption font-semibold uppercase tracking-wide text-label-3">Warna latar</label>
+                      <label className="text-footnote font-medium text-label-2">Warna latar</label>
                       <div className="flex gap-2">
                         <input
                           type="color"
@@ -1057,7 +1057,7 @@ const WidgetMonitoringDevice: React.FC<WidgetMonitoringDeviceProps> = ({ isOwner
                     </div>
 
                     <div className="flex flex-col gap-1.5 text-left">
-                      <label className="text-caption font-semibold uppercase tracking-wide text-label-3">Warna teks</label>
+                      <label className="text-footnote font-medium text-label-2">Warna teks</label>
                       <div className="flex gap-2">
                         <input
                           type="color"
@@ -1376,7 +1376,7 @@ const WidgetMonitoringDevice: React.FC<WidgetMonitoringDeviceProps> = ({ isOwner
                     <div className="hidden overflow-x-auto rounded-tile bg-surface ring-1 ring-edge md:block">
                       <table className="w-full border-collapse text-left text-footnote">
                         <thead>
-                          <tr className="border-b border-sep bg-surface-2 text-caption font-semibold uppercase tracking-wide text-label-3">
+                          <tr className="border-b border-sep bg-surface-2 text-footnote font-medium text-label-2">
                             <th className="w-10 py-3.5 pl-5 pr-2">
                               <input
                                 type="checkbox"
@@ -1696,7 +1696,7 @@ const WidgetMonitoringDevice: React.FC<WidgetMonitoringDeviceProps> = ({ isOwner
             {/* Kategori Stik (Khusus Stik PS3 & PS4) */}
             {updatingDevice.type?.startsWith("stik") && (
               <div className={`flex flex-col gap-1.5 text-left ${MOTION.panel}`}>
-                <label className="text-caption font-semibold uppercase tracking-wide text-label-3">Kategori stik</label>
+                <label className="text-footnote font-medium text-label-2">Kategori stik</label>
                 <div className="grid grid-cols-2 gap-2.5">
                   <button
                     type="button"
@@ -1726,7 +1726,7 @@ const WidgetMonitoringDevice: React.FC<WidgetMonitoringDeviceProps> = ({ isOwner
 
             {/* Radio Group Status */}
             <div className="flex flex-col gap-1.5 text-left">
-              <label className="text-caption font-semibold uppercase tracking-wide text-label-3">Kondisi alat</label>
+              <label className="text-footnote font-medium text-label-2">Kondisi alat</label>
               <div className="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
@@ -1776,7 +1776,7 @@ const WidgetMonitoringDevice: React.FC<WidgetMonitoringDeviceProps> = ({ isOwner
 
             {/* Damage/Repair History Section */}
             <div className="border-t border-sep pt-4">
-              <label className="mb-2 block text-left text-caption font-semibold uppercase tracking-wide text-label-3">
+              <label className="mb-2 block text-left text-footnote font-medium text-label-2">
                 Riwayat kerusakan & perbaikan ({updatingDevice.history?.length || 0})
               </label>
               {updatingDevice.history && updatingDevice.history.length > 0 ? (
