@@ -50,13 +50,13 @@ export default function MediaShareSheet({
           {/* Kartu Pratinjau Media */}
           <Card>
             <div className="flex gap-3.5 items-start">
-              <div className="w-16 h-20 rounded-[12px] overflow-hidden bg-[#121214] shrink-0 ring-1 ring-edge relative flex items-center justify-center">
+              <div className="w-16 h-20 rounded-[12px] overflow-hidden bg-black shrink-0 ring-1 ring-edge relative flex items-center justify-center">
                 {item.mediaType === "video" ? (
                   <>
                     {item.thumbnailUrl ? (
                       <img src={item.thumbnailUrl} alt={item.title} className="w-full h-full object-cover" />
                     ) : (
-                      <Film className="w-5 h-5 text-[#E580FF]" />
+                      <Film className="w-5 h-5 text-white/80" />
                     )}
                     <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
                       <Play className="w-3.5 h-3.5 text-white fill-white" />
@@ -90,7 +90,7 @@ export default function MediaShareSheet({
                 type="button"
                 onClick={() => onShareNow(item)}
                 disabled={prepState !== "ready"}
-                className="w-full h-[50px] flex items-center justify-center gap-2.5 rounded-full bg-[#34C759] dark:bg-[#30D158] hover:brightness-[0.96] disabled:bg-fill disabled:text-label-3 text-white font-semibold text-headline shadow-[0_2px_10px_rgba(52,199,89,0.28),inset_0_1px_0_rgba(255,255,255,0.35)] disabled:shadow-none active:scale-[0.985] transition"
+                className="w-full h-[50px] flex items-center justify-center gap-2.5 rounded-full bg-action text-action-label hover:opacity-85 disabled:bg-fill disabled:text-label-3 font-semibold text-headline shadow-card disabled:shadow-none active:scale-[0.985] transition desk:h-8 desk:rounded-md desk:text-body desk:font-medium"
               >
                 {prepState === "preparing" ? (
                   <>

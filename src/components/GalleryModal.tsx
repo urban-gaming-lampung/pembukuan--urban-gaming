@@ -22,7 +22,14 @@ import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
 import {
   AlertDialog,
   Button,
+  ContextMenu,
   EmptyState,
+  ListGroup,
+  ListRow,
+  MenuButton,
+  PopUpButton,
+  useDesktopMac,
+  type MenuEntry,
   IconBadge,
   IconButton,
   MOTION,
@@ -78,6 +85,9 @@ export default function GalleryModal({
   const [activeRatio, setActiveRatio] = useState<RatioFilter>("9:16");
   const [activeCategory, setActiveCategory] = useState<string>("Semua");
   const [searchQuery, setSearchQuery] = useState("");
+  const [hanyaPin, setHanyaPin] = useState(false);
+  const [pilihId, setPilihId] = useState<string | null>(null);
+  const mac = useDesktopMac();
 
   // Pop-ups & SSOT Form State (Tambah & Edit satu sumber)
   const [formState, setFormState] = useState<MediaFormState>(null);
@@ -117,13 +127,29 @@ export default function GalleryModal({
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      if (confirmSeedOpen || deleteTarget || shareTargetItem || formState || openPreview) return;
-      onClose();
+      const lapisanLain = confirmSeedOpen || deleteTarget || shareTargetItem || formState || openPreview;
+      if (e.key === "Escape") {
+        if (lapisanLain) return;
+        onClose();
+        return;
+      }
+      if (!mac || lapisanLain) return;
+      const tag = (e.target as HTMLElement)?.tagName;
+      const mengetik = tag === "INPUT" || tag === "TEXTAREA";
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        (document.getElementById("cari-galeri") as HTMLInputElement | null)?.focus();
+      } else if (e.key === " " && !mengetik && pilihId) {
+        e.preventDefault();
+        setPreviewId(pilihId);
+      } else if ((e.key === "Delete" || e.key === "Backspace") && !mengetik && pilihId && isSuperAdminOrOwner) {
+        const it = mediaList.find((m) => m.id === pilihId);
+        if (it) { e.preventDefault(); setDeleteTarget(it); }
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, confirmSeedOpen, deleteTarget, shareTargetItem, formState, openPreview, onClose]);
+  }, [open, confirmSeedOpen, deleteTarget, shareTargetItem, formState, openPreview, onClose, mac, pilihId, mediaList, isSuperAdminOrOwner]);
 
   // Prefetch blob untuk lembar Share
   useEffect(() => {
@@ -412,410 +438,95 @@ export default function GalleryModal({
     setSearchQuery("");
   };
 
-  const hasActiveFilter = activeRatio !== "all" || activeCategory !== "Semua" || searchQuery.trim().length > 0;
+  const hasActiveFilter = activeRatio !== "all" || activeCategory !== "Semua" || searchQuery.trim().length > 0 || hanyaPin;
 
-  if (!open || typeof document === "undefined") return null;
+  /* ───────── tampilan (iOS Photos / macOS Photos) ───────── */
+  const tampilMedia = hanyaPin ? filteredMedia.filter((m) => m.pinned) : filteredMedia;
+  const dipilih = pilihId ? mediaList.find((m) => m.id === pilihId) ?? null : null;
+  const aspekGrid = (it: MediaItem) => (activeRatio === "all" ? "aspect-square" : kelasAspekPoster(it.aspectRatio));
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[100] flex items-center justify-center md:p-4 lg:p-6 font-sans"
-      role="dialog"
-      aria-modal="true"
-      aria-label={GALLERY_TITLE}
-    >
-      {/* Backdrop Apple iOS 27 */}
-      <div
-        className={cx("absolute inset-0 bg-black/45 dark:bg-black/75 backdrop-blur-md", MOTION.backdrop)}
-        onClick={onClose}
-        aria-hidden
-      />
+  const menuMedia = (item: MediaItem): MenuEntry[] => [
+    { label: "Bagikan…", icon: <Share />, onSelect: () => handleShareClick(item) },
+    { label: "Salin caption", icon: <Copy />, onSelect: () => handleCopyCaption(item.caption) },
+    { label: "Unduh", icon: <Download />, onSelect: () => handleDownloadMedia(item) },
+    { label: "Pratinjau", icon: <Maximize2 />, shortcut: mac ? "Spasi" : undefined, onSelect: () => setPreviewId(item.id) },
+    ...(isSuperAdminOrOwner
+      ? ([
+          "separator",
+          { label: item.pinned ? "Lepas sematan" : "Sematkan ke atas", icon: <Bookmark />, onSelect: () => handleTogglePin(item) },
+          { label: "Edit…", icon: <Pencil />, onSelect: () => openEditForm(item) },
+          { label: "Hapus…", icon: <Trash2 />, destructive: true, onSelect: () => setDeleteTarget(item) },
+        ] as MenuEntry[])
+      : []),
+  ];
 
-      {/* ============================================================
-          MAIN WORKSPACE (Apple iOS 27 / iPadOS Floating Liquid Glass Window)
-          ============================================================ */}
-      <div
-        className={cx(
-          "relative z-10 w-full h-full md:max-w-6xl md:h-[min(92vh,880px)] apple-canvas md:rounded-[34px] md:ring-1 md:ring-white/55 dark:md:ring-white/[0.14] md:border md:border-white/60 dark:md:border-white/[0.10] shadow-float overflow-hidden flex flex-col",
-          MOTION.sheet
+  const gambarMedia = (item: MediaItem) => {
+    const src = item.mediaType === "video" ? item.thumbnailUrl : item.mediaUrl;
+    return (
+      <>
+        {src ? (
+          <img
+            src={src}
+            alt={item.title}
+            loading="lazy"
+            className="h-full w-full object-cover"
+            onError={(e) => {
+              e.currentTarget.style.display = "none";
+              e.currentTarget.parentElement?.querySelector(".media-fallback")?.classList.remove("hidden");
+            }}
+          />
+        ) : null}
+        <div className={cx("media-fallback absolute inset-0 flex flex-col items-center justify-center gap-1 bg-gradient-to-br from-white/10 to-black text-white/70", src && "hidden")}>
+          {item.mediaType === "video" ? <Film className="h-6 w-6" /> : <Images className="h-6 w-6" />}
+          <span className="text-caption2">{item.mediaType === "video" ? "Video" : "Gagal memuat"}</span>
+        </div>
+        {item.mediaType === "video" && (
+          <span className="absolute bottom-1.5 left-1.5 flex h-5 items-center gap-0.5 rounded-full bg-black/55 px-1.5 text-caption2 font-semibold text-white backdrop-blur-md">
+            <Play className="h-2.5 w-2.5 fill-white" />
+          </span>
         )}
-      >
-        {/* 1. TOP NAVIGATION BAR (Apple iOS 27 Translucent Chrome) */}
-        <header className="apple-bar border-b border-sep px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3 z-20 shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
-            <IconBadge color="pink" variant="solid">
-              <Images className="w-4 h-4" />
-            </IconBadge>
-            <div className="min-w-0">
-              <h2 className="text-headline font-bold tracking-tight text-label truncate">{GALLERY_TITLE}</h2>
-              <p className="text-caption text-label-2 truncate tabular-nums">
-                {loading
-                  ? "Menyinkronkan media..."
-                  : `${filteredMedia.length} dari ${mediaList.length} konten${
-                      activeRatio !== "all" ? ` · rasio ${activeRatio}` : ""
-                    }`}
-              </p>
-            </div>
-          </div>
+        {item.pinned && (
+          <span className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-warning text-white shadow-card" aria-label="Disematkan">
+            <Bookmark className="h-2.5 w-2.5 fill-current" />
+          </span>
+        )}
+      </>
+    );
+  };
 
-          <div className="flex items-center gap-2 shrink-0">
-            {isSuperAdminOrOwner && (
-              <>
-                {mediaList.length === 0 && !loading && (
-                  <Button
-                    variant="gray"
-                    size="sm"
-                    icon={<Sparkles className="w-3.5 h-3.5" />}
-                    onClick={() => setConfirmSeedOpen(true)}
-                    className="hidden sm:inline-flex"
-                  >
-                    Template Awal
-                  </Button>
-                )}
-                <Button
-                  variant="filled"
-                  size="sm"
-                  icon={<Plus className="w-4 h-4" />}
-                  onClick={openAddForm}
-                >
-                  <span className="hidden sm:inline">Tambah Media</span>
-                  <span className="sm:hidden">Tambah</span>
-                </Button>
-              </>
-            )}
-
-            <IconButton label="Tutup Galeri" variant="gray" size="sm" onClick={onClose}>
-              <X />
-            </IconButton>
-          </div>
-        </header>
-
-        {/* 2. CONTROLS SHELF (Segmented Aspect Ratio + Search + Category Chips) */}
-        <div className="apple-bar border-b border-sep px-3.5 sm:px-6 py-3 z-10 shrink-0">
-          <div className="max-w-5xl mx-auto w-full space-y-2.5">
-            {/* Segmented Format Rasio — 9:16 paling awal, Semua paling akhir */}
-            <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
-              <div className="flex-1 min-w-0">
-                <SubTabs
-                  size="sm"
-                  ariaLabel="Filter aspek rasio media"
-                  value={activeRatio}
-                  onChange={setActiveRatio}
-                  options={ASPECT_RATIO_TABS.map((r) => ({
-                    key: r.key,
-                    label: r.label,
-                  }))}
-                />
-              </div>
-
-              <div className="sm:w-72 md:w-80 shrink-0">
-                <SearchField
-                  value={searchQuery}
-                  onChange={setSearchQuery}
-                  placeholder="Cari judul, game, atau promo..."
-                />
-              </div>
-            </div>
-
-            {/* Category Filter Pills (hitungan mengikuti rasio aktif) */}
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
-              {CATEGORIES.map((cat) => {
-                const count =
-                  cat === "Semua"
-                    ? ratioScopedMedia.length
-                    : ratioScopedMedia.filter((m) => m.category === cat).length;
-                const active = activeCategory === cat;
-                return (
-                  <button
-                    type="button"
-                    key={cat}
-                    onClick={() => setActiveCategory(cat)}
-                    className={cx(
-                      "px-3 py-1.5 rounded-full text-caption font-semibold transition-[color,background-color,box-shadow] duration-150 flex items-center gap-1.5 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tint",
-                      active
-                        ? "bg-action text-action-label shadow-card"
-                        : "apple-tile text-label-2 hover:text-label hover:bg-surface/90 dark:hover:bg-surface-elevated/90"
-                    )}
-                  >
-                    <span>{cat}</span>
-                    <span
-                      className={cx(
-                        "text-caption2 px-1.5 py-0.5 rounded-full font-bold tabular-nums",
-                        active ? "bg-white/20 dark:bg-black/15 text-action-label" : "bg-fill text-label-2"
-                      )}
-                    >
-                      {count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-
-        {/* 3. MAIN GALLERY GRID */}
-        <div className="flex-1 overflow-y-auto px-3.5 sm:px-6 py-4 sm:py-5 scrollbar-ios">
-          <div className="max-w-5xl mx-auto w-full pb-12">
-            {loading ? (
-              <div className="flex flex-col items-center justify-center py-24 gap-3 text-label-2">
-                <Spinner size="lg" />
-                <p className="text-footnote font-medium">Memuat {GALLERY_TITLE}...</p>
-              </div>
-            ) : filteredMedia.length === 0 ? (
-              <EmptyState
-                icon={<Images />}
-                title={
-                  mediaList.length === 0
-                    ? "Galeri Media Masih Kosong"
-                    : activeRatio !== "all" && ratioScopedMedia.length === 0
-                      ? `Belum Ada Media Rasio ${activeRatio}`
-                      : "Tidak Ada Media yang Cocok"
-                }
-                className="max-w-lg mx-auto my-6"
-              >
-                <p>
-                  {mediaList.length === 0
-                    ? "Unggah poster promosi, video gameplay, atau pricelist rental URBAN untuk dibagikan ke Story WhatsApp Business dan Instagram."
-                    : "Coba ubah tab rasio, kategori, atau kata kunci pencarian untuk melihat konten lainnya."}
-                </p>
-
-                <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
-                  {mediaList.length > 0 && hasActiveFilter && (
-                    <Button variant="gray" size="md" onClick={resetAllFilters}>
-                      Lihat Semua ({mediaList.length})
-                    </Button>
-                  )}
-
-                  {isSuperAdminOrOwner && (
-                    <Button
-                      variant="filled"
-                      size="md"
-                      icon={<Plus className="w-4 h-4" />}
-                      onClick={openAddForm}
-                    >
-                      Tambah Media Promosi
-                    </Button>
-                  )}
-
-                  {isSuperAdminOrOwner && mediaList.length === 0 && (
-                    <Button
-                      variant="gray"
-                      size="md"
-                      icon={<Sparkles className="w-4 h-4" />}
-                      onClick={() => setConfirmSeedOpen(true)}
-                    >
-                      Muat Template Awal
-                    </Button>
-                  )}
-                </div>
-              </EmptyState>
-            ) : (
-              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
-                {filteredMedia.map((item) => (
-                  <article
-                    key={item.id}
-                    onMouseEnter={() => prefetchMediaBlob(item)}
-                    onTouchStart={() => prefetchMediaBlob(item)}
-                    className="group apple-card rounded-card ring-1 ring-edge shadow-card hover:shadow-float transition-[box-shadow,transform] duration-200 overflow-hidden flex flex-col p-2.5 justify-between"
-                  >
-                    {/* Poster Concentric Frame (rounded-tile 16px inside rounded-card 26px + 10px padding) */}
-                    <button
-                      type="button"
-                      onClick={() => setPreviewId(item.id)}
-                      aria-label={`Buka pratinjau ${item.title}`}
-                      className={cx(
-                        "relative w-full text-left cursor-pointer overflow-hidden rounded-tile bg-[#111113] ring-1 ring-black/5 dark:ring-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tint",
-                        kelasAspekPoster(item.aspectRatio)
-                      )}
-                    >
-                      {item.mediaType === "video" ? (
-                        <div className="relative w-full h-full bg-[#09090B] flex items-center justify-center">
-                          {item.thumbnailUrl ? (
-                            <>
-                              <img
-                                src={item.thumbnailUrl}
-                                alt={item.title}
-                                loading="lazy"
-                                className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-                                onError={(e) => {
-                                  e.currentTarget.style.display = "none";
-                                  const fb = e.currentTarget.parentElement?.querySelector(".thumb-fallback");
-                                  if (fb) fb.classList.remove("hidden");
-                                }}
-                              />
-                              <div className="thumb-fallback hidden w-full h-full bg-gradient-to-br from-[#CB30E0]/35 via-[#1C1C1E] to-black flex flex-col items-center justify-center p-3 text-center">
-                                <Film className="w-7 h-7 text-[#E580FF] mb-1 opacity-90" />
-                                <span className="text-caption2 text-white/70 font-semibold uppercase tracking-wider">
-                                  Video Promo
-                                </span>
-                              </div>
-                            </>
-                          ) : (
-                            <div className="w-full h-full bg-gradient-to-br from-[#CB30E0]/35 via-[#1C1C1E] to-black flex flex-col items-center justify-center p-3 text-center">
-                              <Film className="w-7 h-7 text-[#E580FF] mb-1 opacity-90" />
-                              <span className="text-caption2 text-white/70 font-semibold uppercase tracking-wider">
-                                Video Promo
-                              </span>
-                            </div>
-                          )}
-
-                          {/* Apple Liquid Glass Play Indicator */}
-                          <div className="absolute inset-0 flex items-center justify-center bg-black/15 group-hover:bg-black/5 transition-colors">
-                            <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white/25 backdrop-blur-xl text-white flex items-center justify-center shadow-float border border-white/40 group-hover:scale-105 transition-transform">
-                              <Play className="w-4 h-4 fill-white ml-0.5" />
-                            </div>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="relative w-full h-full flex items-center justify-center bg-[#1C1C1E]">
-                          <img
-                            src={item.mediaUrl}
-                            alt={item.title}
-                            loading="lazy"
-                            className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-                            onError={(e) => {
-                              e.currentTarget.style.display = "none";
-                              const fb = e.currentTarget.parentElement?.querySelector(".media-fallback");
-                              if (fb) fb.classList.remove("hidden");
-                            }}
-                          />
-                          <div className="media-fallback hidden flex flex-col items-center justify-center p-3 text-center gap-1.5">
-                            <Images className="w-7 h-7 text-white/40" />
-                            <span className="text-caption2 text-white/60 font-medium">Gagal memuat</span>
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Top Translucent Liquid Glass Badges */}
-                      <div className="absolute top-2 left-2 right-2 flex items-center justify-between pointer-events-none gap-1">
-                        <span className="px-2.5 py-0.5 rounded-full text-caption2 font-semibold bg-black/55 text-white backdrop-blur-md border border-white/20 truncate max-w-[74%]">
-                          {item.category}
-                        </span>
-
-                        <div className="flex items-center gap-1 shrink-0">
-                          {item.mediaType === "video" && (
-                            <span className="w-6 h-6 rounded-full bg-[#CB30E0]/90 backdrop-blur-md text-white border border-white/25 shadow-card flex items-center justify-center">
-                              <Film className="w-3 h-3" />
-                            </span>
-                          )}
-                          {item.pinned && (
-                            <span className="w-6 h-6 rounded-full bg-[#FF8D28] text-white border border-white/25 shadow-card flex items-center justify-center">
-                              <Bookmark className="w-3 h-3 fill-current" />
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </button>
-
-                    {/* Card Details & Actions */}
-                    <div className="pt-2.5 pb-0.5 px-0.5 flex flex-col gap-2.5 flex-1 justify-between">
-                      {/* Title & Meta */}
-                      <div>
-                        <div className="flex items-center justify-between gap-1">
-                          <h4 className="text-subhead font-semibold text-label truncate">{item.title}</h4>
-                          <button
-                            type="button"
-                            onClick={() => setPreviewId(item.id)}
-                            className="hit-44 shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-label-3 hover:text-label hover:bg-fill transition-colors"
-                            title="Pratinjau Penuh"
-                            aria-label={`Pratinjau penuh ${item.title}`}
-                          >
-                            <Maximize2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                        <p className="text-caption2 text-label-3 mt-0.5 truncate">
-                          {labelFormatRasio(item.aspectRatio)} · {item.aspectRatio} · {formatTimeAgo(item.createdAt)}
-                        </p>
-                      </div>
-
-                      {/* Nested Caption Preview Tile */}
-                      <div className="apple-tile rounded-field px-2.5 py-2 border border-sep">
-                        <p className="text-caption text-label-2 line-clamp-2 leading-relaxed">
-                          {item.caption || "Belum ada caption"}
-                        </p>
-                      </div>
-
-                      {/* Primary Action Pills */}
-                      <div className="grid grid-cols-2 gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => handleShareClick(item)}
-                          className="hit-44 h-9 flex items-center justify-center gap-1.5 px-3 rounded-full bg-[#34C759] dark:bg-[#30D158] hover:brightness-[0.96] active:scale-[0.98] text-white font-semibold text-footnote shadow-[0_1px_6px_rgba(52,199,89,0.28),inset_0_1px_0_rgba(255,255,255,0.3)] transition"
-                          title="Bagikan Media & Caption"
-                        >
-                          <Share className="w-3.5 h-3.5 stroke-[2.2]" />
-                          <span>Share</span>
-                        </button>
-
-                        <Button
-                          variant="gray"
-                          size="sm"
-                          icon={<Copy className="w-3.5 h-3.5" />}
-                          onClick={() => handleCopyCaption(item.caption)}
-                          className="h-9 justify-center"
-                          title="Salin Teks Caption"
-                        >
-                          Salin
-                        </Button>
-                      </div>
-
-                      {/* Bottom Utility Bar */}
-                      <div className="flex items-center justify-between pt-2 border-t border-sep px-0.5 text-label-3">
-                        <button
-                          type="button"
-                          onClick={() => handleDownloadMedia(item)}
-                          className="hit-44 w-8 h-8 rounded-full flex items-center justify-center hover:bg-fill hover:text-label transition-colors"
-                          title="Unduh Media"
-                          aria-label="Unduh Media"
-                        >
-                          <Download className="w-4 h-4" />
-                        </button>
-
-                        {isSuperAdminOrOwner && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => handleTogglePin(item)}
-                              className={cx(
-                                "hit-44 w-8 h-8 rounded-full flex items-center justify-center hover:bg-fill transition-colors",
-                                item.pinned ? "text-warning" : "hover:text-warning"
-                              )}
-                              title={item.pinned ? "Lepas Sematan" : "Sematkan ke Atas"}
-                              aria-label={item.pinned ? "Lepas Sematan" : "Sematkan ke Atas"}
-                            >
-                              <Bookmark className={cx("w-4 h-4", item.pinned && "fill-current")} />
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => openEditForm(item)}
-                              className="hit-44 w-8 h-8 rounded-full flex items-center justify-center hover:bg-fill hover:text-tint transition-colors"
-                              title="Edit Media"
-                              aria-label="Edit Media"
-                            >
-                              <Pencil className="w-4 h-4" />
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => setDeleteTarget(item)}
-                              className="hit-44 w-8 h-8 rounded-full flex items-center justify-center hover:bg-negative/10 hover:text-negative transition-colors"
-                              title="Hapus Media"
-                              aria-label="Hapus Media"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
+  const kosongGaleri = (
+    <EmptyState
+      icon={<Images />}
+      title={mediaList.length === 0 ? "Galeri masih kosong" : activeRatio !== "all" && ratioScopedMedia.length === 0 ? `Belum ada media rasio ${activeRatio}` : "Tidak ada media yang cocok"}
+      className="mx-auto my-6 max-w-lg"
+    >
+      <p>
+        {mediaList.length === 0
+          ? "Unggah poster promosi, video gameplay, atau pricelist rental URBAN untuk dibagikan ke Story WhatsApp Business dan Instagram."
+          : "Coba ubah rasio, kategori, atau kata kunci pencarian."}
+      </p>
+      <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+        {mediaList.length > 0 && hasActiveFilter && (
+          <Button variant="gray" size="md" onClick={() => { resetAllFilters(); setHanyaPin(false); }}>Lihat semua ({mediaList.length})</Button>
+        )}
+        {isSuperAdminOrOwner && <Button variant="filled" size="md" icon={<Plus />} onClick={openAddForm}>Tambah media</Button>}
+        {isSuperAdminOrOwner && mediaList.length === 0 && (
+          <Button variant="gray" size="md" icon={<Sparkles />} onClick={() => setConfirmSeedOpen(true)}>Muat template awal</Button>
+        )}
       </div>
+    </EmptyState>
+  );
+  const memuat = (
+    <div className="flex flex-col items-center justify-center gap-3 py-24 text-label-2">
+      <Spinner size="lg" />
+      <p className="text-footnote font-medium">Memuat galeri…</p>
+    </div>
+  );
+  const jumlahKat = (cat: string) => (cat === "Semua" ? ratioScopedMedia.length : ratioScopedMedia.filter((m) => m.category === cat).length);
+  const opsiRasio = ASPECT_RATIO_TABS.map((r) => ({ key: r.key, label: r.key === "all" ? "Semua rasio" : `${r.label} · ${labelFormatRasio(r.key)}` }));
 
+  const lapisan = (
+    <>
       {/* ============================================================
           POP-UP 1: PRATINJAU MEDIA & INSPEKTOR (Apple iOS 27 Photos Style)
           ============================================================ */}
@@ -904,6 +615,229 @@ export default function GalleryModal({
         onClose={() => setToastMsg(null)}
         zClassName="z-[200]"
       />
+    </>
+  );
+
+  if (!open || typeof document === "undefined") return null;
+
+  /* ═════════ Mac ═════════ */
+  if (mac) {
+    return createPortal(
+      <div className="fixed inset-0 z-[100] flex items-center justify-center p-6 font-sans" role="dialog" aria-modal="true" aria-label="Galeri">
+        <div className={cx("absolute inset-0 bg-black/20 dark:bg-black/45", MOTION.backdrop)} onClick={onClose} aria-hidden />
+        <div className={cx("relative z-10 flex h-[min(92vh,880px)] w-full max-w-[1240px] flex-col overflow-hidden rounded-[14px] apple-canvas shadow-float ring-1 ring-black/15 dark:ring-white/15", MOTION.sheet)}>
+          <header className="relative flex h-[52px] shrink-0 items-center gap-3 border-b border-sep px-3 apple-bar">
+            <IconButton label="Tutup galeri (Esc)" variant="gray" size="sm" onClick={onClose}><X /></IconButton>
+            <div className="min-w-0">
+              <h2 className="truncate text-headline leading-tight text-label">Galeri</h2>
+              <p className="truncate text-caption tabular-nums text-label-2">{loading ? "Menyinkronkan…" : `${tampilMedia.length} dari ${mediaList.length} konten`}</p>
+            </div>
+            <div className="absolute left-1/2 -translate-x-1/2">
+              <SubTabs size="sm" ariaLabel="Rasio" value={activeRatio} onChange={setActiveRatio} options={ASPECT_RATIO_TABS.map((r) => ({ key: r.key, label: r.label }))} />
+            </div>
+            <div className="ml-auto flex items-center gap-2">
+              <SearchField inputId="cari-galeri" value={searchQuery} onChange={setSearchQuery} placeholder="Cari judul, game, promo" className="w-52" />
+              {isSuperAdminOrOwner && mediaList.length === 0 && !loading && (
+                <Button variant="gray" size="sm" icon={<Sparkles />} onClick={() => setConfirmSeedOpen(true)}>Template awal</Button>
+              )}
+              {isSuperAdminOrOwner && <Button variant="filled" size="sm" icon={<Plus />} onClick={openAddForm}>Tambah</Button>}
+            </div>
+          </header>
+
+          <div className="flex min-h-0 flex-1">
+            <aside className="w-[200px] shrink-0 space-y-0.5 overflow-y-auto border-r border-sep bg-surface/40 p-2" aria-label="Kategori">
+              <div className="px-2 pb-1 text-caption font-semibold text-label-3">Kategori</div>
+              {CATEGORIES.map((cat) => {
+                const aktif = activeCategory === cat && !hanyaPin;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => { setActiveCategory(cat); setHanyaPin(false); }}
+                    className={cx("flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-body transition-colors", aktif ? "bg-tint/[0.16]" : "hover:bg-fill/70")}
+                  >
+                    <span className="min-w-0 flex-1 truncate text-label">{cat === "Semua" ? "Semua media" : cat}</span>
+                    <span className="text-callout tabular-nums text-label-2">{jumlahKat(cat)}</span>
+                  </button>
+                );
+              })}
+              <div className="px-2 pb-1 pt-3 text-caption font-semibold text-label-3">Koleksi</div>
+              <button
+                type="button"
+                onClick={() => { setHanyaPin((v) => !v); setActiveCategory("Semua"); }}
+                className={cx("flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-body transition-colors", hanyaPin ? "bg-tint/[0.16]" : "hover:bg-fill/70")}
+              >
+                <Bookmark className="h-3.5 w-3.5 text-warning" />
+                <span className="min-w-0 flex-1 truncate text-label">Disematkan</span>
+                <span className="text-callout tabular-nums text-label-2">{ratioScopedMedia.filter((m) => m.pinned).length}</span>
+              </button>
+            </aside>
+
+            <main className="min-w-0 flex-1 overflow-y-auto p-4" onClick={() => setPilihId(null)}>
+              {loading ? memuat : tampilMedia.length === 0 ? kosongGaleri : (
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-3">
+                  {tampilMedia.map((item) => (
+                    <ContextMenu key={item.id} items={() => menuMedia(item)} label={item.title}>
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); setPilihId(item.id); }}
+                        onDoubleClick={() => setPreviewId(item.id)}
+                        onContextMenu={() => setPilihId(item.id)}
+                        onMouseEnter={() => prefetchMediaBlob(item)}
+                        aria-pressed={pilihId === item.id}
+                        className="group w-full text-left outline-none"
+                      >
+                        <div className={cx("relative w-full overflow-hidden rounded-[8px] bg-black ring-1 ring-black/10 transition dark:ring-white/10", aspekGrid(item), pilihId === item.id && "ring-[3px] ring-tint dark:ring-tint")}>
+                          {gambarMedia(item)}
+                        </div>
+                        <div className={cx("mx-auto mt-1 w-fit max-w-full truncate rounded px-1.5 text-callout", pilihId === item.id ? "bg-tint text-white" : "text-label")}>{item.title}</div>
+                        <div className="truncate text-center text-caption text-label-2">{labelFormatRasio(item.aspectRatio)} · {formatTimeAgo(item.createdAt)}</div>
+                      </button>
+                    </ContextMenu>
+                  ))}
+                </div>
+              )}
+            </main>
+
+            <aside className="flex w-[300px] shrink-0 flex-col border-l border-sep apple-bar" aria-label="Info media">
+              {dipilih ? (
+                <>
+                  <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
+                    <button type="button" onClick={() => setPreviewId(dipilih.id)} className={cx("relative mx-auto block max-h-[300px] w-full overflow-hidden rounded-[8px] bg-black ring-1 ring-edge", kelasAspekPoster(dipilih.aspectRatio), dipilih.aspectRatio === "9:16" && "w-auto")} aria-label="Pratinjau penuh">
+                      {gambarMedia(dipilih)}
+                    </button>
+                    <div>
+                      <div className="text-headline text-label">{dipilih.title}</div>
+                      <div className="text-callout text-label-2">{dipilih.category}</div>
+                    </div>
+                    <ListGroup>
+                      <ListRow title="Format" value={`${labelFormatRasio(dipilih.aspectRatio)} · ${dipilih.aspectRatio}`} />
+                      <ListRow title="Jenis" value={dipilih.mediaType === "video" ? "Video" : "Gambar"} />
+                      <ListRow title="Diunggah" value={formatTimeAgo(dipilih.createdAt)} />
+                    </ListGroup>
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-caption font-semibold text-label-3">Caption</span>
+                        <button type="button" onClick={() => handleCopyCaption(dipilih.caption)} className="text-callout text-tint hover:underline">Salin</button>
+                      </div>
+                      <p className="whitespace-pre-wrap rounded-md bg-fill/60 p-2 text-callout text-label">{dipilih.caption || "Belum ada caption"}</p>
+                    </div>
+                  </div>
+                  <div className="shrink-0 space-y-2 border-t border-sep p-3">
+                    <Button variant="filled" size="md" block icon={<Share />} onClick={() => handleShareClick(dipilih)} className="desk:w-full">Bagikan</Button>
+                    <div className="flex flex-wrap gap-1.5">
+                      <Button variant="gray" size="sm" icon={<Download />} onClick={() => handleDownloadMedia(dipilih)}>Unduh</Button>
+                      {isSuperAdminOrOwner && (
+                        <>
+                          <Button variant="gray" size="sm" icon={<Pencil />} onClick={() => openEditForm(dipilih)}>Edit</Button>
+                          <IconButton label={dipilih.pinned ? "Lepas sematan" : "Sematkan ke atas"} variant="gray" size="sm" onClick={() => handleTogglePin(dipilih)} className={dipilih.pinned ? "text-warning" : ""}>
+                            <Bookmark className={dipilih.pinned ? "fill-current" : ""} />
+                          </IconButton>
+                          <IconButton label="Hapus media" variant="destructive" size="sm" onClick={() => setDeleteTarget(dipilih)}><Trash2 /></IconButton>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
+                  <Images className="h-8 w-8 text-label-3" />
+                  <p className="text-callout text-label-2">Pilih media untuk melihat info, caption, dan tombol bagikan.</p>
+                  <p className="text-caption text-label-3">Klik dua kali atau Spasi untuk pratinjau penuh · klik kanan untuk menu</p>
+                </div>
+              )}
+            </aside>
+          </div>
+        </div>
+        {lapisan}
+      </div>,
+      document.body
+    );
+  }
+
+  /* ═════════ HP & tablet (iOS Photos) ═════════ */
+  return createPortal(
+    <div className="fixed inset-0 z-[100] flex items-center justify-center font-sans md:p-4 lg:p-6" role="dialog" aria-modal="true" aria-label="Galeri">
+      <div className={cx("absolute inset-0 bg-black/45 backdrop-blur-md dark:bg-black/75", MOTION.backdrop)} onClick={onClose} aria-hidden />
+      <div className={cx("relative z-10 flex h-full w-full flex-col overflow-hidden apple-canvas shadow-float md:h-[min(92vh,880px)] md:max-w-5xl md:rounded-[34px] md:ring-1 md:ring-edge", MOTION.sheet)}>
+        <header className="relative z-20 box-content flex h-[52px] shrink-0 items-center justify-between border-b border-sep px-2 pt-[env(safe-area-inset-top)] apple-bar">
+          <Button variant="plain" size="md" onClick={onClose} className="text-tint">Tutup</Button>
+          <div className="pointer-events-none absolute left-1/2 -translate-x-1/2 text-center">
+            <h2 className="text-headline leading-tight text-label">Galeri</h2>
+            <p className="text-caption2 tabular-nums text-label-2">{loading ? "Menyinkronkan…" : `${tampilMedia.length} konten`}</p>
+          </div>
+          {isSuperAdminOrOwner ? (
+            <MenuButton
+              label="Tambah media"
+              className="mr-1 h-9 w-9 bg-transparent text-tint"
+              items={[
+                { label: "Tambah media", icon: <Plus />, onSelect: openAddForm },
+                ...(mediaList.length === 0 && !loading ? [{ label: "Muat template awal", icon: <Sparkles />, onSelect: () => setConfirmSeedOpen(true) }] : []),
+              ]}
+            >
+              <Plus />
+            </MenuButton>
+          ) : (
+            <span className="w-11" />
+          )}
+        </header>
+
+        <div className="relative z-10 shrink-0 space-y-2.5 border-b border-sep px-4 pb-2.5 pt-2 apple-bar">
+          <SearchField value={searchQuery} onChange={setSearchQuery} placeholder="Cari judul, game, atau promo" />
+          <div className="-mx-4 flex items-center gap-1.5 overflow-x-auto px-4 no-scrollbar">
+            <PopUpButton<RatioFilter> label="Rasio" value={activeRatio} options={opsiRasio} onChange={setActiveRatio} className="bg-surface ring-1 ring-edge" />
+            <span className="mx-0.5 h-5 w-px shrink-0 bg-sep" aria-hidden />
+            {CATEGORIES.map((cat) => {
+              const aktif = activeCategory === cat && !hanyaPin;
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => { setActiveCategory(cat); setHanyaPin(false); }}
+                  aria-pressed={aktif}
+                  className={cx("inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-footnote font-semibold transition active:scale-95", aktif ? "bg-action text-action-label" : "bg-surface text-label-2 ring-1 ring-edge")}
+                >
+                  {cat}
+                  <span className={cx("tabular-nums", aktif ? "opacity-70" : "text-label-3")}>{jumlahKat(cat)}</span>
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => { setHanyaPin((v) => !v); setActiveCategory("Semua"); }}
+              aria-pressed={hanyaPin}
+              className={cx("inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 text-footnote font-semibold transition active:scale-95", hanyaPin ? "bg-action text-action-label" : "bg-surface text-label-2 ring-1 ring-edge")}
+            >
+              <Bookmark className="h-3.5 w-3.5" /> Disematkan
+            </button>
+          </div>
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto px-1 pb-10 pt-1 scrollbar-ios">
+          {loading ? memuat : tampilMedia.length === 0 ? <div className="px-3">{kosongGaleri}</div> : (
+            <div className="grid grid-cols-3 gap-1 min-[600px]:grid-cols-4 md:grid-cols-5">
+              {tampilMedia.map((item) => (
+                <ContextMenu key={item.id} items={() => menuMedia(item)} label={item.title}>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewId(item.id)}
+                    onTouchStart={() => prefetchMediaBlob(item)}
+                    aria-label={`Buka ${item.title}`}
+                    className="block w-full text-left outline-none focus-visible:ring-2 focus-visible:ring-tint"
+                  >
+                    <div className={cx("relative w-full overflow-hidden rounded-[4px] bg-black", aspekGrid(item))}>{gambarMedia(item)}</div>
+                    <div className="truncate px-1 pb-1.5 pt-1 text-caption font-medium text-label">{item.title}</div>
+                  </button>
+                </ContextMenu>
+              ))}
+            </div>
+          )}
+          {!loading && tampilMedia.length > 0 && (
+            <p className="pb-4 pt-3 text-center text-caption text-label-3">Ketuk untuk pratinjau &amp; bagikan · tekan lama untuk menu</p>
+          )}
+        </div>
+      </div>
+      {lapisan}
     </div>,
     document.body
   );

@@ -114,19 +114,19 @@ export default function MediaPreviewModal({
       {/* Container Split Sheet (Mobile: Bottom Sheet, Desktop: Floating iOS 27 Split Window) */}
       <div
         className={cx(
-          "relative z-10 w-full max-w-5xl max-h-[94vh] md:h-[min(88vh,740px)] flex flex-col md:flex-row overflow-hidden rounded-t-sheet sm:rounded-[34px] shadow-float ring-1 ring-white/25 dark:ring-white/[0.14] border border-white/20 dark:border-white/[0.10] bg-[#0B0B0D]",
+          "relative z-10 w-full max-w-5xl max-h-[94vh] md:h-[min(88vh,740px)] flex flex-col md:flex-row overflow-hidden rounded-t-sheet sm:rounded-[34px] shadow-float ring-1 ring-white/25 dark:ring-white/[0.14] border border-white/20 dark:border-white/[0.10] bg-black",
           MOTION.sheet
         )}
       >
         {/* Mobile grabber */}
-        <div className="flex justify-center pt-2 pb-1 bg-[#0B0B0D] md:hidden shrink-0" aria-hidden>
+        <div className="flex justify-center pt-2 pb-1 bg-black md:hidden shrink-0" aria-hidden>
           <div className="h-[5px] w-9 rounded-full bg-white/30" />
         </div>
 
         {/* ============================================================
             LEFT / TOP: STAGE PREVIEW STORY IPHONE (APPLE PRODUCT BEZEL)
             ============================================================ */}
-        <div className="relative md:flex-1 bg-[#09090B] flex items-center justify-center px-4 py-3.5 sm:py-5 md:p-6 overflow-hidden shrink-0 md:shrink select-none">
+        <div className="relative md:flex-1 bg-black flex items-center justify-center px-4 py-3.5 sm:py-5 md:p-6 overflow-hidden shrink-0 md:shrink select-none">
           {/* Ambient soft glow di belakang HP iPhone */}
           <div
             aria-hidden
@@ -178,7 +178,7 @@ export default function MediaPreviewModal({
           )}
 
           {/* Frame HP iPhone Story Preview (proporsional penuh tanpa terpotong di HP maupun Desktop) */}
-          <div className="relative z-10 w-[196px] sm:w-[236px] md:w-auto md:h-full md:max-h-[620px] aspect-[9/16] rounded-[34px] sm:rounded-[38px] overflow-hidden ring-[4px] ring-white/15 border border-white/15 shadow-[0_24px_60px_rgba(0,0,0,0.78)] bg-[#121214] flex flex-col justify-between">
+          <div className="relative z-10 w-[196px] sm:w-[236px] md:w-auto md:h-full md:max-h-[620px] aspect-[9/16] rounded-[34px] sm:rounded-[38px] overflow-hidden ring-[4px] ring-white/15 border border-white/15 shadow-[0_24px_60px_rgba(0,0,0,0.78)] bg-black flex flex-col justify-between">
             {/* Media di dalam layar iPhone */}
             {isVideo ? (
               <video
@@ -200,7 +200,7 @@ export default function MediaPreviewModal({
                 alt={item.title}
                 className={cx(
                   "absolute inset-0 w-full h-full",
-                  isPortraitStory ? "object-cover" : "object-contain bg-[#121214]"
+                  isPortraitStory ? "object-cover" : "object-contain bg-black"
                 )}
               />
             )}
@@ -220,7 +220,7 @@ export default function MediaPreviewModal({
 
               {/* Story Profile Header */}
               <div className="flex items-center gap-1.5 sm:gap-2 text-white">
-                <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-gradient-to-tr from-[#FF2D55] to-[#6155F5] flex items-center justify-center text-[9px] sm:text-[10px] font-bold border border-white/40 shrink-0 shadow-sm">
+                <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-tint flex items-center justify-center text-[9px] sm:text-[10px] font-bold border border-white/40 shrink-0 shadow-sm">
                   UG
                 </div>
                 <div className="min-w-0">
@@ -320,7 +320,7 @@ export default function MediaPreviewModal({
             <button
               type="button"
               onClick={() => onShare(item)}
-              className="w-full h-11 sm:h-12 flex items-center justify-center gap-2 rounded-full bg-[#34C759] dark:bg-[#30D158] hover:brightness-[0.96] active:scale-[0.985] text-white font-semibold text-subhead shadow-[0_2px_10px_rgba(52,199,89,0.28),inset_0_1px_0_rgba(255,255,255,0.35)] transition"
+              className="w-full h-11 sm:h-12 flex items-center justify-center gap-2 rounded-full bg-action text-action-label hover:opacity-85 active:scale-[0.985] font-semibold text-subhead shadow-card transition desk:h-8 desk:rounded-md desk:text-body desk:font-medium"
             >
               <Share className="w-4 h-4 stroke-[2.2]" />
               <span>Bagikan ke Story &amp; Chat</span>

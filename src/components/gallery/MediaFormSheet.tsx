@@ -436,11 +436,11 @@ export default function MediaFormSheet({
 
               {hasPreview ? (
                 <div className="flex items-center gap-3.5">
-                  <div className="relative w-16 h-20 rounded-[12px] overflow-hidden bg-[#121214] shrink-0 ring-1 ring-edge flex items-center justify-center">
+                  <div className="relative w-16 h-20 rounded-[12px] overflow-hidden bg-black shrink-0 ring-1 ring-edge flex items-center justify-center">
                     {previewSrc ? (
                       <img src={previewSrc} alt="Pratinjau media" className="w-full h-full object-cover" />
                     ) : (
-                      <div className="w-full h-full flex flex-col items-center justify-center bg-[#CB30E0]/25 text-[#E580FF] p-1 text-center">
+                      <div className="w-full h-full flex flex-col items-center justify-center bg-black/60 text-white/80 p-1 text-center">
                         <Film className="w-5 h-5 mb-0.5" />
                         <span className="text-[10px] font-semibold">Video</span>
                       </div>
@@ -513,7 +513,7 @@ export default function MediaFormSheet({
                 </div>
 
                 <div className="flex items-center gap-3">
-                  <div className="w-14 h-16 rounded-[10px] overflow-hidden bg-[#121214] shrink-0 ring-1 ring-edge flex items-center justify-center">
+                  <div className="w-14 h-16 rounded-[10px] overflow-hidden bg-black shrink-0 ring-1 ring-edge flex items-center justify-center">
                     {thumbPreviewUrl ? (
                       <img src={thumbPreviewUrl} alt="Cover video" className="w-full h-full object-cover" />
                     ) : (
