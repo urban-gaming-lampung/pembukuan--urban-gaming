@@ -10,6 +10,7 @@ import HalamanRekrutmen from "./HalamanRekrutmen";
 import AnalitikUsaha from "./AnalitikUsaha";
 import InputTransaksi from "./InputTransaksi";
 import Filter from "./Filter";
+import { DaftarLog, DaftarRequest } from "./RequestLog";
 import AnalitikKeseluruhan from "./AnalitikKeseluruhan";
 import AnalitikRental, { type RekomendasiRental } from "./AnalitikRental";
 import { bisnisOf, catatLogPembukuan, JenisTransaksi, pemasukanRental, pengeluaranAdminRental, periodRange, ringkasPembukuan, saringPeriode, useTransaksiOwner } from "../lib/keuangan";
@@ -1137,378 +1138,9 @@ const PageOwner: React.FC<PageOwnerProps> = ({
               <TabPegawai history={history} isOwner={true} />
             </div>
           ) : bagian === "LOG" ? (
-            <div className="space-y-4 animate-in fade-in slide-in-from-bottom-2 duration-300">
-              <Card title="Log aktivitas pegawai" icon={<Terminal />} iconColor="gray">
-                {/* Filter Controls */}
-                <div className="mb-4 grid grid-cols-1 gap-3 border-b border-sep pb-4 sm:grid-cols-2">
-                  <div className="flex flex-col gap-1.5">
-                    <label className="text-caption font-semibold uppercase tracking-wide text-label-3">Filter operator</label>
-                    <select
-                      value={filterEmail}
-                      onChange={(e) => setFilterEmail(e.target.value)}
-                      className="min-h-[44px] w-full rounded-control bg-surface-2 px-3 py-2 text-[16px] sm:text-callout font-medium text-label ring-1 ring-edge outline-none focus:ring-2 focus:ring-tint"
-                    >
-                      <option value="Semua">Semua operator (Admin/Owner)</option>
-                      {adminEmails.map(email => (
-                        <option key={email} value={email}>{email}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <label className="text-caption font-semibold uppercase tracking-wide text-label-3">Filter aksi</label>
-                    <select
-                      value={filterAction}
-                      onChange={(e) => setFilterAction(e.target.value)}
-                      className="min-h-[44px] w-full rounded-control bg-surface-2 px-3 py-2 text-[16px] sm:text-callout font-medium text-label ring-1 ring-edge outline-none focus:ring-2 focus:ring-tint"
-                    >
-                      <option value="Semua">Semua aktivitas</option>
-                      <option value="CREATE">CREATE / Tambah</option>
-                      <option value="UPDATE">UPDATE / Edit</option>
-                      <option value="DELETE">DELETE / Hapus</option>
-                    </select>
-                  </div>
-                </div>
-
-                {/* Log Output */}
-                {loadingLogs ? (
-                  <div className="py-10 text-center text-subhead text-label-2">
-                    Memuat log aktivitas…
-                  </div>
-                ) : groupedLogs.length === 0 ? (
-                  <EmptyState icon={<Terminal />} title="Belum ada log aktivitas">
-                    Tidak ada aktivitas yang cocok dengan filter yang dipilih.
-                  </EmptyState>
-                ) : (
-                  <div className="space-y-3">
-                    {groupedLogs.map(monthGroup => {
-                      const isMonthExpanded = expandedMonths.includes(monthGroup.key);
-                      return (
-                        <div key={monthGroup.key} className="overflow-hidden rounded-tile apple-tile ring-1 ring-edge">
-                          <button
-                            type="button"
-                            onClick={() => toggleMonth(monthGroup.key)}
-                            aria-expanded={isMonthExpanded}
-                            className="flex min-h-[44px] w-full items-center justify-between gap-2 px-4 py-3 text-left transition-colors hover:bg-fill/40"
-                          >
-                            <div className="flex items-center gap-2">
-                              <ChevronRight className={`h-4 w-4 text-label-3 transition-transform duration-200 ${isMonthExpanded ? "rotate-90" : ""}`} />
-                              <span className="text-subhead font-semibold text-label">{monthGroup.key}</span>
-                            </div>
-                            <Pill>{monthGroup.weeks.length} minggu</Pill>
-                          </button>
-
-                          {isMonthExpanded && (
-                            <div className="space-y-2.5 border-t border-sep bg-surface/60 p-3">
-                              {monthGroup.weeks.map(weekGroup => {
-                                const isWeekExpanded = expandedWeeks.includes(weekGroup.key);
-                                return (
-                                  <div key={weekGroup.key} className="overflow-hidden rounded-control bg-surface ring-1 ring-edge">
-                                    <button
-                                      type="button"
-                                      onClick={() => toggleWeek(weekGroup.key)}
-                                      aria-expanded={isWeekExpanded}
-                                      className="flex min-h-[44px] w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left transition-colors hover:bg-fill/40"
-                                    >
-                                      <div className="flex items-center gap-2">
-                                        <ChevronRight className={`h-3.5 w-3.5 text-label-3 transition-transform duration-200 ${isWeekExpanded ? "rotate-90" : ""}`} />
-                                        <span className="text-footnote font-semibold text-tint">{weekGroup.weekLabel}</span>
-                                      </div>
-                                      <Pill>{weekGroup.days.length} hari</Pill>
-                                    </button>
-
-                                    {isWeekExpanded && (
-                                      <div className="space-y-2 border-t border-sep bg-surface-2 p-2.5">
-                                        {weekGroup.days.map(dayGroup => {
-                                          const isDayExpanded = expandedDays.includes(dayGroup.key);
-                                          return (
-                                            <div key={dayGroup.key} className="overflow-hidden rounded-control bg-surface ring-1 ring-edge">
-                                              <button
-                                                type="button"
-                                                onClick={() => toggleDay(dayGroup.key)}
-                                                aria-expanded={isDayExpanded}
-                                                className="flex min-h-[44px] w-full items-center justify-between gap-2 px-3 py-2 text-left transition-colors hover:bg-fill/40"
-                                              >
-                                                <div className="flex items-center gap-2">
-                                                  <ChevronRight className={`h-3.5 w-3.5 text-label-3 transition-transform duration-200 ${isDayExpanded ? "rotate-90" : ""}`} />
-                                                  <span className="text-footnote font-semibold text-label">{dayGroup.dayLabel}</span>
-                                                </div>
-                                                <Pill>{dayGroup.logs.length} log</Pill>
-                                              </button>
-
-                                              {isDayExpanded && (
-                                                <div className="space-y-2 border-t border-sep bg-surface-2 p-2.5">
-                                                  {dayGroup.logs.map(log => {
-                                                    const isDetailsExpanded = expandedLogDetails.includes(log.id);
-                                                    const actionTone = log.action === "UPDATE" ? "warning" : log.action === "DELETE" ? "negative" : "positive";
-                                                    const actionLabel = log.action === "UPDATE" ? "Edit" : log.action === "DELETE" ? "Hapus" : "Tambah";
-
-                                                    return (
-                                                      <div key={log.id} className="rounded-control bg-surface p-3 ring-1 ring-edge">
-                                                        <div className="flex flex-col justify-between gap-2.5 sm:flex-row sm:items-center">
-                                                          <div className="flex flex-wrap items-center gap-2 text-footnote">
-                                                            <span className="font-mono text-caption text-label-3">{formatLogTime(log.timestamp)}</span>
-                                                            <Pill tone={actionTone}>{actionLabel}</Pill>
-                                                            <span className="font-semibold text-tint">{log.email}</span>
-                                                            <span className="text-label-2">mengubah pembukuan</span>
-                                                            <span className="font-medium text-label">{log.targetDay}, {log.targetDate}</span>
-                                                          </div>
-                                                          <Button
-                                                            type="button"
-                                                            variant="gray"
-                                                            size="sm"
-                                                            onClick={() => toggleLogDetails(log.id)}
-                                                            className="self-start sm:self-auto"
-                                                          >
-                                                            {isDetailsExpanded ? "Tutup detail" : "Lihat detail"}
-                                                          </Button>
-                                                        </div>
-
-                                                        {isDetailsExpanded && (
-                                                          <div className="mt-3 max-w-sm space-y-1.5 rounded-control bg-surface-2 p-3 text-footnote ring-1 ring-edge animate-in fade-in slide-in-from-top-1 duration-200">
-                                                            <div className="flex items-center justify-between gap-4">
-                                                              <span className="text-label-2">Total pendapatan</span>
-                                                              <Amount value={log.details?.totalIncome || 0} className="font-semibold text-label" />
-                                                            </div>
-                                                            <div className="flex items-center justify-between gap-4">
-                                                              <span className="text-label-2">Cash</span>
-                                                              <Amount value={log.details?.totalCash || 0} className="font-semibold text-label" />
-                                                            </div>
-                                                            <div className="flex items-center justify-between gap-4">
-                                                              <span className="text-label-2">Transfer</span>
-                                                              <Amount value={log.details?.totalTransfer || 0} className="font-semibold text-label" />
-                                                            </div>
-                                                            <div className="flex items-center justify-between gap-4 border-t border-sep pt-1.5">
-                                                              <span className="text-label-2">Pengeluaran</span>
-                                                              <Amount value={log.details?.totalPengeluaran || 0} className="font-semibold text-negative" />
-                                                            </div>
-                                                          </div>
-                                                        )}
-                                                      </div>
-                                                    );
-                                                  })}
-                                                </div>
-                                              )}
-                                            </div>
-                                          );
-                                        })}
-                                      </div>
-                                    )}
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </Card>
-            </div>
+            <DaftarLog logs={logs} loading={loadingLogs} />
           ) : (
-            <div className="space-y-6 animate-in fade-in duration-200">
-              <Card title="Permintaan edit karyawan" subtitle="Pembukuan harian & perubahan / pembatalan booking" icon={<ClipboardEdit />} iconColor="orange">
-                {loadingRequests ? (
-                  <div className="flex items-center justify-center py-10">
-                    <div className="h-7 w-7 animate-spin rounded-full border-2 border-sep border-t-tint" />
-                  </div>
-                ) : editRequests.length === 0 ? (
-                  <EmptyState icon={<AlertCircle />} title="Tidak ada permintaan edit">
-                    Belum ada request edit pembukuan atau booking dari pegawai.
-                  </EmptyState>
-                ) : (
-                  <div className="grid gap-4">
-                    {editRequests.map((req) => {
-                      const isPending = req.status === "pending";
-                      const isApproved = req.status === "approved";
-                      const isBookingEdit = req.requestType === "BOOKING_EDIT";
-                      const isBookingCancel = req.requestType === "BOOKING_CANCEL";
-                      const isBooking = isBookingEdit || isBookingCancel;
-
-                      const origB = req.originalBooking || {};
-                      const propB = req.proposedBooking || {};
-                      const jadwalOrigMs = isBooking ? mulaiBooking(origB) : null;
-                      const jadwalPropMs = isBookingEdit ? mulaiBooking(propB) : null;
-
-                      const orig = isBooking ? null : ringkasPembukuan(req.originalData);
-                      const prop = isBooking ? null : ringkasPembukuan(req.proposedData);
-                      const summaryMetrics =
-                        orig && prop
-                          ? [
-                              { label: "Pendapatan kotor", o: orig.income, p: prop.income },
-                              { label: "Total cash", o: orig.cash, p: prop.cash },
-                              { label: "Total transfer", o: orig.transfer, p: prop.transfer },
-                              { label: "Pengeluaran", o: orig.expense, p: prop.expense },
-                            ]
-                          : [];
-
-                      const bookingSummary = isBookingEdit
-                        ? [
-                            { label: "Penyewa", o: origB.nama || "-", p: propB.nama || "-" },
-                            {
-                              label: "Unit & durasi",
-                              o: `${origB.jenisPS || "-"} · ${labelLamaBooking(origB).toLowerCase() || "-"}`,
-                              p: `${propB.jenisPS || "-"} · ${labelLamaBooking(propB).toLowerCase() || "-"}`,
-                            },
-                            {
-                              label: "Jadwal ambil",
-                              o: jadwalOrigMs !== null ? fmtWaktu(jadwalOrigMs) : `${origB.tanggal || "-"} ${origB.jam || ""}`,
-                              p: jadwalPropMs !== null ? fmtWaktu(jadwalPropMs) : `${propB.tanggal || "-"} ${propB.jam || ""}`,
-                            },
-                            {
-                              label: "DP",
-                              o: origB.dp?.nominal ? rupiah(origB.dp.nominal) : "Belum DP",
-                              p: propB.dp?.nominal ? rupiah(propB.dp.nominal) : "Belum DP",
-                            },
-                          ]
-                        : [];
-
-                      const nasibDpCancel = propB?.batal?.dp;
-
-                      return (
-                        <div key={req.id} className="space-y-3 rounded-tile apple-tile p-4 ring-1 ring-edge">
-                          <div className="flex flex-col justify-between gap-2.5 border-b border-sep pb-3 sm:flex-row sm:items-center">
-                            <div>
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="text-subhead font-bold text-label">{req.requestedBy}</span>
-                                <Pill tone={isBookingCancel ? "negative" : isBookingEdit ? "warning" : "tint"}>
-                                  {isBookingCancel ? "Batal Booking" : isBookingEdit ? "Ubah Booking" : "Pembukuan"}
-                                </Pill>
-                                <Pill tone={isPending ? "warning" : isApproved ? "positive" : "negative"}>
-                                  {isPending ? "Menunggu" : isApproved ? "Disetujui" : "Ditolak"}
-                                </Pill>
-                              </div>
-                              <p className="mt-1 text-caption text-label-3">
-                                Dikirim: {new Date(req.requestedAt).toLocaleString("id-ID")}
-                              </p>
-                            </div>
-                            <div className="text-left sm:text-right">
-                              <Eyebrow>{isBooking ? "Target booking" : "Target pembukuan"}</Eyebrow>
-                              <span className="mt-0.5 block text-subhead font-semibold text-label">
-                                {isBooking
-                                  ? `${origB.nama || "Booking"} · ${origB.jenisPS || "-"}`
-                                  : `${req.hari}, ${req.tanggal}`}
-                              </span>
-                            </div>
-                          </div>
-
-                          {/* Quick Comparison Card */}
-                          {isBookingCancel ? (
-                            <div className="space-y-2.5">
-                              <Notice tone="negative">
-                                <div className="space-y-0.5">
-                                  <div className="font-semibold">Pengajuan pembatalan booking</div>
-                                  <div>Alasan: {req.alasan || propB?.batal?.alasan || "-"}</div>
-                                  {origB.dp?.nominal > 0 && (
-                                    <div>
-                                      DP {rupiah(origB.dp.nominal)} diajukan:{" "}
-                                      <strong>{nasibDpCancel === "HANGUS" ? "Hangus (masuk pemasukan)" : "Dikembalikan"}</strong>
-                                    </div>
-                                  )}
-                                </div>
-                              </Notice>
-                              <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4">
-                                <div className="space-y-0.5 rounded-control bg-surface p-3 ring-1 ring-edge">
-                                  <Eyebrow>Penyewa</Eyebrow>
-                                  <span className="block truncate text-subhead font-semibold text-label">{origB.nama || "-"}</span>
-                                </div>
-                                <div className="space-y-0.5 rounded-control bg-surface p-3 ring-1 ring-edge">
-                                  <Eyebrow>Unit & durasi</Eyebrow>
-                                  <span className="block truncate text-subhead font-semibold text-label">
-                                    {origB.jenisPS || "-"} · {labelLamaBooking(origB).toLowerCase() || "-"}
-                                  </span>
-                                </div>
-                                <div className="space-y-0.5 rounded-control bg-surface p-3 ring-1 ring-edge">
-                                  <Eyebrow>Jadwal ambil</Eyebrow>
-                                  <span className="block truncate text-subhead font-semibold text-label tabular-nums">
-                                    {jadwalOrigMs !== null ? fmtWaktu(jadwalOrigMs) : origB.tanggal || "-"}
-                                  </span>
-                                </div>
-                                <div className="space-y-0.5 rounded-control bg-surface p-3 ring-1 ring-edge">
-                                  <Eyebrow>DP</Eyebrow>
-                                  <span className="block truncate text-subhead font-semibold text-label tabular-nums">
-                                    {origB.dp?.nominal ? rupiah(origB.dp.nominal) : "Belum DP"}
-                                  </span>
-                                </div>
-                              </div>
-                            </div>
-                          ) : isBookingEdit ? (
-                            <div className="space-y-2.5">
-                              {req.alasan && (
-                                <p className="text-footnote text-label-2">
-                                  Alasan: <span className="font-medium text-label">{req.alasan}</span>
-                                </p>
-                              )}
-                              <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4">
-                                {bookingSummary.map((m) => (
-                                  <div key={m.label} className="space-y-1 rounded-control bg-surface p-3 ring-1 ring-edge">
-                                    <Eyebrow>{m.label}</Eyebrow>
-                                    {m.p !== m.o && (
-                                      <span className="block truncate text-caption text-label-3 line-through">{m.o}</span>
-                                    )}
-                                    <span className={`block truncate text-subhead font-bold ${m.p !== m.o ? "text-tint" : "text-label"}`}>
-                                      {m.p}
-                                    </span>
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-                          ) : (
-                            <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4">
-                              {summaryMetrics.map((m) => (
-                                <div key={m.label} className="space-y-1 rounded-control bg-surface p-3 ring-1 ring-edge">
-                                  <Eyebrow>{m.label}</Eyebrow>
-                                  <span className="block text-caption tabular-nums text-label-3 line-through">{rupiah(m.o)}</span>
-                                  <span className={`block text-subhead font-bold tabular-nums ${m.p !== m.o ? "text-tint" : "text-label"}`}>
-                                    {rupiah(m.p)}
-                                  </span>
-                                </div>
-                              ))}
-                            </div>
-                          )}
-
-                          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-sep pt-3">
-                            <Button
-                              type="button"
-                              variant="gray"
-                              size="sm"
-                              icon={<Activity />}
-                              onClick={() => setSelectedRequest(req)}
-                              className="min-h-[44px] sm:min-h-[36px]"
-                            >
-                              {isBookingCancel ? "Lihat detail" : "Bandingkan detail"}
-                            </Button>
-
-                            {isPending && (
-                              <div className="flex items-center gap-2">
-                                <Button
-                                  type="button"
-                                  variant="destructive"
-                                  size="sm"
-                                  onClick={() => handleRejectRequest(req)}
-                                  className="min-h-[44px] sm:min-h-[36px]"
-                                >
-                                  Tolak
-                                </Button>
-                                <Button
-                                  type="button"
-                                  variant="filled"
-                                  size="sm"
-                                  onClick={() => handleApproveRequest(req)}
-                                  className="min-h-[44px] sm:min-h-[36px]"
-                                >
-                                  ACC
-                                </Button>
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </Card>
-            </div>
+            <DaftarRequest requests={editRequests} loading={loadingRequests} onBandingkan={setSelectedRequest} onAcc={handleApproveRequest} onTolak={handleRejectRequest} />
           )}
         </div>
       )}
@@ -1746,15 +1378,27 @@ const PageOwner: React.FC<PageOwnerProps> = ({
                   {infoFields.map((f, i) => (
                     <div key={f.label} className={`flex flex-col ${i === 4 ? "col-span-2 sm:col-span-1" : ""}`}>
                       <span className="text-caption text-label-3">{f.label}</span>
-                      <span className="truncate text-footnote text-negative line-through">{f.o || "-"}</span>
-                      <span className="truncate text-footnote font-semibold text-positive">{f.p || "-"}</span>
+                      {String(f.o ?? "") !== String(f.p ?? "") ? (
+                        <>
+                          <span className="truncate text-footnote text-negative line-through">{f.o || "-"}</span>
+                          <span className="truncate text-footnote font-semibold text-positive">{f.p || "-"}</span>
+                        </>
+                      ) : (
+                        <span className="truncate text-footnote text-label">{f.p || "-"}</span>
+                      )}
                     </div>
                   ))}
                 </div>
                 <div className="border-t border-sep pt-2.5">
                   <span className="text-caption text-label-3">Catatan</span>
-                  <p className="text-footnote text-negative line-through">{req.originalData?.catatan || "-"}</p>
-                  <p className="text-footnote font-medium text-positive">{req.proposedData?.catatan || "-"}</p>
+                  {(req.originalData?.catatan || "") !== (req.proposedData?.catatan || "") ? (
+                    <>
+                      <p className="text-footnote text-negative line-through">{req.originalData?.catatan || "-"}</p>
+                      <p className="text-footnote font-medium text-positive">{req.proposedData?.catatan || "-"}</p>
+                    </>
+                  ) : (
+                    <p className="text-footnote text-label">{req.proposedData?.catatan || "-"}</p>
+                  )}
                 </div>
               </div>
 
@@ -1813,13 +1457,13 @@ const PageOwner: React.FC<PageOwnerProps> = ({
                       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                         {/* Original Column */}
                         <div className={`rounded-tile p-3 ring-1 ${isIdentical ? "bg-surface-2 ring-edge" : "bg-negative/5 ring-negative/25"}`}>
-                          <Eyebrow>Original</Eyebrow>
+                          <Eyebrow>Sebelum</Eyebrow>
                           {originalRows.length === 0 ? (
                             <p className="mt-1.5 text-footnote italic text-label-3">Tidak ada transaksi</p>
                           ) : (
                             <div className="mt-1.5 divide-y divide-sep">
                               {originalRows.map((row, rIdx) => (
-                                <div key={rIdx} className="truncate py-1 text-footnote text-label-2 line-through">
+                                <div key={rIdx} className={`truncate py-1 text-footnote text-label-2 ${isIdentical ? "" : "line-through"}`}>
                                   {rIdx + 1}. {renderRow(row)}
                                 </div>
                               ))}
@@ -1829,7 +1473,7 @@ const PageOwner: React.FC<PageOwnerProps> = ({
 
                         {/* Proposed Column */}
                         <div className={`rounded-tile p-3 ring-1 ${isIdentical ? "bg-surface-2 ring-edge" : "bg-positive/5 ring-positive/25"}`}>
-                          <Eyebrow>Usulan edit</Eyebrow>
+                          <Eyebrow>Sesudah (usulan)</Eyebrow>
                           {proposedRows.length === 0 ? (
                             <p className="mt-1.5 text-footnote italic text-label-3">Tidak ada transaksi</p>
                           ) : (
