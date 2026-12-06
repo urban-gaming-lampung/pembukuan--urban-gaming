@@ -127,12 +127,19 @@ export default function Header({
 
     // Ukur di frame yang sama (bukan ditunda 320ms) — konten tidak lagi "melompat" belakangan saat header berubah tinggi
     measureRef.current = measure;
-    const ro = new ResizeObserver(() => measure());
+    // Saat header menyusut/membesar (animasi gulir) jangan ukur tiap frame — tunggu animasi selesai.
+    // Ganti halaman tetap diukur seketika lewat useLayoutEffect di atas.
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    const ro = new ResizeObserver(() => {
+      clearTimeout(timeoutId);
+      timeoutId = setTimeout(measure, 320);
+    });
 
     ro.observe(el);
 
     return () => {
       ro.disconnect();
+      clearTimeout(timeoutId);
     };
   }, [onHeightChange]);
 
