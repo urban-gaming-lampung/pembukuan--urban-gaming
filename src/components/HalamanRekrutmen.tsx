@@ -1421,7 +1421,7 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
       {subTab === "PESERTA" && (() => {
         const tiles = [
           { key: "SEMUA", title: "Semua", value: stats.total, sub: "pelamar", cls: "text-label" },
-          { key: "SIAP", title: "Siap interview", value: stats.recommend, sub: "rekomendasi", cls: stats.recommend ? "text-positive" : "text-label" },
+          { key: "SIAP", title: "Siap", value: stats.recommend, sub: "siap interview", cls: stats.recommend ? "text-positive" : "text-label" },
           { key: "MENUNGGU", title: "Aktif", value: stats.activeOrPending, sub: "tes / tunggu", cls: "text-tint" },
           { key: "GUGUR", title: "Gugur", value: stats.rejected, sub: "gugur / tolak", cls: stats.rejected ? "text-negative" : "text-label" },
         ];
@@ -1468,10 +1468,10 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
                       value={filterPeserta}
                       onChange={setFilterPeserta}
                       options={[
-                        { key: "SEMUA", label: "Semua", count: stats.total },
-                        { key: "SIAP", label: "Siap", count: stats.recommend },
-                        { key: "MENUNGGU", label: "Aktif", count: stats.activeOrPending },
-                        { key: "GUGUR", label: "Gugur", count: stats.rejected },
+                        { key: "SEMUA", label: "Semua" },
+                        { key: "SIAP", label: "Siap" },
+                        { key: "MENUNGGU", label: "Aktif" },
+                        { key: "GUGUR", label: "Gugur" },
                       ]}
                     />
                   </div>
@@ -2112,7 +2112,7 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
             </div>
 
             <TextAreaField
-              label="Teks Pertanyaan"
+              label="Teks pertanyaan"
               rows={3}
               required
               placeholder="Tulis pertanyaan dengan bahasa yang jelas dan mudah dipahami..."
