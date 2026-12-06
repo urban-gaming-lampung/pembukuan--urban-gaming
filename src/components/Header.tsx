@@ -439,7 +439,7 @@ export default function Header({
               <div className="min-w-0">
                 <h1
                   className={`font-bold tracking-tight text-label truncate transition-[font-size] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
-                    mac ? "text-title3" : scrolled ? "text-headline" : "text-title1"
+                    mac ? "text-title3" : scrolled ? "text-headline" : "text-title2 lg:text-title1"
                   }`}
                 >
                   {sectionTitle || "Pembukuan Digital"}

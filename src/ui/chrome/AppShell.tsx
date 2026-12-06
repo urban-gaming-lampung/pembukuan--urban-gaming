@@ -24,6 +24,7 @@ import { usePlatform } from "../foundations/platform";
 import { InspectorProvider } from "../foundations/inspector";
 import { AKSEN_TILE, type WarnaIkon } from "../foundations/tokens";
 import { IconBadge } from "../surfaces/Card";
+import { Sheet } from "../presentations/Sheet";
 
 /**
  * CHROME — Shell adaptif Apple (iOS Top Bar + Bottom Tab Bar / macOS Sidebar Source List + Header Halaman).
@@ -144,6 +145,7 @@ const MacShell: React.FC<{
       return !v;
     });
 
+  const [pintasan, setPintasan] = useState(false);
   // Shortcut: ⌃⌘S / Ctrl+Alt+S sidebar; ⌘1–9 (Mac) / Alt+1–9 (Windows) pindah menu sidebar
   const semua = sidebarSections.flatMap((s) => s.items);
   useEffect(() => {
@@ -160,6 +162,11 @@ const MacShell: React.FC<{
         toggleInsp();
         return;
       }
+      if ((e.metaKey || e.ctrlKey) && e.key === "/") {
+        e.preventDefault();
+        setPintasan((v) => !v);
+        return;
+      }
       if ((e.metaKey || (e.altKey && !e.ctrlKey)) && /^[1-9]$/.test(e.key)) {
         const item = semua[Number(e.key) - 1];
         if (item) {
@@ -174,8 +181,30 @@ const MacShell: React.FC<{
   }, [semua.map((i) => i.key).join("|"), onSelectKey]);
 
   let nomor = 0;
+  const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+  const daftarPintasan: [string, string][] = [
+    [mac ? "⌘1 – ⌘9" : "Alt+1 – Alt+9", "Pindah menu sidebar (urutan dari atas)"],
+    [mac ? "⌘F" : "Ctrl+F", "Cari di halaman"],
+    [mac ? "⌘S" : "Ctrl+S", "Simpan (pembukuan, form, edit)"],
+    [mac ? "⌘," : "Ctrl+,", "Buka Pengaturan"],
+    [mac ? "⌃⌘S" : "Ctrl+Alt+S", "Tampilkan / sembunyikan sidebar"],
+    [mac ? "⌥⌘I" : "Ctrl+Alt+I", "Tampilkan / sembunyikan panel kanan"],
+    ["↑ ↓  Enter", "Pilih & buka baris tabel"],
+    ["Esc", "Tutup lapisan teratas"],
+    [mac ? "⌘/" : "Ctrl+/", "Daftar pintasan ini"],
+  ];
   return (
     <InspectorProvider value={{ terlihat: inspTerlihat, toggle: toggleInsp }}>
+    <Sheet open={pintasan} onClose={() => setPintasan(false)} title="Pintasan keyboard" size="sm" lekat>
+      <div className="divide-y divide-sep overflow-hidden rounded-[10px] bg-surface ring-1 ring-edge">
+        {daftarPintasan.map(([k, d]) => (
+          <div key={k} className="flex items-center justify-between gap-3 px-3 py-1.5 text-body">
+            <span className="text-label">{d}</span>
+            <kbd className="shrink-0 rounded-md bg-fill px-1.5 py-0.5 font-sans text-caption font-semibold tabular-nums text-label-2">{k}</kbd>
+          </div>
+        ))}
+      </div>
+    </Sheet>
     <div className="flex min-h-screen bg-transparent text-label">
       {!tertutup && (
         <aside aria-label="Navigasi utama" className="sticky top-0 z-20 h-screen w-[248px] shrink-0 select-none p-2 pr-0">
