@@ -55,7 +55,7 @@ const RincianJajanan: React.FC<{
 
   return (
     <TableEditor<RowJajanan>
-      title="2. Rincian Pemasukan Jajanan"
+      title="Pemasukan jajanan"
       columns={["No.", "Jenis Jajanan", "Qty & Jam", "Harga (Rp)", "Cash", "Transfer"]}
       rows={rows}
       setRows={setRows}

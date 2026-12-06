@@ -99,7 +99,7 @@ const RincianSewa: React.FC<{
   return (
     <>
     <TableEditor<RowSewa>
-      title="4. Rincian Pemasukan SEWA PS"
+      title="Pemasukan sewa PS"
       columns={["No.", "Jenis Sewa", "Lama Sewa", "Jam Sewa", "Nama Penyewa", "No. WA Penyewa", "Sudah Bayar?", "Harga (Rp)", "Apakah di antar?", "Siapa Yang antar?", "Cash", "Transfer"]}
       rows={rows}
       setRows={setRows}

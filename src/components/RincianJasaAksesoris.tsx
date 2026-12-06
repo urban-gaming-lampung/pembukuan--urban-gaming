@@ -265,7 +265,7 @@ const RincianJasaAksesoris: React.FC<{
   return (
     <>
       <TableEditor<RowJasaAks>
-        title="3. Rincian Pemasukan Usaha"
+        title="Pemasukan usaha"
         columns={["No.", "Tipe", "Keterangan", "Harga (Rp)", "Cash", "Transfer"]}
         rows={rows}
         setRows={setRows}

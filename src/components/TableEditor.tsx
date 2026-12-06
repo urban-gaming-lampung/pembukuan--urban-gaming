@@ -1,7 +1,7 @@
 import React from "react";
 import { createPortal } from "react-dom";
 import { rupiah, toInt, formatRibuanInput } from "../lib/format";
-import { AKSEN_ONGKIR, AKSEN_TILE, AlertDialog, Amount, Button, Card, ImagePreviewModal, MOTION, Pill, type WarnaIkon } from "../ui";
+import { AKSEN_ONGKIR, AKSEN_TILE, AlertDialog, Amount, Button, Card, ImagePreviewModal, MOTION, Pill, PilihField, TimeField, type WarnaIkon } from "../ui";
 import {
   Clock,
   Plus,
@@ -263,16 +263,18 @@ export const AutoFitSelect: React.FC<AutoFitSelectProps> = ({
   const extraMirrorCls = extractMirrorClasses(className);
 
   if (isMobile) {
+    // iOS: menu pilihan ✓ (pengganti <select> bawaan); event onChange tetap berbentuk sama untuk pemanggil
+    const r = rest as any;
     return (
-      <div className={`relative w-full ${containerClassName}`}>
-        <select
-          value={value}
-          className={`w-full ${TABLE_INPUT_VISUAL} appearance-none pr-8 cursor-pointer ${className}`}
-          {...rest}
-        >
-          {children}
-        </select>
-        <ChevronDown className="z-[1] absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-label-3 pointer-events-none" />
+      <div className={`relative w-full ${containerClassName}`} data-fieldid={r["data-fieldid"]}>
+        <PilihField<string>
+          label={r["aria-label"] || "Pilih"}
+          placeholder={options.find((o) => o.value === "")?.label || "Pilih…"}
+          value={valStr}
+          disabled={r.disabled}
+          options={options.filter((o) => o.value !== "").map((o) => ({ key: o.value, label: o.label }))}
+          onChange={(v) => r.onChange?.({ target: { value: v }, currentTarget: { value: v } })}
+        />
       </div>
     );
   }
@@ -927,6 +929,13 @@ export default function TableEditor<T extends AnyRow>(props: {
       );
     }
 
+    if (kind === "time" && isMobile) {
+      return (
+        <div data-fieldid={`table-${title.replace(/\s+/g, "-")}-${i}-${k}`} className={locked ? "pointer-events-none opacity-75" : ""}>
+          <TimeField ariaLabel={String((columns as any)?.find?.((c: any) => c.key === k)?.label || k)} placeholder="--.--" value={value} onChange={(v) => { if (!locked) updateRow(i, { [k]: v } as any); }} />
+        </div>
+      );
+    }
     if (kind === "time") {
       return (
         <AutoFitInput
@@ -1373,8 +1382,8 @@ export default function TableEditor<T extends AnyRow>(props: {
         subtitle={subtitleText}
         accessory={
           <div className="text-right shrink-0">
-            <div className="text-caption2 font-semibold uppercase tracking-[0.04em] text-label-2">
-              {totalLabelProp ?? (props.title.toLowerCase().includes("pengeluaran") ? "Total Keluar" : "Total")}
+            <div className="text-caption font-medium text-label-2">
+              {totalLabelProp ?? (props.title.toLowerCase().includes("pengeluaran") ? "Total keluar" : "Total")}
             </div>
             <Amount
               value={total}

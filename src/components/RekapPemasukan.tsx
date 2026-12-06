@@ -34,7 +34,7 @@ const RekapPemasukan: React.FC<RekapPemasukanProps> = ({
     <Card
       variant="hero"
       accent="teal"
-      title="Rekap pemasukan hari ini"
+      title="Rekap pemasukan"
       subtitle="Ringkasan kategori & metode bayar"
       icon={<CircleDollarSign />}
       iconColor="teal"

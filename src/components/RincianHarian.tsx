@@ -83,7 +83,7 @@ const RincianHarian: React.FC<{
 
   return (
     <TableEditor<RowHarian>
-      title="1. Rincian Pemasukan Harian"
+      title="Pemasukan harian"
       columns={["No.", "Jenis PS", "Jam Masuk", "Jumlah Jam", "Harga (Rp)", "Cash", "Transfer"]}
       rows={rows}
       setRows={setRows}

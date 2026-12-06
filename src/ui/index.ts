@@ -3,6 +3,7 @@ export * from "./foundations/layout";
 export * from "./foundations/motion";
 export * from "./foundations/tokens";
 export * from "./foundations/platform";
+export * from "./foundations/gayaHeader";
 export * from "./foundations/inspector";
 
 export * from "./chrome/AppShell";

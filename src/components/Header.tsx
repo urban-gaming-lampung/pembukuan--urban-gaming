@@ -11,9 +11,10 @@ import {
   ShoppingCart,
   User,
   X,
+  MoreHorizontal,
 } from "lucide-react";
 import { PresenceData } from "../hooks/usePresence";
-import { AlertDialog, useDesktopMac, warnaPengguna } from "../ui";
+import { AlertDialog, MenuButton, useDesktopMac, useGayaHeader, warnaPengguna } from "../ui";
 
 type HeaderProps = {
   rootRef?: React.RefObject<HTMLDivElement>;
@@ -268,6 +269,73 @@ export default function Header({
     </div>
   );
 
+  const gaya = useGayaHeader();
+  const chipInfo = (
+    <>
+                    <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-fill/85 border border-sep shrink-0">
+                      <Calendar className="w-3 h-3 text-label-3" />
+                      <span className="text-caption font-semibold text-label-2 tabular-nums">{tanggal}</span>
+                    </div>
+
+                    {activeUsers && activeUsers.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1" title="User Aktif (Live)">
+                        {activeUsers.map((u) => {
+                          return (
+                            <div
+                              key={u.uid}
+                              style={{ backgroundColor: u.profileColor || warnaPengguna(u.email) }}
+                              className="flex items-center gap-1 px-2 py-0.5 rounded-full shadow-xs text-white"
+                              title={`Sedang aktif di tab: ${u.tab}`}
+                            >
+                              <span
+                                className="text-caption2 font-bold tracking-wide uppercase max-w-[96px] truncate"
+                                style={{ textShadow: "0 1px 2px rgba(0,0,0,0.2)" }}
+                              >
+                                {u.email === userEmail ? "SAYA" : u.email.split("@")[0]}
+                              </span>
+                              {u.tab === "UPDATE STOK" && (
+                                <span
+                                  className="w-1.5 h-1.5 rounded-full bg-white animate-pulse shadow-[0_0_5px_rgba(255,255,255,0.8)] shrink-0"
+                                  title="Sedang mengedit stok"
+                                />
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+    </>
+  );
+  const editBerubah = hasData && isEditing && hasUnsavedChanges;
+  const aksiJudul = (
+    <>
+      <button
+        type="button"
+        onClick={editBerubah ? onSaveEdit : handleCreateCheck}
+        aria-label={editBerubah ? "Simpan" : "Tambah data"}
+        title={editBerubah ? "Simpan" : "Tambah data"}
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-action text-action-label transition-[transform,opacity] active:scale-95 active:opacity-80"
+      >
+        {editBerubah ? <Save className="h-[18px] w-[18px]" /> : <Plus className="h-5 w-5" />}
+      </button>
+      <MenuButton
+        label="Aksi pembukuan"
+        className="!h-9 !w-9"
+        items={[
+          ...(editBerubah
+            ? [
+                { label: "Batal ubah", icon: <X className="h-4 w-4" />, onSelect: onCancelEdit },
+                { label: "Pembukuan baru", icon: <Plus className="h-4 w-4" />, onSelect: handleCreateCheck },
+              ]
+            : []),
+          { label: "Export PDF", icon: <Share className="h-4 w-4" />, onSelect: onSharePDF },
+        ]}
+      >
+        <MoreHorizontal />
+      </MenuButton>
+    </>
+  );
+
   // Floating frosted-glass panel
   const glassContainer = mac ? "w-full" : [
     "mx-auto w-full max-w-6xl px-4 md:px-8 transition-[padding] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]",
@@ -280,7 +348,7 @@ export default function Header({
     "transition-[padding,border-radius,background-color] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]",
     scrolled
       ? "rounded-card md:rounded-full p-3 sm:px-5 sm:py-2.5 shadow-float"
-      : "rounded-card sm:rounded-[28px] p-4 sm:p-6 shadow-card",
+      : gaya === "judul" ? "rounded-card sm:rounded-[28px] px-4 py-3 sm:p-6 shadow-card" : "rounded-card sm:rounded-[28px] p-4 sm:p-6 shadow-card",
   ].join(" ");
 
   return (
@@ -290,7 +358,32 @@ export default function Header({
           {/* Subtle glass top-left highlight */}
           {!mac && <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/50 via-transparent to-transparent dark:from-white/5" />}
 
-          {/* MOBILE HEADER (< md): Versi awal (Avatar + Greeting + Presence + Utility Icons di atas, Aksi penuh di bawah) */}
+          {/* MOBILE HEADER (< md) — opsi "Judul besar" (iOS): judul halaman yang menyusut + aksi ＋ / ⋯ */}
+          {gaya === "judul" && !mac ? (
+            <div className="relative z-10 md:hidden">
+              <div className="flex items-center justify-between gap-2">
+                <h1
+                  className={`min-w-0 truncate font-bold tracking-tight text-label transition-[font-size] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
+                    scrolled ? "text-headline" : "text-display"
+                  }`}
+                >
+                  {sectionTitle || "Pembukuan"}
+                </h1>
+                <div className="flex shrink-0 items-center gap-1">
+                  {utilityIcons(true, !isSuperAdminOrOwner)}
+                  {aksiPembukuan && aksiJudul}
+                </div>
+              </div>
+              <div
+                className={`flex flex-wrap items-center gap-1.5 transition-[max-height,opacity,margin] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
+                  scrolled ? "mt-0 max-h-0 overflow-hidden opacity-0" : "mt-1.5 max-h-24 opacity-100"
+                }`}
+              >
+                {chipInfo}
+              </div>
+            </div>
+          ) : (
+          /* Klasik (bawaan): Avatar + sapaan + presence + ikon utilitas di atas, aksi penuh di bawah */
           <div className="flex flex-col gap-3 md:hidden relative z-10">
             <div className="flex items-start justify-between gap-2 w-full min-w-0">
               <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -327,38 +420,7 @@ export default function Header({
                       scrolled ? "opacity-0 max-h-0 overflow-hidden mt-0" : "opacity-100 max-h-24 mt-1.5"
                     }`}
                   >
-                    <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-fill/85 border border-sep shrink-0">
-                      <Calendar className="w-3 h-3 text-label-3" />
-                      <span className="text-caption font-semibold text-label-2 tabular-nums">{tanggal}</span>
-                    </div>
-
-                    {activeUsers && activeUsers.length > 0 && (
-                      <div className="flex flex-wrap items-center gap-1" title="User Aktif (Live)">
-                        {activeUsers.map((u) => {
-                          return (
-                            <div
-                              key={u.uid}
-                              style={{ backgroundColor: u.profileColor || warnaPengguna(u.email) }}
-                              className="flex items-center gap-1 px-2 py-0.5 rounded-full shadow-xs text-white"
-                              title={`Sedang aktif di tab: ${u.tab}`}
-                            >
-                              <span
-                                className="text-caption2 font-bold tracking-wide uppercase max-w-[96px] truncate"
-                                style={{ textShadow: "0 1px 2px rgba(0,0,0,0.2)" }}
-                              >
-                                {u.email === userEmail ? "SAYA" : u.email.split("@")[0]}
-                              </span>
-                              {u.tab === "UPDATE STOK" && (
-                                <span
-                                  className="w-1.5 h-1.5 rounded-full bg-white animate-pulse shadow-[0_0_5px_rgba(255,255,255,0.8)] shrink-0"
-                                  title="Sedang mengedit stok"
-                                />
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
+                    {chipInfo}
                   </div>
                 </div>
               </div>
@@ -368,6 +430,7 @@ export default function Header({
 
             {aksiPembukuan && renderActionButtons()}
           </div>
+          )}
 
           {/* DESKTOP TOPBAR (md+): Dioptimalkan tanpa profil, tanggal & presence ganda (sudah tampil di Sidebar) */}
           <div className="hidden md:flex items-center justify-between gap-4 w-full relative z-10 min-w-0">

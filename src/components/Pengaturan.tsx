@@ -47,6 +47,7 @@ import {
 } from "lucide-react";
 import { PengaturanShell, type ItemMenu } from "./PengaturanShell";
 import { useKeluar, useLapisanIos } from "../ui/presentations/lapisanIos";
+import { setGayaHeader, useGayaHeader, type GayaHeader } from "../ui/foundations/gayaHeader";
 
 const isMacPengaturan = () => typeof document !== "undefined" && document.documentElement.dataset.platform === "mac";
 import versionData from "../version.json";
@@ -498,6 +499,7 @@ const Pengaturan: React.FC<Props> = ({
 }) => {
   useBodyScrollLock(open);
   const { tampil: tampilLembar, keluar: keluarLembar } = useKeluar(open, 300);
+  const gayaHeader = useGayaHeader();
   useLapisanIos(open && !isMacPengaturan());
   const [tab, setTab] = useState<TabKey>("tampilan");
   const rootRef = useRef<HTMLDivElement>(null);
@@ -1426,6 +1428,20 @@ const Pengaturan: React.FC<Props> = ({
           </IOSGroup>
 
           {isOwner && <SaklarDesktopBeta />}
+
+          {platformUi !== "mac" && (
+            <IOSGroup title="Header HP" footer="Judul besar: judul halaman ala iOS yang mengecil saat menggulir; Tambah data & Export PDF ada di tombol ＋ dan ⋯.">
+              <PickerRow<GayaHeader>
+                title="Gaya header"
+                value={gayaHeader}
+                onChange={(val) => setGayaHeader(val)}
+                options={[
+                  { key: "klasik", label: "Klasik", desc: "Kartu sapaan (bawaan)" },
+                  { key: "judul", label: "Judul besar", desc: "Judul halaman ala iOS" },
+                ]}
+              />
+            </IOSGroup>
+          )}
 
           <IOSGroup
             title="Tabel & PDF"

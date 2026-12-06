@@ -10,7 +10,7 @@ import { getAbsenCycleInfo, normalizeBulanTahun } from "../lib/absenPeriod";
 import { dariYmd, menitHariKerja, namaHari, toLocalYmd } from "../lib/dateLocal";
 import { rupiah } from "../lib/format";
 import { RotateCcw } from "lucide-react";
-import { AlertDialog, Button, DateField } from "../ui";
+import { AlertDialog, Button, DateField, PilihField, TimeField, formatJam } from "../ui";
 
 // === KONSTANTA ABSENSI ===
 // (Catatan: Konstanta di bawah sudah dipindah ke dinamis via absenConfig, kecuali yang tidak terkait denda keterlambatan per blok)
@@ -401,7 +401,7 @@ const Input: React.FC<InputProps> = ({
     "focus-within:ring-2 focus-within:ring-tint/20 focus-within:bg-surface dark:focus-within:bg-surface-elevated/90 focus-within:border-tint/30";
 
   const labelStyle =
-    "text-caption2 font-semibold uppercase tracking-wider text-label-3 mb-1.5 flex items-center gap-1.5";
+    "text-footnote font-medium text-label-2 mb-1.5 flex items-center gap-1.5 [&>svg]:text-label-3";
   const inputStyle =
     "w-full bg-transparent p-0 text-[16px] sm:text-subhead font-medium text-label placeholder:text-label-3 outline-none border-none ring-0 appearance-none relative z-[1] min-h-[44px] desk:min-h-[24px] desk:text-body";
 
@@ -429,50 +429,25 @@ const Input: React.FC<InputProps> = ({
           <div className="flex flex-col w-full flex-1 relative">
             <label className={labelStyle}>
               <Icons.Note />
-              <span>Shift Apa?</span>
+              <span>Shift</span>
             </label>
-            <div className="relative mt-1">
-              <select
+            <div className="mt-1">
+              <PilihField<string>
+                label="Shift"
+                placeholder="Pilih shift"
                 value={shiftPegawai}
-                onChange={(e) => {
-                  setShiftPegawai(e.target.value);
-                  if (e.target.value === "Libur") {
-                    handleLiburLog();
-                  }
-                }}
                 disabled={absenPagi !== "" || absenSiang !== ""}
-                className="w-full bg-transparent border-none p-0 text-[16px] sm:text-subhead font-semibold text-label outline-none appearance-none cursor-pointer h-11 pb-0.5 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <option value="" disabled hidden className="bg-surface text-label">
-                  Pilih Shift
-                </option>
-                <option value="Shift Pagi" className="bg-surface text-label">
-                  Shift Pagi (10:00 - 20:00)
-                </option>
-                <option value="Shift Sore" className="bg-surface text-label">
-                  Shift Sore (15:00 - 24:00)
-                </option>
-                <option value="Libur" className="bg-surface text-label">
-                  Libur
-                </option>
-              </select>
-              <div
-                className={`pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2 ${
-                  absenPagi !== "" || absenSiang !== "" ? "text-label-3/50" : "text-label-3"
-                }`}
-              >
-                <svg
-                  className="w-4 h-4"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="m6 9 6 6 6-6" />
-                </svg>
-              </div>
+                kosongWarning
+                onChange={(v) => {
+                  setShiftPegawai(v);
+                  if (v === "Libur") handleLiburLog();
+                }}
+                options={[
+                  { key: "Shift Pagi", label: "Pagi · 10.00–20.00" },
+                  { key: "Shift Sore", label: "Sore · 15.00–24.00" },
+                  { key: "Libur", label: "Libur" },
+                ]}
+              />
             </div>
           </div>
         </div>
@@ -494,7 +469,7 @@ const Input: React.FC<InputProps> = ({
             )}
             <label className={labelStyle}>
               <Icons.Sun />
-              <span>Absen Masuk</span>
+              <span>Absen masuk</span>
             </label>
             {absenPagi ? (
               <div className="flex flex-col mt-2 mb-0.5">
@@ -507,14 +482,13 @@ const Input: React.FC<InputProps> = ({
               </div>
             ) : isManualPagi && isOwner ? (
               <div className="flex items-center gap-1.5 mt-2">
-                <input
-                  data-fieldid="manualAbsenPagi"
-                  type="time"
-                  defaultValue={toTimeInputValue(rukoBuka) || "10:00"}
-                  onChange={(e) => handleManualAbsenChange("Masuk", e.target.value)}
-                  className={`${inputStyle} flex-1 min-w-0 cursor-pointer`}
-                  autoFocus
-                />
+                <div data-fieldid="manualAbsenPagi" className="min-w-0 flex-1">
+                  <TimeField
+                    ariaLabel="Jam absen masuk manual"
+                    value={toTimeInputValue(rukoBuka) || "10:00"}
+                    onChange={(v) => handleManualAbsenChange("Masuk", v)}
+                  />
+                </div>
                 <button
                   type="button"
                   onClick={() => setIsManualPagi(false)}
@@ -544,7 +518,7 @@ const Input: React.FC<InputProps> = ({
                   ) : (
                     <>
                       <div className="pointer-events-none absolute inset-0 -translate-x-full group-hover:animate-[shimmer_1.5s_infinite] bg-gradient-to-r from-transparent via-white/15 dark:via-black/15 to-transparent z-10" />
-                      <span className="relative z-0 truncate">Klik untuk Absen</span>
+                      <span className="relative z-0 truncate">Absen sekarang</span>
                     </>
                   )}
                 </button>
@@ -588,7 +562,7 @@ const Input: React.FC<InputProps> = ({
             )}
             <label className={labelStyle}>
               <Icons.SunCloud />
-              <span>Absen Pulang</span>
+              <span>Absen pulang</span>
             </label>
             {absenSiang ? (
               <div className="flex flex-col mt-2 mb-0.5">
@@ -601,14 +575,13 @@ const Input: React.FC<InputProps> = ({
               </div>
             ) : isManualSiang && isOwner ? (
               <div className="flex items-center gap-1.5 mt-2">
-                <input
-                  data-fieldid="manualAbsenSiang"
-                  type="time"
-                  defaultValue={toTimeInputValue(rukoTutup) || "20:00"}
-                  onChange={(e) => handleManualAbsenChange("Pulang", e.target.value)}
-                  className={`${inputStyle} flex-1 min-w-0 cursor-pointer`}
-                  autoFocus
-                />
+                <div data-fieldid="manualAbsenSiang" className="min-w-0 flex-1">
+                  <TimeField
+                    ariaLabel="Jam absen pulang manual"
+                    value={toTimeInputValue(rukoTutup) || "20:00"}
+                    onChange={(v) => handleManualAbsenChange("Pulang", v)}
+                  />
+                </div>
                 <button
                   type="button"
                   onClick={() => setIsManualSiang(false)}
@@ -634,7 +607,7 @@ const Input: React.FC<InputProps> = ({
                   ) : (
                     <>
                       <div className="pointer-events-none absolute inset-0 -translate-x-full group-hover:animate-[shimmer_1.5s_infinite] bg-gradient-to-r from-transparent via-white/15 dark:via-black/15 to-transparent z-10" />
-                      <span className="relative z-0 truncate">Klik untuk Absen</span>
+                      <span className="relative z-0 truncate">Absen sekarang</span>
                     </>
                   )}
                 </button>
@@ -678,22 +651,15 @@ const Input: React.FC<InputProps> = ({
             )}
             <label className={labelStyle}>
               <Icons.Store />
-              <span>Ruko Buka</span>
+              <span>Ruko buka</span>
             </label>
-            <div className="flex items-center gap-1.5 mt-1">
-              <input
-                data-fieldid="rukoBuka"
-                type="time"
-                value={toTimeInputValue(rukoBuka)}
-                onChange={(e) => setRukoBuka(e.target.value)}
-                readOnly={!isOwner}
-                className={`${inputStyle} min-w-0 ${!isOwner ? "opacity-75 cursor-not-allowed pointer-events-none" : "cursor-pointer"}`}
-              />
-              {rukoBukaDate && rukoBuka && (
-                <span className="text-caption2 font-medium text-label-2 bg-fill border border-sep px-2.5 py-0.5 rounded-full shrink-0">
-                  {rukoBukaDate}
-                </span>
+            <div data-fieldid="rukoBuka" className="mt-1 min-w-0">
+              {isOwner ? (
+                <TimeField ariaLabel="Jam ruko buka" placeholder="--.--" value={toTimeInputValue(rukoBuka)} onChange={setRukoBuka} />
+              ) : (
+                <div className="flex min-h-[44px] items-center text-callout font-semibold tabular-nums text-label desk:min-h-[24px]">{formatJam(toTimeInputValue(rukoBuka)) || "--.--"}</div>
               )}
+              {rukoBukaDate && rukoBuka && <div className="mt-1 text-caption text-label-3 tabular-nums">{rukoBukaDate}</div>}
             </div>
           </div>
 
@@ -712,22 +678,15 @@ const Input: React.FC<InputProps> = ({
             )}
             <label className={labelStyle}>
               <Icons.StoreOff />
-              <span>Ruko Tutup</span>
+              <span>Ruko tutup</span>
             </label>
-            <div className="flex items-center gap-1.5 mt-1">
-              <input
-                data-fieldid="rukoTutup"
-                type="time"
-                value={toTimeInputValue(rukoTutup)}
-                onChange={(e) => setRukoTutup(e.target.value)}
-                readOnly={!isOwner}
-                className={`${inputStyle} min-w-0 ${!isOwner ? "opacity-75 cursor-not-allowed pointer-events-none" : "cursor-pointer"}`}
-              />
-              {rukoTutupDate && rukoTutup && (
-                <span className="text-caption2 font-medium text-label-2 bg-fill border border-sep px-2.5 py-0.5 rounded-full shrink-0">
-                  {rukoTutupDate}
-                </span>
+            <div data-fieldid="rukoTutup" className="mt-1 min-w-0">
+              {isOwner ? (
+                <TimeField ariaLabel="Jam ruko tutup" placeholder="--.--" value={toTimeInputValue(rukoTutup)} onChange={setRukoTutup} />
+              ) : (
+                <div className="flex min-h-[44px] items-center text-callout font-semibold tabular-nums text-label desk:min-h-[24px]">{formatJam(toTimeInputValue(rukoTutup)) || "--.--"}</div>
               )}
+              {rukoTutupDate && rukoTutup && <div className="mt-1 text-caption text-label-3 tabular-nums">{rukoTutupDate}</div>}
             </div>
           </div>
         </div>
@@ -736,7 +695,7 @@ const Input: React.FC<InputProps> = ({
         <div className={`${tileBase} ${focusRing}`}>
           <label className={labelStyle}>
             <Icons.Note />
-            <span>Catatan Tambahan</span>
+            <span>Catatan tambahan</span>
           </label>
           <textarea
             data-fieldid="catatan"

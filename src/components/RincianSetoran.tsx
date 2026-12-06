@@ -70,10 +70,10 @@ export default function RincianSetoran({
 
   return (
     <TableEditor<any>
-      title="Rincian Setoran Hari Ini"
+      title="Setoran"
       slotBawahTable={rincianHitung}
       subtitle={hintOtomatis}
-      totalLabel="Total Setoran"
+      totalLabel="Total setoran"
       columns={["No.", "Keterangan (Wajib)", "Nominal (Rp)"]}
       rows={rows}
       setRows={setRows}

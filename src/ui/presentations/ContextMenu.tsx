@@ -286,6 +286,7 @@ export function PilihField<T extends string>({
   label,
   kosongWarning,
   className,
+  disabled,
 }: {
   value: T | "";
   options: { key: T; label: string; disabled?: boolean }[];
@@ -294,6 +295,7 @@ export function PilihField<T extends string>({
   label: string;
   kosongWarning?: boolean;
   className?: string;
+  disabled?: boolean;
 }) {
   const [titik, setTitik] = useState<{ x: number; y: number; w: number } | null>(null);
   const aktif = options.find((o) => o.key === value);
@@ -304,12 +306,13 @@ export function PilihField<T extends string>({
         aria-haspopup="menu"
         aria-expanded={!!titik}
         aria-label={label}
+        disabled={disabled}
         onClick={(e) => {
           const r = e.currentTarget.getBoundingClientRect();
           setTitik(titik ? null : { x: r.left, y: r.bottom + 4, w: Math.max(220, r.width) });
         }}
         className={cx(
-          "flex h-11 w-full min-w-0 items-center justify-between gap-2 rounded-field px-3.5 text-left text-[16px] font-medium transition sm:text-footnote",
+          "flex h-11 w-full min-w-0 items-center justify-between gap-2 rounded-field px-3.5 text-left text-[16px] font-medium transition disabled:cursor-not-allowed disabled:opacity-50 sm:text-footnote",
           "desk:h-[26px] desk:rounded-md desk:px-2 desk:text-body",
           aktif ? "bg-fill text-label" : kosongWarning ? "bg-warning/10 text-warning ring-1 ring-inset ring-warning/40 dark:bg-warning/15" : "bg-fill text-label-3",
           className

@@ -100,9 +100,9 @@ export default function RincianPengeluaran({
 
   return (
     <TableEditor<any>
-      title="Rincian Pengeluaran Hari Ini"
+      title="Pengeluaran"
       subtitle={subtitle}
-      totalLabel="Total Keluar"
+      totalLabel="Total keluar"
       columns={["No.", "Keterangan (Wajib)", "Nominal (Rp)", "Cash", "Transfer"]}
       rows={rows}
       setRows={setRows}
