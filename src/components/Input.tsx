@@ -396,7 +396,7 @@ const Input: React.FC<InputProps> = ({
   // --- STYLES ---
   const glassPanel = panel ? "" : "rounded-card apple-card ring-1 ring-edge shadow-card p-1.5 sm:p-2";
   const tileBase =
-    "group relative flex flex-col justify-center px-3.5 sm:px-4 py-3 sm:py-3.5 rounded-tile apple-tile apple-tile-interactive";
+    "group relative flex flex-col justify-start px-3.5 sm:px-4 py-3 sm:py-3.5 rounded-tile apple-tile apple-tile-interactive";
   const focusRing =
     "focus-within:ring-2 focus-within:ring-tint/20 focus-within:bg-surface dark:focus-within:bg-surface-elevated/90 focus-within:border-tint/30";
 

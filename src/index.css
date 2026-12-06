@@ -422,7 +422,7 @@
 }
 
 .ios-anim-sheet {
-  animation: iosSheetSlideUp 440ms cubic-bezier(0.32, 0.72, 0, 1) both;
+  animation: iosSheetSlideUp 380ms cubic-bezier(0.32, 0.72, 0, 1) both;
 }
 
 @media (min-width: 640px) {
@@ -669,11 +669,11 @@ html[data-lapisan-kunci], html[data-lapisan-kunci] body { background-color: #000
 html[data-lapisan-kunci] #urban-app { position: fixed; inset: 0; overflow: hidden; }
 html[data-lapisan-kunci] #urban-isi { margin-top: var(--lapisan-y, 0px); }
 #urban-app.urban-app-anim {
-  transition: transform 440ms cubic-bezier(0.32, 0.72, 0, 1), border-radius 440ms cubic-bezier(0.32, 0.72, 0, 1);
+  transition: transform 380ms cubic-bezier(0.32, 0.72, 0, 1);
 }
+html[data-lapisan-kunci] #urban-app { will-change: transform; border-radius: 14px; contain: paint; }
 html[data-lapisan] #urban-app {
   transform: translate3d(0, calc(env(safe-area-inset-top, 0px) * (1 - var(--lapisan-tarik, 0))), 0) scale(calc(0.93 + 0.07 * var(--lapisan-tarik, 0)));
-  border-radius: calc(14px * (1 - var(--lapisan-tarik, 0)));
 }
 html[data-lapisan-tarik] #urban-app { transition: none !important; }
 
@@ -684,7 +684,7 @@ html[data-lapisan-tarik] #urban-app { transition: none !important; }
   filter: brightness(0.82);
 }
 .urban-sheet-transisi {
-  transition: transform 440ms cubic-bezier(0.32, 0.72, 0, 1), filter 440ms cubic-bezier(0.32, 0.72, 0, 1);
+  transition: transform 380ms cubic-bezier(0.32, 0.72, 0, 1), filter 380ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 /* Animasi keluar lembar & latarnya */
@@ -702,3 +702,21 @@ html[data-lapisan-tarik] #urban-app { transition: none !important; }
 }
 
 @keyframes iosSidebarMasuk { from { transform: translateX(-100%); } to { transform: translateX(0); } }
+
+/* iOS HP: lembar padat tanpa blur (blur di atas lapisan yang bergerak = berat); animasi hanya transform/opacity */
+@media (max-width: 639px) {
+  html[data-platform="ios"] .apple-sheet,
+  html[data-platform="ios"] .apple-sheet-grouped {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    contain: layout paint;
+  }
+  html[data-platform="ios"].dark .apple-sheet { background-color: rgb(28, 28, 30); }
+  html[data-platform="ios"].dark .apple-sheet-grouped { background-color: rgb(18, 18, 20); }
+  html[data-platform="ios"]:not(.dark) .apple-sheet { background-color: rgb(255, 255, 255); }
+  html[data-platform="ios"]:not(.dark) .apple-sheet-grouped { background-color: rgb(242, 242, 247); }
+}
+/* Tab bar & header melayang di lapisan GPU sendiri: tidak berkedip saat lapisan dilepas */
+.urban-lapis-gpu { transform: translate3d(0, 0, 0); backface-visibility: hidden; }
+/* Halaman baru masuk halus (hanya opacity — tidak mengganggu elemen fixed) */
+@keyframes urbanHalamanMasuk { from { opacity: 0; } to { opacity: 1; } }

@@ -102,7 +102,6 @@ export default function Header({
     const el = containerRef.current;
     if (!el) return;
 
-    let timeoutId: ReturnType<typeof setTimeout>;
     let lastHeight = 0;
 
     const measure = () => {
@@ -120,16 +119,13 @@ export default function Header({
 
     measure();
 
-    const ro = new ResizeObserver(() => {
-      clearTimeout(timeoutId);
-      timeoutId = setTimeout(measure, 320);
-    });
+    // Ukur di frame yang sama (bukan ditunda 320ms) — konten tidak lagi "melompat" belakangan saat header berubah tinggi
+    const ro = new ResizeObserver(() => measure());
 
     ro.observe(el);
 
     return () => {
       ro.disconnect();
-      clearTimeout(timeoutId);
     };
   }, [onHeightChange]);
 

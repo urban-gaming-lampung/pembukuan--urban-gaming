@@ -39,11 +39,14 @@ function terapkan() {
     timerLepas = setTimeout(() => {
       timerLepas = null;
       if (tumpukan.length) return;
-      el.removeAttribute("data-lapisan-kunci");
-      el.style.removeProperty("--lapisan-y");
-      app?.classList.remove("urban-app-anim");
-      window.scrollTo(0, simpanY);
-    }, 440);
+      requestAnimationFrame(() => {
+        if (tumpukan.length) return;
+        el.removeAttribute("data-lapisan-kunci");
+        el.style.removeProperty("--lapisan-y");
+        app?.classList.remove("urban-app-anim");
+        window.scrollTo(0, simpanY);
+      });
+    }, 390);
   }
   pendengar.forEach((f) => f());
 }

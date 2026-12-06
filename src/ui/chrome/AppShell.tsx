@@ -340,6 +340,19 @@ export const AppShell: React.FC<{
   const hasBottomTabs = mobileTabs.length > 0;
   const tabKecil = useTabBarKecil(hasBottomTabs && platform === "ios");
   const [sidebarBuka, setSidebarBuka] = useState(false);
+  // Ganti menu: konten baru masuk dengan pudar halus (opacity saja, ±180ms)
+  const mainRef = React.useRef<HTMLElement>(null);
+  const kunciAktif = mobileActiveKey ?? activeKey;
+  const pertama = React.useRef(true);
+  useEffect(() => {
+    if (pertama.current) {
+      pertama.current = false;
+      return;
+    }
+    const el = mainRef.current;
+    if (!el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    el.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: "cubic-bezier(0.32,0.72,0,1)" });
+  }, [kunciAktif]);
   const pilih = (key: string) => {
     setSidebarBuka(false);
     onSelectKey(key);
@@ -434,7 +447,7 @@ export const AppShell: React.FC<{
           floatingTopBar ? (
             <header
               className={cx(
-                "fixed top-0 right-0 z-30 pointer-events-none",
+                "urban-lapis-gpu fixed top-0 right-0 z-30 pointer-events-none",
                 hasSidebar ? "left-0 lg:left-[260px]" : "left-0"
               )}
             >
@@ -448,6 +461,7 @@ export const AppShell: React.FC<{
         )}
 
         <main
+          ref={mainRef}
           style={floatingTopBar && topBar ? { paddingTop: "calc(var(--app-header-height, 148px) + 14px)" } : undefined}
           className={cx(
             "mx-auto w-full flex-1 px-4 py-4 md:px-6 md:py-6 lg:px-8 space-y-5 sm:space-y-6",
@@ -465,7 +479,7 @@ export const AppShell: React.FC<{
       {hasBottomTabs && (
         <nav
           aria-label="Tab navigasi"
-          className="lg:hidden fixed inset-x-0 bottom-0 z-40 px-4 pt-1 pb-[max(10px,env(safe-area-inset-bottom))] pointer-events-none select-none"
+          className="urban-lapis-gpu lg:hidden fixed inset-x-0 bottom-0 z-40 px-4 pt-1 pb-[max(10px,env(safe-area-inset-bottom))] pointer-events-none select-none"
         >
           <div
             className={cx(
