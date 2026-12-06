@@ -598,3 +598,26 @@ body,
 #mac-inspector[data-tersembunyi="1"] { display: none; }
 /* Isi bawaan inspector hanya tampil bila tidak ada detail lain */
 #mac-inspector:has(> :not([data-inspector-bawaan])) > [data-inspector-bawaan] { display: none; }
+
+/* ===== Pratinjau galeri: Dynamic Island "Live Activity" musik ===== */
+@keyframes urbanIslandBuka {
+  0% { width: 30%; }
+  60% { width: 50%; }
+  100% { width: 46%; }
+}
+@keyframes urbanEq {
+  0%, 100% { transform: scaleY(0.3); }
+  50% { transform: scaleY(1); }
+}
+@keyframes urbanPutar {
+  to { transform: rotate(360deg); }
+}
+.urban-island { animation: urbanIslandBuka 0.7s cubic-bezier(0.32, 0.72, 0, 1) both; }
+.urban-eq > span { transform-origin: 50% 100%; animation: urbanEq 0.9s ease-in-out infinite; }
+.urban-eq > span:nth-child(2) { animation-duration: 0.7s; animation-delay: -0.2s; }
+.urban-eq > span:nth-child(3) { animation-duration: 1.1s; animation-delay: -0.45s; }
+.urban-eq > span:nth-child(4) { animation-duration: 0.8s; animation-delay: -0.1s; }
+.urban-putar { animation: urbanPutar 6s linear infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .urban-island, .urban-eq > span, .urban-putar { animation: none; }
+}

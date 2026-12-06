@@ -89,7 +89,6 @@ export default function MediaPreviewModal({
 
   if (!item || typeof document === "undefined") return null;
 
-  const isPortraitStory = item.aspectRatio === "9:16";
   const isVideo = item.mediaType === "video";
 
   const handleQuickCopy = () => {
@@ -178,78 +177,72 @@ export default function MediaPreviewModal({
             </button>
           )}
 
-          {/* Frame HP iPhone Story Preview (proporsional penuh tanpa terpotong di HP maupun Desktop) */}
-          <div className="relative z-10 h-full max-h-[min(62dvh,520px)] w-auto sm:h-auto sm:w-[236px] md:w-auto md:h-full md:max-h-[620px] aspect-[9/16] rounded-[34px] sm:rounded-[38px] overflow-hidden ring-[4px] ring-white/15 border border-white/15 shadow-[0_24px_60px_rgba(0,0,0,0.78)] bg-black flex flex-col justify-between">
-            {/* Media di dalam layar iPhone */}
-            {isVideo ? (
-              <video
-                key={item.id}
-                src={item.mediaUrl}
-                poster={item.thumbnailUrl}
-                controls
-                autoPlay
-                loop
-                playsInline
-                className={cx(
-                  "absolute inset-0 w-full h-full",
-                  isPortraitStory ? "object-cover" : "object-contain bg-black"
-                )}
-              />
-            ) : (
-              <img
-                src={item.mediaUrl}
-                alt={item.title}
-                className={cx(
-                  "absolute inset-0 w-full h-full",
-                  isPortraitStory ? "object-cover" : "object-contain bg-black"
-                )}
-              />
-            )}
+          {/* Bingkai iPhone asli 9 : 19.5 — media mengikuti rasio aslinya (9:16 → bar hitam atas & bawah) */}
+          <div className="relative z-10 aspect-[9/19.5] h-full max-h-[min(66dvh,560px)] w-auto rounded-[44px] bg-black p-[5px] shadow-[0_24px_60px_rgba(0,0,0,0.78)] ring-1 ring-white/25 sm:h-auto sm:w-[236px] md:h-full md:max-h-[640px] md:w-auto">
+            <div className="relative h-full w-full overflow-hidden rounded-[39px] bg-black">
+              {/* Media: selalu utuh (object-contain), sisa layar jadi bar hitam */}
+              {isVideo ? (
+                <video
+                  key={item.id}
+                  src={item.mediaUrl}
+                  poster={item.thumbnailUrl}
+                  controls
+                  autoPlay
+                  loop
+                  playsInline
+                  className="absolute inset-0 h-full w-full bg-black object-contain"
+                />
+              ) : (
+                <img src={item.mediaUrl} alt={item.title} className="absolute inset-0 h-full w-full bg-black object-contain" />
+              )}
 
-            {/* Top Chrome iPhone Story (Dynamic Island + Progress Bar + Header URBAN Gaming) */}
-            <div className="relative z-10 px-2.5 sm:px-3 pt-2 sm:pt-2.5 pb-4 bg-gradient-to-b from-black/75 via-black/35 to-transparent pointer-events-none">
-              {/* Dynamic Island */}
-              <div className="w-16 sm:w-20 h-4 sm:h-[18px] bg-black rounded-full mx-auto mb-2 shadow-inner border border-white/10" />
-
-              {/* Story Progress Bars */}
-              <div className="flex items-center gap-1 mb-2">
-                <div className="flex-1 h-[2.5px] rounded-full bg-white/35 overflow-hidden">
-                  <div className="h-full bg-white rounded-full w-3/4 animate-pulse" />
-                </div>
-                <div className="flex-1 h-[2.5px] rounded-full bg-white/25" />
+              {/* Dynamic Island — kaca + Live Activity musik (sampul berputar & equalizer) */}
+              <div
+                key={`island-${item.id}`}
+                className="urban-island pointer-events-none absolute left-1/2 top-[1.6%] z-20 flex h-[5.4%] min-h-[22px] -translate-x-1/2 items-center justify-between overflow-hidden rounded-full bg-black px-[1.6%] shadow-[0_2px_10px_rgba(0,0,0,0.6)] ring-1 ring-white/[0.12]"
+                aria-hidden
+              >
+                <span className="absolute inset-0 rounded-full bg-gradient-to-b from-white/[0.16] via-white/[0.04] to-transparent" />
+                <span className="relative aspect-square h-[72%] overflow-hidden rounded-full ring-1 ring-white/25 urban-putar">
+                  {(item.thumbnailUrl || (!isVideo && item.mediaUrl)) ? (
+                    <img src={item.thumbnailUrl || item.mediaUrl} alt="" className="h-full w-full object-cover" />
+                  ) : (
+                    <span className="block h-full w-full bg-gradient-to-br from-tint to-black" />
+                  )}
+                  <span className="absolute left-1/2 top-1/2 h-[22%] w-[22%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-black ring-1 ring-white/30" />
+                </span>
+                <span className="urban-eq relative flex h-[46%] items-end gap-[2px]">
+                  <span className="h-full w-[2.5px] rounded-full bg-positive" />
+                  <span className="h-full w-[2.5px] rounded-full bg-positive" />
+                  <span className="h-full w-[2.5px] rounded-full bg-positive" />
+                  <span className="h-full w-[2.5px] rounded-full bg-positive" />
+                </span>
               </div>
 
-              {/* Story Profile Header */}
-              <div className="flex items-center gap-1.5 sm:gap-2 text-white">
-                <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-tint flex items-center justify-center text-[9px] sm:text-[10px] font-bold border border-white/40 shrink-0 shadow-sm">
-                  UG
+              {/* Atas: progres story + profil (di area bar hitam, di bawah Dynamic Island) */}
+              <div className="pointer-events-none absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-black/70 via-black/30 to-transparent px-[5%] pb-4 pt-[19%]">
+                <div className="mb-2 flex items-center gap-1">
+                  <div className="h-[2.5px] flex-1 overflow-hidden rounded-full bg-white/35">
+                    <div className="h-full w-3/4 rounded-full bg-white" />
+                  </div>
+                  <div className="h-[2.5px] flex-1 rounded-full bg-white/25" />
                 </div>
-                <div className="min-w-0">
-                  <p className="text-[10px] sm:text-[11px] font-bold tracking-tight leading-none truncate">
-                    URBAN Gaming
-                  </p>
-                  <p className="text-[8.5px] sm:text-[9.5px] text-white/75 leading-none mt-0.5 truncate">
-                    {item.category}
-                  </p>
+                <div className="flex items-center gap-1.5 text-white sm:gap-2">
+                  <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-white/40 bg-tint text-[9px] font-bold sm:h-7 sm:w-7 sm:text-[10px]">UG</div>
+                  <div className="min-w-0">
+                    <p className="truncate text-[10px] font-bold leading-none tracking-tight sm:text-[11px]">URBAN Gaming</p>
+                    <p className="mt-0.5 truncate text-[8.5px] leading-none text-white/75 sm:text-[9.5px]">{item.category}</p>
+                  </div>
                 </div>
               </div>
-            </div>
 
-            {/* Bottom Story Caption & Home Indicator */}
-            <div
-              className={cx(
-                "relative z-10 px-2.5 sm:px-3 pt-5 bg-gradient-to-t from-black/85 via-black/45 to-transparent pointer-events-none",
-                isVideo ? "pb-10 sm:pb-11" : "pb-2 sm:pb-2.5"
-              )}
-            >
-              {item.caption?.trim() && (
-                <p className="text-white text-[10.5px] sm:text-[11.5px] font-medium line-clamp-2 leading-snug drop-shadow">
-                  {item.caption}
-                </p>
-              )}
-              {!isVideo && (
-                <div className="w-20 sm:w-24 h-[3.5px] rounded-full bg-white/55 mx-auto mt-2" />
-              )}
+              {/* Bawah: caption + home indicator */}
+              <div className={cx("pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/80 via-black/40 to-transparent px-[5%] pt-6", isVideo ? "pb-12" : "pb-2.5")}>
+                {item.caption?.trim() && (
+                  <p className="line-clamp-2 text-[10.5px] font-medium leading-snug text-white drop-shadow sm:text-[11.5px]">{item.caption}</p>
+                )}
+                {!isVideo && <div className="mx-auto mt-2 h-[4px] w-[36%] rounded-full bg-white/60" />}
+              </div>
             </div>
           </div>
         </div>
