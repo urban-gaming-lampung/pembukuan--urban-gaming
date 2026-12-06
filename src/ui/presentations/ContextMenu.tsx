@@ -18,7 +18,7 @@ export type MenuEntry = MenuItem | "separator";
 const TEPI = 8;
 
 /** Menu melayang ala iOS 27 (HP/tablet) / macOS 27 (desktop) di titik tertentu. */
-export function MenuMelayang({ x, y, items, onClose, label }: { x: number; y: number; items: MenuEntry[]; onClose: () => void; label?: string }) {
+export function MenuMelayang({ x, y, items, onClose, label, lebar }: { x: number; y: number; items: MenuEntry[]; onClose: () => void; label?: string; lebar?: number }) {
   const mac = usePlatform() === "mac";
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
@@ -68,7 +68,7 @@ export function MenuMelayang({ x, y, items, onClose, label }: { x: number; y: nu
       ref={ref}
       role="menu"
       aria-label={label}
-      style={{ left: pos?.left ?? -9999, top: pos?.top ?? -9999 }}
+      style={{ left: pos?.left ?? -9999, top: pos?.top ?? -9999, ...(lebar ? { width: lebar } : {}) }}
       className={cx(
         "fixed z-[300] max-h-[calc(100vh-32px)] overflow-y-auto overscroll-contain bg-surface/90 shadow-float ring-1 ring-edge backdrop-blur-xl transition-opacity duration-100",
         mac ? "w-[220px] rounded-[10px] p-1" : "w-[250px] rounded-tile",
@@ -267,6 +267,64 @@ export function PopUpButton<T extends string>({
           y={titik.y}
           label={label}
           items={options.map((o) => ({ label: o.label, icon: o.key === value ? <Check /> : undefined, onSelect: () => onChange(o.key) }))}
+          onClose={() => setTitik(null)}
+        />
+      )}
+    </>
+  );
+}
+
+/**
+ * Pengganti `<select>` bawaan berbentuk kolom isian (iOS 44px / macOS 26px):
+ * nilai aktif + ⌃⌄, ketuk → menu ✓ selebar kolom. `kosongWarning` = kolom kuning bila belum dipilih.
+ */
+export function PilihField<T extends string>({
+  value,
+  options,
+  onChange,
+  placeholder,
+  label,
+  kosongWarning,
+  className,
+}: {
+  value: T | "";
+  options: { key: T; label: string; disabled?: boolean }[];
+  onChange: (v: T) => void;
+  placeholder: string;
+  label: string;
+  kosongWarning?: boolean;
+  className?: string;
+}) {
+  const [titik, setTitik] = useState<{ x: number; y: number; w: number } | null>(null);
+  const aktif = options.find((o) => o.key === value);
+  return (
+    <>
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={!!titik}
+        aria-label={label}
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          setTitik(titik ? null : { x: r.left, y: r.bottom + 4, w: Math.max(220, r.width) });
+        }}
+        className={cx(
+          "flex h-11 w-full min-w-0 items-center justify-between gap-2 rounded-field px-3.5 text-left text-[16px] font-medium transition sm:text-footnote",
+          "desk:h-[26px] desk:rounded-md desk:px-2 desk:text-body",
+          aktif ? "bg-fill text-label" : kosongWarning ? "bg-warning/10 text-warning ring-1 ring-inset ring-warning/40 dark:bg-warning/15" : "bg-fill text-label-3",
+          className
+        )}
+      >
+        <span className="min-w-0 flex-1 truncate">{aktif?.label ?? placeholder}</span>
+        <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-70" aria-hidden />
+      </button>
+      {titik && (
+        <MenuMelayang
+          x={titik.x}
+          y={titik.y}
+          lebar={titik.w}
+          label={label}
+          items={options.map((o) => ({ label: o.label, disabled: o.disabled, icon: o.key === value ? <Check /> : undefined, onSelect: () => onChange(o.key) }))}
           onClose={() => setTitik(null)}
         />
       )}

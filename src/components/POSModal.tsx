@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { X, ShoppingCart, Plus, Minus, Trash2, PlusCircle, Sparkles, Pencil, Receipt, Clock, AlertTriangle, Package, ClipboardCheck } from "lucide-react";
+import { X, ShoppingCart, Plus, Minus, Trash2, PlusCircle, Sparkles, Pencil, Receipt, Clock, AlertTriangle, Package, ClipboardCheck, MoreHorizontal } from "lucide-react";
 import { collection, onSnapshot, query, addDoc, serverTimestamp, doc, setDoc, deleteDoc, deleteField } from "firebase/firestore";
 import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { db, storage, listGameDb } from "../lib/firebase";
-import { Button, Card, EmptyState, Eyebrow, IconBadge, konfirmasi, Notice, Pill, SearchField, Sheet, Toast } from "../ui";
+import { Button, Card, ContextMenu, PickerRow, EmptyState, Eyebrow, IconBadge, IconButton, konfirmasi, MenuButton, Notice, Pill, PopUpButton, SearchField, Sheet, SubTabs, Toast, useDesktopMac, useLebarMinimal, type MenuEntry } from "../ui";
 import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
 import useStokData from "../hooks/useStokData";
 import type { StokItemValue } from "../hooks/useStokData";
@@ -698,780 +698,587 @@ export default function POSModal({ open, onClose, isSuperAdminOrOwner, adminName
     [cart, psBonusBatches]
   );
 
-  const renderCartItems = (mobile: boolean) =>
+  const renderCartItems = (gaya: "hp" | "mac") =>
     cart.map((item, idx) => {
       const bonusSlots = bonusDiKeranjang.filter((s) => s.parentIndex === idx);
+      const ket = keteranganProduk(item);
+      const mac = gaya === "mac";
+      const tombol = mac
+        ? "flex h-6 w-6 items-center justify-center rounded-md bg-fill text-label-2 transition hover:text-label active:opacity-70"
+        : "hit-44 flex h-8 w-8 items-center justify-center rounded-full bg-fill text-label-2 transition hover:text-label active:scale-90";
       return (
-      <div
-        key={item.id}
-        className={`flex items-center justify-between rounded-tile apple-card ring-1 ring-edge animate-in fade-in duration-200 ${
-          mobile ? "p-3.5" : "p-3"
-        }`}
-      >
-        <div className="flex-1 min-w-0 pr-2">
-          <div className={`font-semibold text-label truncate ${mobile ? "text-subhead" : "text-footnote"}`}>
-            {item.name}
-          </div>
-          {(() => {
-            const ket = keteranganProduk(item);
-            return ket ? (
-              <div className="text-caption2 text-label-2 truncate mt-0.5">{ket}</div>
-            ) : null;
-          })()}
-          {item.category === "ISI GAME" && item.platform && (
-            <div className="text-caption2 font-semibold text-label-2 mt-0.5">{item.platform}</div>
-          )}
-          <div className="text-caption text-label-2 font-mono tabular-nums mt-0.5">
-            {!item.price && item.category === "JUALAN" && (
-              <span className="font-sans font-bold text-accent mr-1">BONUS</span>
-            )}
-            {rupiah(item.price)} x {item.quantity}
-          </div>
-          {bonusSlots.length > 0 && (
-            <div className="mt-1 space-y-0.5">
-              {bonusSlots.map((bs) => (
-                <div key={bs.key} className="text-caption2 font-semibold text-tint truncate">
-                  + Bonus {bs.totalStikQty}× {bs.bonusStik.produkNama} (Rp 0)
-                </div>
-              ))}
+        <div
+          key={item.id}
+          className={mac ? "flex items-start gap-2 px-3 py-2" : "flex items-center justify-between gap-2 rounded-tile apple-card p-3 ring-1 ring-edge"}
+        >
+          <div className="min-w-0 flex-1">
+            <div className={`line-clamp-2 font-semibold leading-snug text-label ${mac ? "text-callout" : "text-subhead"}`}>{item.name}</div>
+            {ket && <div className="mt-0.5 truncate text-caption2 text-label-2">{ket}</div>}
+            {item.category === "ISI GAME" && item.platform && <div className="mt-0.5 text-caption2 font-medium text-label-2">{item.platform}</div>}
+            <div className="mt-0.5 text-caption tabular-nums text-label-2">
+              {!item.price && item.category === "JUALAN" && <span className="mr-1 font-semibold text-accent">Bonus</span>}
+              {rupiah(item.price)} × {item.quantity}
             </div>
-          )}
+            {bonusSlots.map((bs) => (
+              <div key={bs.key} className="mt-0.5 truncate text-caption2 font-medium text-tint">
+                + Bonus {bs.totalStikQty}× {bs.bonusStik.produkNama} (Rp 0)
+              </div>
+            ))}
+          </div>
+          <div className={`flex shrink-0 items-center ${mac ? "gap-1 pt-0.5" : "gap-1.5"}`}>
+            <button type="button" onClick={() => removeFromCart(item.id)} aria-label={`Kurangi ${item.name}`} className={tombol}>
+              <Minus size={mac ? 12 : 14} />
+            </button>
+            <span className={`text-center font-semibold tabular-nums text-label ${mac ? "w-5 text-callout" : "w-5 text-footnote"}`}>{item.quantity}</span>
+            <button type="button" onClick={() => addToCart(item)} aria-label={`Tambah ${item.name}`} className={tombol}>
+              <Plus size={mac ? 12 : 14} />
+            </button>
+            <button
+              type="button"
+              onClick={() => removeAllFromCart(item.id)}
+              aria-label={`Hapus ${item.name}`}
+              title="Hapus dari keranjang"
+              className={mac ? "ml-0.5 flex h-6 w-6 items-center justify-center rounded-md text-negative transition hover:bg-negative/10" : "hit-44 ml-1 flex h-8 w-8 items-center justify-center rounded-full bg-negative/10 text-negative transition active:scale-90"}
+            >
+              <Trash2 size={mac ? 12 : 13} />
+            </button>
+          </div>
         </div>
-
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => removeFromCart(item.id)}
-            aria-label={`Kurangi ${item.name}`}
-            className="w-8 hit-44 h-8 flex items-center justify-center rounded-full bg-fill hover:brightness-95 dark:hover:brightness-110 text-label-2 hover:text-label active:scale-90 transition"
-          >
-            <Minus size={14} />
-          </button>
-          <span className="w-5 text-center font-bold text-footnote text-label font-mono tabular-nums">
-            {item.quantity}
-          </span>
-          <button
-            type="button"
-            onClick={() => addToCart(item)}
-            aria-label={`Tambah ${item.name}`}
-            className="w-8 hit-44 h-8 flex items-center justify-center rounded-full bg-fill hover:brightness-95 dark:hover:brightness-110 text-label-2 hover:text-label active:scale-90 transition"
-          >
-            <Plus size={14} />
-          </button>
-          <button
-            type="button"
-            onClick={() => removeAllFromCart(item.id)}
-            aria-label={`Hapus ${item.name}`}
-            className="w-8 hit-44 h-8 flex items-center justify-center rounded-full bg-negative/10 text-negative hover:bg-negative/15 active:scale-90 transition ml-1"
-            title="Hapus item"
-          >
-            <Trash2 size={13} />
-          </button>
-        </div>
-      </div>
       );
     });
 
   const renderCartFooter = (withClearAction: boolean) => (
-    <div className="space-y-3">
+    <div className="space-y-3 desk:space-y-2.5">
       {withClearAction && cart.length > 0 && (
-        <div className="flex justify-end -mt-1">
-          <button
-            type="button"
-            onClick={clearCart}
-            className="text-caption font-semibold text-negative hover:underline inline-flex items-center gap-1 active:scale-95"
-          >
+        <div className="-mt-1 flex justify-end">
+          <button type="button" onClick={clearCart} className="hit-44 inline-flex items-center gap-1 text-footnote font-semibold text-negative">
             <Trash2 size={12} />
             Bersihkan keranjang
           </button>
         </div>
       )}
 
-      {/* Metode Pembayaran */}
       <div className="space-y-2">
-        <Eyebrow>Metode Pembayaran</Eyebrow>
-        <div className="grid grid-cols-2 gap-1 p-1 rounded-full apple-segmented">
-          {(["CASH", "TRANSFER"] as const).map((m) => (
-            <button
-              key={m}
-              type="button"
-              onClick={() => setPaymentMethod(m)}
-              className={`min-h-[38px] rounded-full text-footnote font-semibold inline-flex items-center justify-center gap-1.5 transition ${
-                paymentMethod === m
-                  ? "apple-segmented-thumb text-label"
-                  : "text-label-2 hover:text-label hover:bg-white/30 dark:hover:bg-white/[0.05]"
-              }`}
-            >
-              <span
-                className={`h-2 w-2 rounded-full ${
-                  paymentMethod === m ? (m === "CASH" ? "bg-positive" : "bg-tint") : "bg-label-4"
-                }`}
-                aria-hidden
-              />
-              {m === "CASH" ? "Cash / Tunai" : "Transfer"}
-            </button>
-          ))}
+        <Eyebrow>Metode pembayaran</Eyebrow>
+        <div className="flex items-center gap-2">
+          <SubTabs<"CASH" | "TRANSFER">
+            size="sm"
+            ariaLabel="Metode pembayaran"
+            value={paymentMethod}
+            onChange={setPaymentMethod}
+            className="min-w-0 flex-1"
+            options={[
+              { key: "CASH", label: "Tunai" },
+              { key: "TRANSFER", label: "Transfer" },
+            ]}
+          />
+          <Button variant="gray" size="sm" onClick={() => setShowQrisModal(true)}>QRIS</Button>
         </div>
-        <Button variant="gray" size="md" block onClick={() => setShowQrisModal(true)}>
-          Tampilkan QRIS
-        </Button>
       </div>
 
-      {/* Ringkasan Subtotal, Diskon Promo, & Total */}
-      {discountAmount > 0 ? (
-        <div className="space-y-1.5 pt-1">
-          <div className="flex items-center justify-between text-footnote text-label-2 font-medium">
-            <span>Subtotal</span>
-            <span className="font-mono tabular-nums">{rupiah(subtotal)}</span>
-          </div>
-          <div className="flex items-center justify-between text-footnote text-positive font-semibold">
-            <span className="flex items-center gap-1.5">
-              <span>Diskon Promo</span>
-              <Pill tone="positive">{discountPercent}% OFF</Pill>
-            </span>
-            <span className="font-mono tabular-nums">-{rupiah(discountAmount)}</span>
-          </div>
-          <div className="flex items-end justify-between pt-2 border-t border-sep">
-            <span className="text-caption font-semibold uppercase tracking-[0.04em] text-label-2">
-              Total Bayar
-            </span>
-            <span className="text-title2 font-bold text-label font-mono tabular-nums tracking-tight">
-              {rupiah(total)}
-            </span>
-          </div>
-        </div>
-      ) : (
-        <div className="space-y-2">
-          {qualifyingCount > 0 && nextRule && (
+      <div className="space-y-1.5">
+        {discountAmount > 0 ? (
+          <>
+            <div className="flex items-center justify-between text-footnote text-label-2 desk:text-callout">
+              <span>Subtotal</span>
+              <span className="tabular-nums">{rupiah(subtotal)}</span>
+            </div>
+            <div className="flex items-center justify-between text-footnote font-medium text-positive desk:text-callout">
+              <span className="flex items-center gap-1.5">Diskon promo <Pill tone="positive">{discountPercent}%</Pill></span>
+              <span className="tabular-nums">−{rupiah(discountAmount)}</span>
+            </div>
+          </>
+        ) : (
+          qualifyingCount > 0 &&
+          nextRule && (
             <Notice tone="warning">
               <div className="flex items-center justify-between gap-2 text-caption">
                 <span>Tambah {gamesNeededForNext} game {promosConfig.targetPlatforms.join("/")}</span>
-                <span className="font-bold shrink-0">Diskon {nextRule.percent}%</span>
+                <span className="shrink-0 font-semibold">Diskon {nextRule.percent}%</span>
               </div>
             </Notice>
-          )}
-          <div className="flex items-end justify-between">
-            <span className="text-caption font-semibold uppercase tracking-[0.04em] text-label-2">
-              Total Harga
-            </span>
-            <span className="text-title2 font-bold text-label font-mono tabular-nums tracking-tight">
-              {rupiah(total)}
-            </span>
-          </div>
+          )
+        )}
+        <div className={`flex items-baseline justify-between ${discountAmount > 0 ? "border-t border-sep pt-2" : ""}`}>
+          <span className="text-subhead font-semibold text-label-2 desk:text-callout">{discountAmount > 0 ? "Total bayar" : "Total"}</span>
+          <span className="text-title2 font-bold tabular-nums tracking-tight text-label desk:text-title3">{rupiah(total)}</span>
         </div>
-      )}
+      </div>
 
-      <Button
-        variant="filled"
-        size="lg"
-        block
-        disabled={cart.length === 0}
-        icon={<Receipt />}
-        onClick={() => setOpenCheckout(true)}
-      >
-        Selesaikan & Cetak Nota
+      <Button variant="filled" size="lg" block disabled={cart.length === 0} icon={<Receipt />} onClick={() => setOpenCheckout(true)} className="desk:w-full" title="Selesaikan transaksi (⌘↩)">
+        Selesaikan &amp; cetak nota
       </Button>
     </div>
   );
 
   const inputCls =
     "w-full h-11 px-3.5 rounded-field bg-fill text-[16px] sm:text-footnote font-medium text-label placeholder:text-label-3 focus:outline-none focus:bg-surface dark:focus:bg-surface-elevated focus:ring-2 focus:ring-tint/35 transition";
-  const labelCls = "text-caption font-semibold uppercase tracking-[0.04em] text-label-2 block mb-1";
+  const labelCls = "mb-1.5 block text-caption font-semibold uppercase tracking-[0.06em] text-label-2";
 
-  return (
-    <div
-      className={`fixed inset-0 z-[100] items-center justify-center bg-black/45 backdrop-blur-md transition-opacity duration-300 font-sans ${
-        open ? "flex" : "hidden"
-      }`}
-    >
-      {/* MAIN CONTAINER (Full-Screen Apple Split-View) */}
-      <div className="relative w-full h-full apple-canvas text-label overflow-hidden flex flex-col animate-in fade-in duration-300">
-        {/* Top Translucent Header */}
-        <div className="flex items-center justify-between px-4 sm:px-5 py-3 border-b border-sep apple-bar z-20 shrink-0">
-          <div className="flex items-center gap-2.5">
-            <IconBadge color="gray" variant="solid">
-              <ShoppingCart />
-            </IconBadge>
-            <h2 className="text-headline sm:text-title3 text-label tracking-tight">
-              <span className="sm:hidden">Kasir URBAN</span>
-              <span className="hidden sm:inline">Kasir URBAN · Point of Sales</span>
-            </h2>
-          </div>
-          <div className="flex items-center gap-1.5 sm:gap-2">
+  // Tata letak: Mac (beta desktop) · split (tablet mendatar / desktop lama ≥1000px) · HP (HP & tablet tegak)
+  const mac = useDesktopMac();
+  const lebar = useLebarMinimal(1000);
+  const tata: "mac" | "split" | "hp" = mac ? "mac" : lebar ? "split" : "hp";
+
+  // Mac: ⌘F cari · ⌘↩ selesaikan · Esc tutup kasir (bila tidak ada lembar terbuka)
+  useEffect(() => {
+    if (!open || !mac) return;
+    const onKey = (e: KeyboardEvent) => {
+      const ada = document.querySelector('[aria-modal="true"]');
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f" && !ada) {
+        e.preventDefault();
+        (document.getElementById("pos-cari") as HTMLInputElement | null)?.focus();
+      } else if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && !ada && cart.length > 0) {
+        e.preventDefault();
+        setOpenCheckout(true);
+      } else if (e.key === "Escape" && !ada) {
+        const t = e.target as HTMLElement;
+        if (t?.id === "pos-cari" && searchQuery) return;
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  const titikMerah = <span className="h-1.5 w-1.5 rounded-full bg-negative" aria-label="Katalog berubah" />;
+  const adaUpdate = (sub: "JUALAN" | "ISI GAME" | "SERVIS") =>
+    sub === "ISI GAME" ? games.some((g) => catalogChanges[g.id] !== undefined) : products.some((p) => p.category === sub && catalogChanges[p.id] !== undefined);
+  const LABEL_JENIS = { JUALAN: "Jualan", "ISI GAME": "Isi game", SERVIS: "Servis" } as const;
+  const segJenis = (
+    <SubTabs<"JUALAN" | "ISI GAME" | "SERVIS">
+      ariaLabel="Jenis katalog"
+      value={activeSub as "JUALAN" | "ISI GAME" | "SERVIS"}
+      onChange={setActiveSub}
+      options={(["JUALAN", "ISI GAME", "SERVIS"] as const).map((s) => ({
+        key: s,
+        label: LABEL_JENIS[s],
+        icon: adaUpdate(s) ? titikMerah : undefined,
+      }))}
+    />
+  );
+
+  const jumlahKondisi = {
+    BARU: products.filter((p) => p.category === "JUALAN" && Number(p.price) > 0 && kondisiProduk(p) === "BARU").length,
+    SEKEN: products.filter((p) => p.category === "JUALAN" && Number(p.price) > 0 && kondisiProduk(p) === "SEKEN").length,
+  };
+  const SUB_JUALAN = ["Unit PS", "Stik", "Hardisk", "Aksesoris", "BD"] as const;
+  const SUB_GAME = ["PS3 CFW/HEN", "PS4 HEN", "PS5 HEN", "Switch CFW", "PC"] as const;
+  const subUpdate = (s: string) =>
+    activeSub === "ISI GAME"
+      ? games.some((g) => g.platform === s && catalogChanges[g.id] !== undefined)
+      : products.some((p) => p.category === "JUALAN" && kondisiProduk(p) === activeKondisi && getSubCategory(p) === s && catalogChanges[p.id] !== undefined);
+  const daftarSub: { key: string; count: number; aktif: boolean; pilih: () => void }[] =
+    activeSub === "JUALAN"
+      ? SUB_JUALAN.map((s) => ({ key: s as string, count: jualanSubCount(activeKondisi, s), aktif: activeJualanSub === s, pilih: () => setActiveJualanSub(s) })).filter((x) => x.count > 0 || x.aktif)
+      : activeSub === "ISI GAME"
+        ? SUB_GAME.map((s) => ({ key: s as string, count: games.filter((g) => g.platform === s).length, aktif: activeIsiGameSub === s, pilih: () => setActiveIsiGameSub(s) }))
+        : [];
+  const mencari = searchQuery.trim() !== "";
+
+  // Chip satu baris (HP & split): Baru/Seken (pop-up) + kategori
+  const barisChip = (activeSub === "JUALAN" || activeSub === "ISI GAME") && (
+    <div className="-mx-4 flex items-center gap-1.5 overflow-x-auto px-4 no-scrollbar">
+      {activeSub === "JUALAN" && (
+        <PopUpButton<Kondisi>
+          label="Kondisi barang"
+          value={activeKondisi}
+          options={[
+            { key: "BARU", label: `Baru · ${jumlahKondisi.BARU}` },
+            { key: "SEKEN", label: `Seken · ${jumlahKondisi.SEKEN}` },
+          ]}
+          onChange={setActiveKondisi}
+          className="bg-surface ring-1 ring-edge"
+        />
+      )}
+      {activeSub === "JUALAN" && <span className="mx-0.5 h-5 w-px shrink-0 bg-sep" aria-hidden />}
+      {daftarSub.map((s) => (
+        <button
+          key={s.key}
+          type="button"
+          onClick={s.pilih}
+          aria-pressed={s.aktif}
+          className={`inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-footnote font-semibold transition active:scale-95 ${
+            s.aktif ? "bg-action text-action-label" : "bg-surface text-label-2 ring-1 ring-edge"
+          } ${mencari ? "opacity-50" : ""}`}
+        >
+          {s.key}
+          {subUpdate(s.key) && titikMerah}
+          <span className={`tabular-nums ${s.aktif ? "opacity-70" : "text-label-3"}`}>{s.count}</span>
+        </button>
+      ))}
+    </div>
+  );
+
+  const catatanKatalog = isSuperAdminOrOwner && activeSub === "JUALAN" && (
+    <p className="px-1 pt-4 text-center text-caption text-label-2">
+      Tambah &amp; ubah barang jualan (harga, modal, stok) di <b className="text-label">Stok › Atur stok</b>.
+    </p>
+  );
+  const bukaTambahServis = () => {
+    setNewProdCategory("SERVIS");
+    setOpenAddProduct(true);
+  };
+
+  const menuProduk = (p: Product): MenuEntry[] => {
+    const qty = cart.find((c) => c.id === p.id)?.quantity || 0;
+    const m: MenuEntry[] = [
+      { label: "Tambah ke keranjang", icon: <Plus />, onSelect: () => addToCart(p) },
+      { label: "Kurangi 1", icon: <Minus />, disabled: qty === 0, onSelect: () => removeFromCart(p.id) },
+    ];
+    if (isSuperAdminOrOwner && p.category !== "ISI GAME" && p.category !== "JUALAN") m.push("separator", { label: "Edit produk…", icon: <Pencil />, onSelect: () => handleEditClick(p) });
+    return m;
+  };
+
+  const kartuProduk = (p: Product) => {
+    const qty = cart.find((item) => item.id === p.id)?.quantity || 0;
+    const changeType = catalogChanges[p.id];
+    const thumbSrc = resolveProductThumb(p);
+    const b = stokBadge(p);
+    const ket = keteranganProduk(p);
+    return (
+      <ContextMenu key={p.id} items={() => menuProduk(p)} label={p.name}>
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => addToCart(p)}
+          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); addToCart(p); } }}
+          aria-label={`Tambah ${p.name}`}
+          className={`group relative flex h-full cursor-pointer flex-col overflow-hidden rounded-tile apple-card shadow-card outline-none transition active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-tint desk:rounded-[10px] ${
+            qty > 0 ? "ring-2 ring-action" : "ring-1 ring-edge hover:ring-label-3"
+          }`}
+        >
+          {qty > 0 && (
+            <div className="absolute bottom-2 right-2 z-10 flex h-[22px] min-w-[22px] items-center justify-center rounded-full bg-action px-1 text-caption2 font-bold tabular-nums text-action-label shadow-card">
+              {qty}
+            </div>
+          )}
+          {isSuperAdminOrOwner && p.category !== "ISI GAME" && p.category !== "JUALAN" && (
             <button
               type="button"
-              onClick={() => setOpenTandaJadi(true)}
-              aria-label="Buat nota tanda jadi tanpa harga"
-              className="min-h-[36px] px-2.5 sm:px-3 flex items-center gap-1.5 rounded-full bg-tint/12 hover:bg-tint/18 text-tint text-caption sm:text-footnote font-semibold active:scale-95 transition"
+              onClick={(e) => { e.stopPropagation(); handleEditClick(p); }}
+              className="hit-44 absolute right-1.5 top-1.5 z-10 flex h-7 w-7 items-center justify-center rounded-full bg-surface/85 text-label-2 shadow-card ring-1 ring-edge backdrop-blur-md transition hover:text-label active:scale-90 desk:h-6 desk:w-6"
+              title="Edit produk"
+              aria-label={`Edit ${p.name}`}
             >
-              <ClipboardCheck size={14} className="shrink-0" />
-              <span>Tanda Jadi</span>
+              <Pencil size={12} />
             </button>
-            <button
-              type="button"
-              onClick={() => setOpenDp(true)}
-              aria-label={`Belum lunas, ${notaDp.length} nota DP, ${notaTandaJadi.length} nota tanda jadi`}
-              className="min-h-[36px] px-2.5 sm:px-3 flex items-center gap-1.5 rounded-full bg-fill hover:brightness-95 dark:hover:brightness-110 text-label text-caption sm:text-footnote font-semibold active:scale-95 transition"
-            >
-              <Clock size={14} className="text-label-2 shrink-0" />
-              <span className="hidden sm:inline">Belum Lunas</span>
-              <span className="sm:hidden">DP</span>
-              {(notaDp.length + notaTandaJadi.length) > 0 && (
-                <span
-                  className={`min-w-[20px] h-5 px-1.5 rounded-full text-white text-caption2 font-bold flex items-center justify-center tabular-nums ${
-                    dpLewat ? "bg-negative" : notaDp.length > 0 ? "bg-warning" : "bg-tint"
-                  }`}
-                >
-                  {notaDp.length + notaTandaJadi.length}
-                </span>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="w-9 hit-44 h-9 flex items-center justify-center rounded-full bg-fill hover:brightness-95 dark:hover:brightness-110 text-label-2 hover:text-label active:scale-90 transition"
-              aria-label="Tutup POS"
-            >
-              <X size={18} />
-            </button>
-          </div>
-        </div>
-
-        {/* Content Body */}
-        <div className="flex-1 overflow-hidden flex flex-col md:flex-row min-h-0">
-          {/* Mobile sub-menu bar */}
-          <div className="md:hidden p-3.5 apple-bar border-b border-sep shrink-0">
-            <div className="flex apple-segmented p-1 rounded-full gap-1 overflow-x-auto no-scrollbar">
-              {(["JUALAN", "ISI GAME", "SERVIS"] as const).map((sub) => {
-                const hasCategoryUpdate =
-                  sub === "ISI GAME"
-                    ? games.some((g) => catalogChanges[g.id] !== undefined)
-                    : products.some((p) => p.category === sub && catalogChanges[p.id] !== undefined);
-
-                return (
-                  <button
-                    key={sub}
-                    type="button"
-                    onClick={() => setActiveSub(sub)}
-                    className={`flex-1 min-w-[75px] min-h-[38px] text-caption font-semibold rounded-full tracking-wide transition relative ${
-                      activeSub === sub
-                        ? "apple-segmented-thumb text-label"
-                        : "text-label-2 hover:text-label hover:bg-white/30 dark:hover:bg-white/[0.05]"
-                    }`}
-                  >
-                    <span className="flex items-center justify-center gap-1">
-                      <span>{sub}</span>
-                      {hasCategoryUpdate && (
-                        <span className="w-2 h-2 rounded-full bg-negative animate-pulse shrink-0" />
-                      )}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {isSuperAdminOrOwner && activeSub === "JUALAN" && (
-              <p className="mt-2.5 text-caption leading-snug text-label-2">
-                Tambah & ubah barang jualan (harga, modal, stok) di{" "}
-                <b className="text-label">Stok › Atur stok</b>.
-              </p>
-            )}
-            {isSuperAdminOrOwner && activeSub === "SERVIS" && (
-              <div className="mt-3 flex gap-2">
-                <Button
-                  variant="filled"
-                  size="md"
-                  className="flex-1"
-                  icon={<PlusCircle />}
-                  onClick={() => {
-                    setNewProdCategory("SERVIS");
-                    setOpenAddProduct(true);
-                  }}
-                >
-                  Tambah Produk
-                </Button>
-                {products.length === 0 && (
-                  <Button
-                    variant="gray"
-                    size="md"
-                    className="flex-1"
-                    icon={<Sparkles />}
-                    onClick={handleInitializeDefaults}
-                  >
-                    Inisialisasi Awal
-                  </Button>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Desktop macOS Source-List Sidebar */}
-          <div className="hidden md:flex flex-col w-56 border-r border-sep bg-surface/50 p-3.5 shrink-0 justify-between">
-            <div className="space-y-1.5">
-              <div className="px-2.5 pb-1">
-                <Eyebrow>Kategori POS</Eyebrow>
-              </div>
-              {(["JUALAN", "ISI GAME", "SERVIS"] as const).map((sub) => {
-                const count =
-                  sub === "ISI GAME" ? games.length : products.filter((p) => p.category === sub).length;
-
-                const hasCategoryUpdate =
-                  sub === "ISI GAME"
-                    ? games.some((g) => catalogChanges[g.id] !== undefined)
-                    : products.some((p) => p.category === sub && catalogChanges[p.id] !== undefined);
-
-                const active = activeSub === sub;
-
-                return (
-                  <button
-                    key={sub}
-                    type="button"
-                    onClick={() => setActiveSub(sub)}
-                    className={`w-full min-h-[44px] flex items-center justify-between px-3.5 py-2.5 rounded-tile font-semibold text-footnote tracking-wide transition ${
-                      active
-                        ? "bg-action text-action-label shadow-sm"
-                        : "text-label-2 hover:bg-fill/70 hover:text-label"
-                    }`}
-                  >
-                    <span className="flex items-center gap-1.5">
-                      {sub}
-                      {hasCategoryUpdate && (
-                        <span className="w-2 h-2 rounded-full bg-negative animate-pulse shrink-0" />
-                      )}
-                    </span>
-                    <span
-                      className={`text-caption2 px-2 py-0.5 rounded-full font-bold tabular-nums ${
-                        active ? "bg-action-label/20 text-action-label" : "bg-fill text-label-2"
-                      }`}
-                    >
-                      {count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="space-y-2 pt-3 border-t border-sep">
-              {isSuperAdminOrOwner && products.length === 0 && (
-                <Button
-                  variant="gray"
-                  size="md"
-                  block
-                  icon={<Sparkles />}
-                  onClick={handleInitializeDefaults}
-                >
-                  Inisialisasi Produk
-                </Button>
-              )}
-              {isSuperAdminOrOwner && activeSub === "SERVIS" && (
-                <Button
-                  variant="filled"
-                  size="md"
-                  block
-                  icon={<PlusCircle />}
-                  onClick={() => {
-                    setNewProdCategory("SERVIS");
-                    setOpenAddProduct(true);
-                  }}
-                >
-                  Tambah Produk
-                </Button>
-              )}
-            </div>
-          </div>
-
-          {/* CENTER: CATALOG GRID VIEW */}
-          <div className="flex-1 flex flex-col overflow-hidden min-w-0">
-            {isSuperAdminOrOwner && (
-              <div className="hidden md:flex items-center justify-between px-6 py-3.5 border-b border-sep bg-surface/40 shrink-0">
-                <span className="text-caption font-medium text-label-2">
-                  Katalog {activeSub} &mdash; Klik item untuk menambahkan ke keranjang
-                </span>
-                {activeSub === "SERVIS" && products.length > 0 && (
-                  <Button
-                    variant="gray"
-                    size="sm"
-                    icon={<PlusCircle />}
-                    onClick={() => {
-                      setNewProdCategory("SERVIS");
-                      setOpenAddProduct(true);
-                    }}
-                  >
-                    Tambah Produk Baru
-                  </Button>
-                )}
-              </div>
-            )}
-
-            {/* Search Bar */}
-            <div className="px-4 py-2.5 md:px-6 md:py-3 border-b border-sep bg-surface/60 shrink-0">
-              <SearchField value={searchQuery} onChange={setSearchQuery} placeholder="Cari produk..." />
-            </div>
-
-            {/* Sub-Category Pills for JUALAN */}
-            {activeSub === "JUALAN" && (
-              <div className="px-4 pt-3 border-b border-sep bg-surface/40 shrink-0">
-                <KondisiSwitch
-                  value={activeKondisi}
-                  onChange={setActiveKondisi}
-                  counts={{
-                    BARU: products.filter((p) => p.category === "JUALAN" && kondisiProduk(p) === "BARU").length,
-                    SEKEN: products.filter((p) => p.category === "JUALAN" && kondisiProduk(p) === "SEKEN").length,
+          )}
+          <div className={`relative flex w-full shrink-0 items-center justify-center overflow-hidden bg-fill ${p.category === "ISI GAME" ? "aspect-[3/4]" : "aspect-square"}`}>
+            {thumbSrc ? (
+              <>
+                <img
+                  src={thumbSrc}
+                  alt={p.name}
+                  loading="lazy"
+                  className="h-full w-full object-cover transition-transform group-hover:scale-105"
+                  onError={(e) => {
+                    e.currentTarget.style.display = "none";
+                    e.currentTarget.parentElement?.querySelector(".img-fallback")?.classList.remove("hidden");
                   }}
                 />
-                <div className="py-3 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-                  {(["Unit PS", "Stik", "Hardisk", "Aksesoris", "BD"] as const).map((subJualan) => {
-                    const count = jualanSubCount(activeKondisi, subJualan);
-                    if (count === 0 && activeJualanSub !== subJualan) return null;
-
-                    const hasSubUpdate = products.some(
-                      (p) =>
-                        p.category === "JUALAN" &&
-                        kondisiProduk(p) === activeKondisi &&
-                        getSubCategory(p) === subJualan &&
-                        catalogChanges[p.id] !== undefined
-                    );
-                    const active = activeJualanSub === subJualan;
-
-                    return (
-                      <button
-                        key={subJualan}
-                        type="button"
-                        onClick={() => setActiveJualanSub(subJualan)}
-                        className={`flex items-center gap-1.5 px-3 min-h-[34px] rounded-full text-caption font-semibold whitespace-nowrap active:scale-95 transition relative ${
-                          active
-                            ? "bg-action text-action-label shadow-sm"
-                            : "bg-surface text-label-2 ring-1 ring-edge hover:text-label"
-                        }`}
-                      >
-                        <span className="flex items-center gap-1">
-                          {subJualan}
-                          {hasSubUpdate && (
-                            <span className="w-2 h-2 rounded-full bg-negative animate-pulse shrink-0" />
-                          )}
-                        </span>
-                        <span
-                          className={`text-caption2 px-1.5 py-0.5 rounded-full font-bold tabular-nums ${
-                            active ? "bg-action-label/20 text-action-label" : "bg-fill text-label-3"
-                          }`}
-                        >
-                          {count}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
+                <div className="img-fallback hidden text-label-3"><Package className="h-7 w-7" strokeWidth={1.75} /></div>
+              </>
+            ) : (
+              <Package aria-hidden className="h-7 w-7 text-label-3" strokeWidth={1.75} />
+            )}
+            {b && (
+              <div
+                className={`absolute bottom-1.5 left-1.5 z-10 select-none rounded-full px-2 py-0.5 text-caption2 font-semibold shadow-card ${
+                  b.tone === "habis" ? "bg-negative text-white" : b.tone === "menipis" ? "bg-warning text-white" : b.tone === "belum" ? "bg-label-3/85 text-white" : "bg-black/75 text-white"
+                }`}
+              >
+                {b.label}
               </div>
             )}
-
-            {/* Sub-Category Pills for ISI GAME */}
-            {activeSub === "ISI GAME" && (
-              <div className="px-4 py-3 border-b border-sep bg-surface/40 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
-                {(["PS3 CFW/HEN", "PS4 HEN", "PS5 HEN", "Switch CFW", "PC"] as const).map((subIsiGame) => {
-                  const count = games.filter((g) => g.platform === subIsiGame).length;
-                  const hasSubUpdate = games.some(
-                    (g) => g.platform === subIsiGame && catalogChanges[g.id] !== undefined
-                  );
-                  const active = activeIsiGameSub === subIsiGame;
-
-                  return (
-                    <button
-                      key={subIsiGame}
-                      type="button"
-                      onClick={() => setActiveIsiGameSub(subIsiGame)}
-                      className={`flex items-center gap-1.5 px-3 min-h-[34px] rounded-full text-caption font-semibold whitespace-nowrap active:scale-95 transition relative ${
-                        active
-                          ? "bg-action text-action-label shadow-sm"
-                          : "bg-surface text-label-2 ring-1 ring-edge hover:text-label"
-                      }`}
-                    >
-                      <span className="flex items-center gap-1">
-                        {subIsiGame}
-                        {hasSubUpdate && (
-                          <span className="w-2 h-2 rounded-full bg-negative animate-pulse shrink-0" />
-                        )}
-                      </span>
-                      <span
-                        className={`text-caption2 px-1.5 py-0.5 rounded-full font-bold tabular-nums ${
-                          active ? "bg-action-label/20 text-action-label" : "bg-fill text-label-3"
-                        }`}
-                      >
-                        {count}
-                      </span>
-                    </button>
-                  );
-                })}
+            {changeType && (
+              <div className="absolute left-1.5 top-1.5 z-10 select-none rounded-full bg-negative px-2 py-0.5 text-caption2 font-semibold text-white shadow-card">
+                {changeType.charAt(0).toUpperCase() + changeType.slice(1)}
               </div>
             )}
-
-            {/* Catalog Scrollbox */}
-            <div className="flex-1 overflow-y-auto p-4 md:p-6 no-scrollbar">
-              {filteredProducts.length === 0 ? (
-                <EmptyState icon={<ShoppingCart />} title="Katalog Kosong" className="my-6">
-                  <p>
-                    {activeSub === "JUALAN"
-                      ? `Belum ada barang ${activeKondisi === "SEKEN" ? "seken" : "baru"} di kategori ini.`
-                      : `Belum ada produk di kategori ${activeSub}.`}
-                    {isSuperAdminOrOwner &&
-                      (activeSub === "JUALAN"
-                        ? " Tambahkan lewat Stok › Atur stok."
-                        : " Klik tombol di bawah untuk menambahkan produk.")}
-                  </p>
-                  {isSuperAdminOrOwner && activeSub === "SERVIS" && (
-                    <div className="mt-4 flex justify-center">
-                      <Button
-                        variant="filled"
-                        size="sm"
-                        icon={<PlusCircle />}
-                        onClick={() => {
-                          setNewProdCategory("SERVIS");
-                          setOpenAddProduct(true);
-                        }}
-                      >
-                        Tambah Produk Pertama
-                      </Button>
-                    </div>
-                  )}
-                </EmptyState>
-              ) : (
-                <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5 md:gap-3 pb-24 md:pb-6">
-                  {filteredProducts.map((p) => {
-                    const cartItem = cart.find((item) => item.id === p.id);
-                    const qty = cartItem?.quantity || 0;
-                    const changeType = catalogChanges[p.id];
-                    const thumbSrc = resolveProductThumb(p);
-
-                    return (
-                      <div
-                        key={p.id}
-                        onClick={() => addToCart(p)}
-                        className={`group relative overflow-hidden rounded-tile apple-card shadow-card transition cursor-pointer flex flex-col active:scale-[0.98] ${
-                          qty > 0 ? "ring-2 ring-action" : "ring-1 ring-edge hover:ring-label-3"
-                        }`}
-                      >
-                        {/* Selected Indicator Badge (Bottom Right) */}
-                        {qty > 0 && (
-                          <div className="absolute bottom-2 right-2 z-10 min-w-[22px] h-[22px] px-1 rounded-full bg-action text-action-label font-bold text-caption2 tabular-nums flex items-center justify-center shadow-md animate-in zoom-in-50 duration-200">
-                            {qty}
-                          </div>
-                        )}
-
-                        {/* Super Admin Edit Product Button (Top Right) */}
-                        {isSuperAdminOrOwner && p.category !== "ISI GAME" && p.category !== "JUALAN" && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleEditClick(p);
-                            }}
-                            className="absolute top-1.5 right-1.5 z-10 w-7 hit-44 h-7 rounded-full bg-surface/85 backdrop-blur-md text-label-2 hover:text-label flex items-center justify-center shadow-sm ring-1 ring-edge active:scale-90 transition"
-                            title="Edit Produk"
-                            aria-label={`Edit ${p.name}`}
-                          >
-                            <Pencil size={12} />
-                          </button>
-                        )}
-
-                        {/* Product Image */}
-                        <div
-                          className={`w-full bg-fill flex items-center justify-center overflow-hidden shrink-0 relative ${
-                            p.category === "ISI GAME" ? "aspect-[3/4]" : "aspect-square"
-                          }`}
-                        >
-                          {thumbSrc ? (
-                            <>
-                              <img
-                                src={thumbSrc}
-                                alt={p.name}
-                                className="w-full h-full object-cover transition-transform group-hover:scale-105"
-                                onError={(e) => {
-                                  e.currentTarget.style.display = "none";
-                                  const fallback = e.currentTarget.parentElement?.querySelector(".img-fallback");
-                                  if (fallback) fallback.classList.remove("hidden");
-                                }}
-                              />
-                              <div className="img-fallback hidden text-label-3"><Package className="h-7 w-7" strokeWidth={1.75} /></div>
-                            </>
-                          ) : (
-                            <Package aria-hidden className="h-7 w-7 text-label-3" strokeWidth={1.75} />
-                          )}
-
-                          {/* Badge stok jualan (Bottom Left) */}
-                          {(() => {
-                            const b = stokBadge(p);
-                            return b ? (
-                              <div
-                                className={`absolute bottom-1.5 left-1.5 z-10 px-2 py-0.5 rounded-full text-caption2 font-bold shadow-sm select-none ${
-                                  b.tone === "habis"
-                                    ? "bg-negative text-white"
-                                    : b.tone === "menipis"
-                                      ? "bg-warning text-white"
-                                      : b.tone === "belum"
-                                        ? "bg-label-3/85 text-white"
-                                        : "bg-black/75 text-white"
-                                }`}
-                              >
-                                {b.label}
-                              </div>
-                            ) : null;
-                          })()}
-
-                          {/* Catalog Update Badge */}
-                          {changeType && (
-                            <div className="absolute top-1.5 left-1.5 z-10 px-2 py-0.5 rounded-full text-caption2 font-bold uppercase tracking-wider shadow-md bg-negative text-white select-none animate-pulse">
-                              {changeType}
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Card Details */}
-                        <div className="p-2.5 flex-1 flex flex-col justify-between gap-1 min-w-0">
-                          <div className="flex flex-col gap-1">
-                            <h4 className="font-semibold text-caption text-label leading-snug line-clamp-2 min-h-[2rem]">
-                              {p.name}
-                            </h4>
-                            {(() => {
-                              const ket = keteranganProduk(p);
-                              return ket ? (
-                                <p className="text-caption2 text-label-2 leading-snug line-clamp-2">
-                                  {ket}
-                                </p>
-                              ) : null;
-                            })()}
-                            {p.category === "JUALAN" && searchQuery.trim() !== "" && (
-                              <div>
-                                <Pill tone={kondisiProduk(p) === "SEKEN" ? "warning" : "neutral"}>
-                                  {kondisiProduk(p) === "SEKEN" ? "SEKEN" : "BARU"}
-                                </Pill>
-                              </div>
-                            )}
-                            {p.category === "ISI GAME" && (
-                              <div className="flex items-center gap-1.5">
-                                <Pill tone="neutral">{p.platform}</Pill>
-                                {p.size && (
-                                  <span className="text-caption2 font-medium text-label-2 font-mono">
-                                    {p.size}
-                                  </span>
-                                )}
-                              </div>
-                            )}
-                          </div>
-
-                          <div className="flex items-center justify-between mt-1">
-                            {p.category === "JUALAN" && !p.price ? (
-                              <Pill color="purple">BONUS · Rp 0</Pill>
-                            ) : (
-                              <span className="font-bold text-footnote text-label font-mono tabular-nums">
-                                {rupiah(p.price)}
-                              </span>
-                            )}
-
-                            {qty > 0 && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  removeFromCart(p.id);
-                                }}
-                                aria-label={`Kurangi ${p.name}`}
-                                className="w-7 hit-44 h-7 rounded-full bg-fill hover:brightness-95 dark:hover:brightness-110 text-label-2 hover:text-label flex items-center justify-center active:scale-90 transition"
-                              >
-                                <Minus size={12} />
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
+          </div>
+          <div className="flex min-w-0 flex-1 flex-col justify-between gap-1 p-2.5 desk:p-2">
+            <div className="flex flex-col gap-1">
+              <h4 className="line-clamp-2 text-footnote font-semibold leading-snug text-label desk:text-callout">{p.name}</h4>
+              {ket && <p className="line-clamp-2 text-caption2 leading-snug text-label-2">{ket}</p>}
+              {p.category === "JUALAN" && mencari && (
+                <div><Pill tone={kondisiProduk(p) === "SEKEN" ? "warning" : "neutral"}>{kondisiProduk(p) === "SEKEN" ? "Seken" : "Baru"}</Pill></div>
+              )}
+              {p.category === "ISI GAME" && (
+                <div className="flex items-center gap-1.5">
+                  <Pill tone="neutral">{p.platform}</Pill>
+                  {p.size && <span className="text-caption2 font-medium tabular-nums text-label-2">{p.size}</span>}
                 </div>
               )}
             </div>
-          </div>
-
-          {/* RIGHT PANEL: STATIC CART (Desktop only) */}
-          <div className="hidden md:flex flex-col w-[380px] border-l border-sep apple-bar shrink-0 min-h-0">
-            <div className="px-4 py-3 border-b border-sep flex items-center justify-between bg-surface/60 shrink-0">
-              <Eyebrow>Keranjang Belanja</Eyebrow>
-              {cart.length > 0 && (
+            <div className="mt-1 flex items-center justify-between gap-1">
+              {p.category === "JUALAN" && !p.price ? (
+                <Pill color="purple">Bonus · Rp 0</Pill>
+              ) : (
+                <span className="text-footnote font-semibold tabular-nums text-label desk:text-callout">{rupiah(p.price)}</span>
+              )}
+              {qty > 0 && (
                 <button
                   type="button"
-                  onClick={clearCart}
-                  className="text-caption font-semibold text-negative hover:underline flex items-center gap-1 active:scale-95"
+                  onClick={(e) => { e.stopPropagation(); removeFromCart(p.id); }}
+                  aria-label={`Kurangi ${p.name}`}
+                  className="hit-44 mr-7 flex h-7 w-7 items-center justify-center rounded-full bg-fill text-label-2 transition hover:text-label active:scale-90 desk:h-5 desk:w-5"
                 >
-                  <Trash2 size={12} />
-                  Bersihkan
+                  <Minus size={12} />
                 </button>
               )}
             </div>
-
-            <div className="flex-1 overflow-y-auto p-3.5 space-y-2 min-h-0 no-scrollbar bg-canvas/50">
-              {cart.length === 0 ? (
-                <EmptyState icon={<ShoppingCart />} title="Keranjang masih kosong" className="my-8">
-                  Pilih produk dari katalog di kiri
-                </EmptyState>
-              ) : (
-                renderCartItems(false)
-              )}
-            </div>
-
-            <div className="p-4 bg-surface border-t border-sep shrink-0">{renderCartFooter(false)}</div>
           </div>
         </div>
+      </ContextMenu>
+    );
+  };
 
-        {/* FLOATING ACTIONS PANEL (Mobile only) */}
-        {cart.length > 0 && (
-          <div className="md:hidden fixed bottom-[max(18px,env(safe-area-inset-bottom))] left-0 right-0 px-4 z-40 animate-in slide-in-from-bottom-5 duration-300">
-            <button
-              type="button"
-              onClick={() => setOpenMobileCart(true)}
-              className="w-full flex items-center justify-between px-5 min-h-[54px] rounded-card bg-action text-action-label font-semibold shadow-card active:scale-[0.98] transition"
-            >
-              <div className="flex items-center gap-2.5">
-                <div className="relative">
-                  <ShoppingCart size={18} />
-                  <span className="absolute -top-1.5 -right-2 bg-action-label text-action font-bold text-caption2 min-w-[18px] h-[18px] px-1 rounded-full flex items-center justify-center shadow-sm tabular-nums">
-                    {totalCartQty}
-                  </span>
-                </div>
-                <span className="text-footnote font-bold tracking-wide">LIHAT KERANJANG</span>
-              </div>
-              <span className="text-headline font-bold font-mono tabular-nums">{rupiah(total)} →</span>
-            </button>
+  const kosongKatalog = (
+    <EmptyState icon={<ShoppingCart />} title="Katalog kosong" className="my-6">
+      <p>
+        {activeSub === "JUALAN"
+          ? `Belum ada barang ${activeKondisi === "SEKEN" ? "seken" : "baru"} di kategori ini.`
+          : `Belum ada produk di kategori ${LABEL_JENIS[activeSub as "SERVIS"] || activeSub}.`}
+        {isSuperAdminOrOwner && (activeSub === "JUALAN" ? " Tambahkan lewat Stok › Atur stok." : activeSub === "SERVIS" ? " Ketuk tombol di bawah untuk menambahkan produk." : "")}
+      </p>
+      {isSuperAdminOrOwner && activeSub === "SERVIS" && (
+        <div className="mt-4 flex flex-wrap justify-center gap-2">
+          <Button variant="filled" size="sm" icon={<PlusCircle />} onClick={bukaTambahServis}>Tambah produk pertama</Button>
+          {products.length === 0 && <Button variant="gray" size="sm" icon={<Sparkles />} onClick={handleInitializeDefaults}>Inisialisasi awal</Button>}
+        </div>
+      )}
+    </EmptyState>
+  );
+
+  const jumlahBelumLunas = notaDp.length + notaTandaJadi.length;
+  const lencanaBelumLunas = jumlahBelumLunas > 0 && (
+    <span className={`flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-caption2 font-bold tabular-nums text-white ${dpLewat ? "bg-negative" : notaDp.length > 0 ? "bg-warning" : "bg-tint"}`}>
+      {jumlahBelumLunas}
+    </span>
+  );
+  const labelBelumLunas = `Belum lunas, ${notaDp.length} nota DP, ${notaTandaJadi.length} nota tanda jadi`;
+
+  const keranjangKosong = (
+    <EmptyState icon={<ShoppingCart />} title="Keranjang masih kosong" className="my-8">
+      {tata === "hp" ? "Pilih produk dari katalog terlebih dahulu" : "Pilih produk dari katalog"}
+    </EmptyState>
+  );
+
+  /* ═════════ Mac ═════════ */
+  const tubuhMac = tata === "mac" && (
+      <div className={`fixed inset-0 z-[100] flex-col apple-canvas font-sans text-label ${open ? "flex" : "hidden"}`} role="dialog" aria-label="Kasir">
+        <header className="relative z-20 flex h-[52px] shrink-0 items-center gap-3 border-b border-sep px-3 apple-bar">
+          <IconButton label="Tutup kasir (Esc)" variant="gray" size="sm" onClick={onClose}><X /></IconButton>
+          <div className="flex min-w-0 items-center gap-2">
+            <ShoppingCart className="h-4 w-4 text-label-2" aria-hidden />
+            <h2 className="truncate text-headline text-label">Kasir</h2>
           </div>
-        )}
-      </div>
+          <div className="absolute left-1/2 -translate-x-1/2">{segJenis}</div>
+          <div className="ml-auto flex items-center gap-2">
+            <SearchField inputId="pos-cari" value={searchQuery} onChange={setSearchQuery} placeholder="Cari produk" className="w-52" />
+            <Button variant="gray" size="sm" icon={<ClipboardCheck />} onClick={() => setOpenTandaJadi(true)}>Tanda jadi</Button>
+            <Button variant="gray" size="sm" icon={<Clock />} onClick={() => setOpenDp(true)} aria-label={labelBelumLunas}>
+              Belum lunas
+              {lencanaBelumLunas}
+            </Button>
+          </div>
+        </header>
 
-      {/* MOBILE CART SHEET */}
-      <div className="md:hidden">
-        <Sheet
-          open={openMobileCart}
-          onClose={() => setOpenMobileCart(false)}
-          title="Keranjang Belanja"
-          subtitle={`${totalCartQty} item · ${rupiah(total)}`}
-          icon={<ShoppingCart />}
-          iconColor="gray"
-          size="md"
-          variant="grouped"
-          zClassName="z-[150]"
-          footer={renderCartFooter(true)}
-        >
-          {cart.length === 0 ? (
-            <EmptyState icon={<ShoppingCart />} title="Keranjang masih kosong">
-              Pilih produk dari katalog terlebih dahulu
-            </EmptyState>
-          ) : (
-            <div className="space-y-2">{renderCartItems(true)}</div>
-          )}
-        </Sheet>
+        <div className="flex min-h-0 flex-1">
+          <aside className="flex w-[220px] shrink-0 flex-col justify-between overflow-y-auto border-r border-sep bg-surface/40 p-2">
+            <div className="space-y-2">
+              {activeSub === "JUALAN" && (
+                <SubTabs<Kondisi>
+                  size="sm"
+                  ariaLabel="Kondisi barang"
+                  value={activeKondisi}
+                  onChange={setActiveKondisi}
+                  options={[
+                    { key: "BARU", label: "Baru", count: jumlahKondisi.BARU },
+                    { key: "SEKEN", label: "Seken", count: jumlahKondisi.SEKEN },
+                  ]}
+                />
+              )}
+              <div className="px-2 pt-1 text-caption font-semibold text-label-3">{activeSub === "ISI GAME" ? "Platform" : activeSub === "JUALAN" ? "Kategori" : "Servis"}</div>
+              <nav className="space-y-0.5" aria-label="Kategori katalog">
+                {activeSub === "SERVIS" ? (
+                  <div className="flex h-7 items-center justify-between rounded-md bg-tint/[0.16] px-2 text-body text-label">
+                    <span>Semua servis</span>
+                    <span className="text-callout tabular-nums text-label-2">{products.filter((p) => p.category === "SERVIS").length}</span>
+                  </div>
+                ) : (
+                  daftarSub.map((s) => (
+                    <button
+                      key={s.key}
+                      type="button"
+                      onClick={s.pilih}
+                      aria-current={s.aktif && !mencari ? "true" : undefined}
+                      className={`flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-body transition-colors ${
+                        s.aktif && !mencari ? "bg-tint/[0.16] text-label" : "text-label hover:bg-fill/70"
+                      }`}
+                    >
+                      <span className="min-w-0 flex-1 truncate">{s.key}</span>
+                      {subUpdate(s.key) && titikMerah}
+                      <span className="text-callout tabular-nums text-label-2">{s.count}</span>
+                    </button>
+                  ))
+                )}
+              </nav>
+            </div>
+            {isSuperAdminOrOwner && (
+              <div className="space-y-1.5 border-t border-sep pt-2">
+                {products.length === 0 && <Button variant="gray" size="sm" block icon={<Sparkles />} onClick={handleInitializeDefaults}>Inisialisasi produk</Button>}
+                {activeSub === "SERVIS" && <Button variant="gray" size="sm" block icon={<PlusCircle />} onClick={bukaTambahServis}>Tambah produk</Button>}
+              </div>
+            )}
+          </aside>
+
+          <main className="min-w-0 flex-1 overflow-y-auto p-4">
+            {mencari && <div className="mb-3 text-callout text-label-2">Hasil cari “{searchQuery.trim()}” · {filteredProducts.length} produk</div>}
+            {filteredProducts.length === 0 ? (
+              kosongKatalog
+            ) : (
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(148px,1fr))] gap-3">{filteredProducts.map(kartuProduk)}</div>
+            )}
+            {catatanKatalog}
+          </main>
+
+          <aside className="flex w-[320px] shrink-0 flex-col border-l border-sep apple-bar" aria-label="Keranjang">
+            <div className="flex h-9 shrink-0 items-center justify-between border-b border-sep px-3">
+              <span className="text-callout font-semibold text-label">Keranjang{totalCartQty ? ` · ${totalCartQty}` : ""}</span>
+              {cart.length > 0 && (
+                <button type="button" onClick={clearCart} className="text-callout text-negative hover:underline">Bersihkan</button>
+              )}
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto">{cart.length === 0 ? keranjangKosong : <div className="divide-y divide-sep">{renderCartItems("mac")}</div>}</div>
+            <div className="shrink-0 border-t border-sep p-3">{renderCartFooter(false)}</div>
+          </aside>
+        </div>
       </div>
+  );
+
+  /* ═════════ HP & tablet ═════════ */
+  const bilahAtas = (
+    <header className="relative z-20 flex h-[52px] shrink-0 items-center justify-between border-b border-sep px-2 apple-bar pt-[env(safe-area-inset-top)] box-content">
+      <Button variant="plain" size="md" onClick={onClose} className="text-tint">Tutup</Button>
+      <h2 className="pointer-events-none absolute left-1/2 -translate-x-1/2 text-headline text-label">Kasir</h2>
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          onClick={() => setOpenDp(true)}
+          aria-label={labelBelumLunas}
+          className="hit-44 relative flex h-9 items-center gap-1.5 rounded-full bg-fill px-3 text-footnote font-semibold text-label transition active:scale-95"
+        >
+          <Clock className="h-4 w-4 text-label-2" aria-hidden />
+          <span className={tata === "hp" ? "hidden min-[400px]:inline" : ""}>Belum lunas</span>
+          {lencanaBelumLunas}
+        </button>
+        <MenuButton
+          label="Menu kasir"
+          className="h-9 w-9"
+          items={[
+            { label: "Tanda jadi baru", icon: <ClipboardCheck />, onSelect: () => setOpenTandaJadi(true) },
+            ...(isSuperAdminOrOwner && activeSub === "SERVIS" ? [{ label: "Tambah produk servis", icon: <PlusCircle />, onSelect: bukaTambahServis }] : []),
+            ...(isSuperAdminOrOwner && products.length === 0 ? [{ label: "Inisialisasi produk awal", icon: <Sparkles />, onSelect: handleInitializeDefaults }] : []),
+          ]}
+        >
+          <MoreHorizontal />
+        </MenuButton>
+      </div>
+    </header>
+  );
+
+  const kontrol = (
+    <div className="relative z-10 shrink-0 space-y-2.5 border-b border-sep px-4 pb-2.5 pt-2 apple-bar">
+      {segJenis}
+      <SearchField value={searchQuery} onChange={setSearchQuery} placeholder="Cari produk" />
+      {barisChip}
+    </div>
+  );
+
+  const katalog = (
+    <div className={`min-h-0 flex-1 overflow-y-auto p-4 no-scrollbar ${tata === "hp" ? "pb-28" : ""}`}>
+      {filteredProducts.length === 0 ? (
+        kosongKatalog
+      ) : (
+        <div className={`grid gap-2.5 ${tata === "hp" ? "grid-cols-2 min-[560px]:grid-cols-3 min-[720px]:grid-cols-4" : "grid-cols-[repeat(auto-fill,minmax(150px,1fr))]"}`}>
+          {filteredProducts.map(kartuProduk)}
+        </div>
+      )}
+      {catatanKatalog}
+    </div>
+  );
+
+  const tubuhHp = tata !== "mac" && (
+    <div className={`fixed inset-0 z-[100] flex-col apple-canvas font-sans text-label ${open ? "flex" : "hidden"}`} role="dialog" aria-label="Kasir">
+      {bilahAtas}
+      {tata === "split" ? (
+        <div className="flex min-h-0 flex-1">
+          <div className="flex min-w-0 flex-1 flex-col">
+            {kontrol}
+            {katalog}
+          </div>
+          <aside className="flex w-[360px] shrink-0 flex-col border-l border-sep apple-bar" aria-label="Keranjang">
+            <div className="flex min-h-[44px] shrink-0 items-center justify-between border-b border-sep px-4">
+              <span className="text-subhead font-semibold text-label">Keranjang{totalCartQty ? ` · ${totalCartQty}` : ""}</span>
+              {cart.length > 0 && <button type="button" onClick={clearCart} className="hit-44 text-footnote font-semibold text-negative">Bersihkan</button>}
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto p-3">{cart.length === 0 ? keranjangKosong : <div className="space-y-2">{renderCartItems("hp")}</div>}</div>
+            <div className="shrink-0 border-t border-sep p-4">{renderCartFooter(false)}</div>
+          </aside>
+        </div>
+      ) : (
+        <>
+          {kontrol}
+          {katalog}
+          {cart.length > 0 && (
+            <div className="fixed bottom-[max(16px,env(safe-area-inset-bottom))] left-0 right-0 z-40 px-4 animate-in slide-in-from-bottom-5 duration-300">
+              <button
+                type="button"
+                onClick={() => setOpenMobileCart(true)}
+                className="flex min-h-[54px] w-full items-center justify-between gap-3 rounded-full bg-action px-5 text-action-label shadow-float transition active:scale-[0.98]"
+              >
+                <span className="flex items-center gap-2.5">
+                  <span className="relative">
+                    <ShoppingCart size={18} />
+                    <span className="absolute -right-2 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-action-label px-1 text-caption2 font-bold tabular-nums text-action">{totalCartQty}</span>
+                  </span>
+                  <span className="text-subhead font-semibold">Keranjang</span>
+                </span>
+                <span className="text-headline tabular-nums">{rupiah(total)}</span>
+              </button>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+
+  return (
+    <>
+      {tubuhMac}
+      {tubuhHp}
+
+      <Sheet
+        open={openMobileCart && tata === "hp"}
+        onClose={() => setOpenMobileCart(false)}
+        title="Keranjang"
+        subtitle={`${totalCartQty} barang · ${rupiah(total)}`}
+        size="md"
+        variant="grouped"
+        zClassName="z-[150]"
+        footer={renderCartFooter(true)}
+      >
+        {cart.length === 0 ? keranjangKosong : <div className="space-y-2">{renderCartItems("hp")}</div>}
+      </Sheet>
 
       {/* TAMBAH PRODUK SHEET (Super Admin only) */}
       <Sheet
         open={openAddProduct && isSuperAdminOrOwner}
         onClose={() => setOpenAddProduct(false)}
-        title="Tambah Produk Baru"
-        subtitle="Produk baru akan tersimpan ke database & muncul di katalog POS"
+        title="Tambah produk"
+        subtitle="Produk baru tersimpan & langsung muncul di katalog kasir"
         icon={<PlusCircle />}
         iconColor="gray"
         size="sm"
@@ -1481,7 +1288,7 @@ export default function POSModal({ open, onClose, isSuperAdminOrOwner, adminName
         <form onSubmit={handleAddProductSubmit} className="space-y-3">
           <Card bodyClassName="space-y-3.5">
             <div>
-              <label className={labelCls}>Nama Barang</label>
+              <label className={labelCls}>Nama barang</label>
               <input
                 type="text"
                 required
@@ -1493,7 +1300,7 @@ export default function POSModal({ open, onClose, isSuperAdminOrOwner, adminName
             </div>
 
             <div>
-              <label className={labelCls}>Harga (Rupiah)</label>
+              <label className={labelCls}>Harga</label>
               <div className="relative">
                 <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-subhead text-label-3">Rp</span>
                 <input
@@ -1506,11 +1313,11 @@ export default function POSModal({ open, onClose, isSuperAdminOrOwner, adminName
                     const raw = e.target.value.replace(/\D/g, "");
                     setNewProdPrice(raw === "" ? "" : Number(raw));
                   }}
-                  className={`${inputCls} pl-10 font-mono tabular-nums`}
+                  className={`${inputCls} pl-10 tabular-nums`}
                 />
               </div>
               {newProdPrice !== "" && newProdPrice >= 0 && (
-                <div className="text-caption font-semibold text-label-2 font-mono mt-1">
+                <div className="mt-1 text-caption tabular-nums text-label-2">
                   Preview: {rupiah(Number(newProdPrice))}
                 </div>
               )}
@@ -1518,18 +1325,15 @@ export default function POSModal({ open, onClose, isSuperAdminOrOwner, adminName
 
             <div>
               <label className={labelCls}>Kategori</label>
-              <select
-                value={newProdCategory}
-                onChange={(e) => setNewProdCategory(e.target.value as any)}
-                className={inputCls}
-              >
-                <option value="SERVIS">SERVIS (Jasa Service Stik / Konsol)</option>
-              </select>
+              <div className="flex h-11 items-center justify-between rounded-field bg-fill px-3.5 text-[16px] font-medium text-label sm:text-footnote">
+                <span>Servis</span>
+                <span className="text-caption text-label-2">Jasa servis stik / konsol</span>
+              </div>
             </div>
 
             {newProdCategory === "SERVIS" && (
               <div>
-                <label className={labelCls}>Barang Stok (dipotong saat nota dicetak)</label>
+                <label className={labelCls}>Barang stok (dipotong saat nota dicetak)</label>
                 <StokRefSelect
                   value={newProdStokRef}
                   onChange={setNewProdStokRef}
@@ -1541,7 +1345,7 @@ export default function POSModal({ open, onClose, isSuperAdminOrOwner, adminName
             )}
 
             <div>
-              <label className={labelCls}>Foto Produk (Maks 2MB)</label>
+              <label className={labelCls}>Foto produk (maks. 2 MB)</label>
               <input
                 type="file"
                 accept="image/*"
@@ -1552,7 +1356,7 @@ export default function POSModal({ open, onClose, isSuperAdminOrOwner, adminName
           </Card>
 
           <Button type="submit" variant="filled" size="lg" block loading={isUploading}>
-            {isUploading ? "Mengunggah..." : "Simpan Produk"}
+            {isUploading ? "Mengunggah..." : "Simpan produk"}
           </Button>
         </form>
       </Sheet>
@@ -1564,8 +1368,8 @@ export default function POSModal({ open, onClose, isSuperAdminOrOwner, adminName
           setOpenEditProduct(false);
           setSelectedProductForEdit(null);
         }}
-        title="Edit Produk"
-        subtitle="Ubah data produk atau hapus produk dari database"
+        title="Edit produk"
+        subtitle="Ubah data produk atau hapus dari katalog"
         icon={<Pencil />}
         iconColor="gray"
         size="sm"
@@ -1576,7 +1380,7 @@ export default function POSModal({ open, onClose, isSuperAdminOrOwner, adminName
           <form onSubmit={handleEditProductSubmit} className="space-y-3">
             <Card bodyClassName="space-y-3.5">
               <div>
-                <label className={labelCls}>Nama Barang</label>
+                <label className={labelCls}>Nama barang</label>
                 <input
                   type="text"
                   required
@@ -1588,7 +1392,7 @@ export default function POSModal({ open, onClose, isSuperAdminOrOwner, adminName
               </div>
 
               <div>
-                <label className={labelCls}>Harga (Rupiah)</label>
+                <label className={labelCls}>Harga</label>
                 <div className="relative">
                   <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-subhead text-label-3">Rp</span>
                   <input
@@ -1601,33 +1405,32 @@ export default function POSModal({ open, onClose, isSuperAdminOrOwner, adminName
                       const raw = e.target.value.replace(/\D/g, "");
                       setEditProdPrice(raw === "" ? "" : Number(raw));
                     }}
-                    className={`${inputCls} pl-10 font-mono tabular-nums`}
+                    className={`${inputCls} pl-10 tabular-nums`}
                   />
                 </div>
                 {editProdPrice !== "" && editProdPrice >= 0 && (
-                  <div className="text-caption font-semibold text-label-2 font-mono mt-1">
+                  <div className="mt-1 text-caption tabular-nums text-label-2">
                     Preview: {rupiah(Number(editProdPrice))}
                   </div>
                 )}
               </div>
 
               <div>
-                <label className={labelCls}>Kategori</label>
-                <select
-                  value={editProdCategory}
-                  onChange={(e) => setEditProdCategory(e.target.value as any)}
-                  className={inputCls}
-                >
-                  {editProdCategory === "RENTAL" && (
-                    <option value="RENTAL">RENTAL (lama — tidak tampil di POS)</option>
-                  )}
-                  <option value="SERVIS">SERVIS (Jasa Service Stik / Konsol)</option>
-                </select>
+                <PickerRow<"RENTAL" | "SERVIS">
+                  title="Kategori"
+                  value={editProdCategory === "RENTAL" ? "RENTAL" : "SERVIS"}
+                  onChange={(v) => setEditProdCategory(v)}
+                  options={[
+                    ...(editProdCategory === "RENTAL" ? [{ key: "RENTAL" as const, label: "Rental", desc: "Lama — tidak tampil di kasir" }] : []),
+                    { key: "SERVIS" as const, label: "Servis", desc: "Jasa servis stik / konsol" },
+                  ]}
+                  className="rounded-field bg-fill"
+                />
               </div>
 
               {editProdCategory === "SERVIS" && (
                 <div>
-                  <label className={labelCls}>Barang Stok (dipotong saat nota dicetak)</label>
+                  <label className={labelCls}>Barang stok (dipotong saat nota dicetak)</label>
                   <StokRefSelect
                     value={editProdStokRef}
                     onChange={setEditProdStokRef}
@@ -1639,7 +1442,7 @@ export default function POSModal({ open, onClose, isSuperAdminOrOwner, adminName
               )}
 
               <div>
-                <label className={labelCls}>Foto Baru (Opsional, Maks 2MB)</label>
+                <label className={labelCls}>Foto baru (opsional, maks. 2 MB)</label>
                 <input
                   type="file"
                   accept="image/*"
@@ -1648,14 +1451,14 @@ export default function POSModal({ open, onClose, isSuperAdminOrOwner, adminName
                 />
                 {editProdImageUrl && !editProdImage && (
                   <div className="mt-2 text-caption text-label-2 flex items-center gap-1.5">
-                    <span className="font-semibold">Foto saat ini:</span>
+                    <span className="font-medium">Foto saat ini:</span>
                     <a
                       href={editProdImageUrl}
                       target="_blank"
                       rel="noreferrer"
                       className="text-tint hover:underline truncate max-w-[200px]"
                     >
-                      Lihat Foto
+                      Lihat foto
                     </a>
                   </div>
                 )}
@@ -1664,7 +1467,7 @@ export default function POSModal({ open, onClose, isSuperAdminOrOwner, adminName
 
             <div className="space-y-2">
               <Button type="submit" variant="filled" size="lg" block loading={isUploading}>
-                {isUploading ? "Mengunggah..." : "Simpan Perubahan"}
+                {isUploading ? "Mengunggah..." : "Simpan perubahan"}
               </Button>
               <Button
                 variant="destructive"
@@ -1673,7 +1476,7 @@ export default function POSModal({ open, onClose, isSuperAdminOrOwner, adminName
                 disabled={isUploading}
                 onClick={() => handleDeleteProduct(selectedProductForEdit.id)}
               >
-                Hapus Produk
+                Hapus produk
               </Button>
             </div>
           </form>
@@ -1684,7 +1487,7 @@ export default function POSModal({ open, onClose, isSuperAdminOrOwner, adminName
       <Sheet
         open={showQrisModal}
         onClose={() => setShowQrisModal(false)}
-        title="QRIS Pembayaran"
+        title="QRIS"
         subtitle="Scan kode QRIS di bawah ini untuk pembayaran transfer"
         size="sm"
         variant="grouped"
@@ -1764,6 +1567,6 @@ export default function POSModal({ open, onClose, isSuperAdminOrOwner, adminName
         onClose={() => setToast("")}
         zClassName="z-[240]"
       />
-    </div>
+    </>
   );
 }

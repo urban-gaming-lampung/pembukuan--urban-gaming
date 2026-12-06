@@ -329,7 +329,7 @@ const NotaDpSheet: React.FC<{
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
                           <div className="text-subhead font-semibold text-label truncate">{s.pembeli || "Pelanggan"}</div>
-                          <div className="text-caption2 font-mono text-label-3">{s.noNota}</div>
+                          <div className="text-caption2 text-label-3">{s.noNota}</div>
                         </div>
                         <Pill color={jtColor(jt.tone)}>{jt.teks}</Pill>
                       </div>
@@ -407,7 +407,7 @@ const NotaDpSheet: React.FC<{
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <div className="text-subhead font-semibold text-label truncate">{s.pembeli || "Pelanggan"}</div>
-                        <div className="text-caption2 font-mono text-label-3">
+                        <div className="text-caption2 text-label-3">
                           {s.noNota} · {fmtTanggalNota(s.ts)}
                         </div>
                       </div>
@@ -456,7 +456,7 @@ const NotaDpSheet: React.FC<{
           <>
             <div className="rounded-card bg-action text-action-label px-4 py-3.5 shadow-card">
               <div className="text-caption2 font-semibold uppercase tracking-wider opacity-70">Sisa yang dibayar</div>
-              <div className="text-title1 font-bold font-mono tabular-nums tracking-tight leading-none mt-1">
+              <div className="text-title1 font-bold tabular-nums tracking-tight leading-none mt-1">
                 {rupiah(sisaBayar(aktif))}
               </div>
               <div className="text-caption mt-1.5 opacity-80">
@@ -543,7 +543,7 @@ const NotaDpSheet: React.FC<{
                           <div className="text-caption2 text-label-3">Stok {r.item} belum dihitung</div>
                         )}
                       </div>
-                      <div className="shrink-0 text-caption font-bold font-mono tabular-nums text-label-2">
+                      <div className="shrink-0 text-caption font-bold tabular-nums text-label-2">
                         {it.qty}×
                       </div>
                     </div>

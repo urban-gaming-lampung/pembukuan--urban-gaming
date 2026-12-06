@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { X, CheckCircle2, Download, Printer, Share2, AlertTriangle, Package, Loader2, MessageCircle, PlusCircle, Link2Off, Handshake, Pencil, RotateCcw, Clock, ArrowLeftRight, Gift } from "lucide-react";
 import logoBlack from "../assets/urban-logo-black.png";
-import { Button, Card, Eyebrow, konfirmasi, Notice, Pill, Sheet } from "../ui";
+import { Button, Card, DateField, useDesktopMac, Eyebrow, konfirmasi, Notice, Pill, PilihField, Sheet } from "../ui";
 import type { StokItemValue, StokKategori } from "../hooks/useStokData";
 import { adaTukarTambah, bayarNota, commitPosSale, dpSudahDiSaldoNota, infoNego, nilaiTukarNota, isBonus, Kondisi, kondisiProduk, negoSatuan, notaUrlValid, PILIH_SAAT_CHECKOUT, PosItem, PosSale, simpanNotaOnline, sisaBayar, stokBeririsan, StokRef, updateDpSudahDiSaldoPos } from "../lib/posSales";
 import { alokasiBonusPsFifo, inferPakaiBoxBonus, type PsBonusBatch } from "../lib/psBonusFifo";
@@ -48,7 +48,7 @@ export const NotaPreview: React.FC<{ sale: PosSale }> = ({ sale: s }) => {
       <div className="h-[2px] bg-black my-3" />
       <div className="text-center leading-tight">
         <div className="text-[13px] font-black tracking-[0.12em]">{judulNota(s)}</div>
-        <div className="text-[11px] font-bold font-mono mt-0.5">{s.noNota}</div>
+        <div className="text-[11px] font-bold mt-0.5">{s.noNota}</div>
       </div>
       <div className="mt-2.5 space-y-0.5 text-[11px]">
         <Row l="Tanggal" r={fmtTanggalNota(s.ts)} />
@@ -64,18 +64,18 @@ export const NotaPreview: React.FC<{ sale: PosSale }> = ({ sale: s }) => {
           <div key={i} className="text-[11px]">
             <div className="font-bold leading-snug">{it.kategori === "ISI GAME" && it.platform ? `${it.nama} (${it.platform})` : it.nama}</div>
             {tandaJadi ? (
-              <div className="flex justify-between text-zinc-700 font-mono">
+              <div className="flex justify-between text-zinc-700">
                 <span>{it.qty} x Harga menyusul</span>
                 <span className="text-black font-semibold">Menyusul</span>
               </div>
             ) : (
               <>
-                <div className="flex justify-between text-zinc-700 font-mono">
+                <div className="flex justify-between text-zinc-700">
                   <span>{it.qty} x {rupiah(it.harga)}{isBonus(it) ? " · BONUS" : ""}</span>
                   <span className="text-black">{rupiah(it.subtotal)}</span>
                 </div>
                 {negoSatuan(it) !== 0 && (
-                  <div className="text-[9.5px] italic text-zinc-500 font-mono">
+                  <div className="text-[9.5px] italic text-zinc-500">
                     Harga normal {rupiah(it.hargaNormal!)} · nego kasir {negoSatuan(it) > 0 ? "−" : "+"}{rupiah(Math.abs(negoSatuan(it)))}/pcs
                   </div>
                 )}
@@ -86,7 +86,7 @@ export const NotaPreview: React.FC<{ sale: PosSale }> = ({ sale: s }) => {
         {(s.retur || []).map((r) => (
           <div key={r.id} className="text-[11px] text-zinc-400">
             <div className="font-bold leading-snug line-through">{r.nama}</div>
-            <div className="flex justify-between font-mono">
+            <div className="flex justify-between">
               <span className="line-through">{r.qty} x {rupiah(r.harga)}</span>
               <span className="font-sans font-bold tracking-[0.06em] text-zinc-600">{teksRetur(r)}</span>
             </div>
@@ -101,8 +101,8 @@ export const NotaPreview: React.FC<{ sale: PosSale }> = ({ sale: s }) => {
             {barangTukarTambah(s).map((t, i) => (
               <div key={i} className="text-[11px]">
                 <div className="font-bold leading-snug">{t.nama}</div>
-                {t.sn && <div className="text-[9.5px] text-zinc-500 font-mono">SN {t.sn}</div>}
-                <div className="flex justify-between text-zinc-700 font-mono">
+                {t.sn && <div className="text-[9.5px] text-zinc-500">SN {t.sn}</div>}
+                <div className="flex justify-between text-zinc-700">
                   <span>{t.qty} x {rupiah(t.nilai)}</span>
                   <span className="text-black">-{rupiah(t.subtotal)}</span>
                 </div>
@@ -113,7 +113,7 @@ export const NotaPreview: React.FC<{ sale: PosSale }> = ({ sale: s }) => {
         </>
       )}
       {(ng.ada || s.diskon > 0) && (
-        <div className="space-y-0.5 text-[11px] mb-2 font-mono">
+        <div className="space-y-0.5 text-[11px] mb-2">
           {ng.ada && (
             <>
               <Row l="Harga normal" r={rupiah(ng.hargaNormal)} />
@@ -130,12 +130,12 @@ export const NotaPreview: React.FC<{ sale: PosSale }> = ({ sale: s }) => {
       )}
       <div className="bg-black text-white flex items-center justify-between px-3 py-2 rounded-[3px]">
         <span className="text-[12px] font-black tracking-wider">{tandaJadi ? "ESTIMASI TOTAL" : "TOTAL"}</span>
-        <span className={`${tandaJadi ? "text-[12px]" : "text-[15px]"} font-black font-mono`}>
+        <span className={`${tandaJadi ? "text-[12px]" : "text-[15px]"} font-black`}>
           {tandaJadi ? "HARGA MENYUSUL" : rupiah(s.total)}
         </span>
       </div>
       {barisPembayaran(s).length > 0 && (
-        <div className="mt-2 space-y-0.5 text-[11px] font-mono">
+        <div className="mt-2 space-y-0.5 text-[11px]">
           {barisPembayaran(s).map((b) => <Row key={b.l} l={b.l} r={b.r} bold={b.bold} />)}
         </div>
       )}
@@ -387,6 +387,7 @@ const ribuan = (s: string) => {
 const PosCheckoutSheet: React.FC<Props> = ({
   open, onClose, lines, subtotal, discountPercent, discountAmount, total, metode, setMetode, kasirNama, categories, data, onCompleted, hitungDiskon, dipesan, psBonusBatches, bonusProducts,
 }) => {
+  const macLebar = useDesktopMac();
   const [pembeli, setPembeli] = useState("");
   const [pembeliWa, setPembeliWa] = useState("");
   const [variant, setVariant] = useState<Record<string, string>>({});
@@ -779,19 +780,19 @@ const PosCheckoutSheet: React.FC<Props> = ({
       <Sheet
         open={open}
         onClose={close}
-        size="sm"
+        size={macLebar ? "md" : "sm"}
         variant="grouped"
         zClassName="z-[250]"
         icon={sale ? <CheckCircle2 /> : undefined}
         iconColor={sale ? "green" : undefined}
         title={
           !sale
-            ? "Selesaikan Transaksi"
+            ? "Selesaikan transaksi"
             : isNotaTandaJadi(sale)
-              ? "Nota Tanda Jadi Tersimpan"
+              ? "Nota tanda jadi tersimpan"
               : sale.status === "DP"
-                ? "Nota DP Tersimpan"
-                : "Transaksi Tersimpan"
+                ? "Nota DP tersimpan"
+                : "Transaksi tersimpan"
         }
         subtitle={
           !sale
@@ -812,16 +813,16 @@ const PosCheckoutSheet: React.FC<Props> = ({
             <div className="rounded-card bg-action text-action-label px-4 py-3.5 shadow-[0_1px_3px_rgba(0,0,0,0.08)]">
               <div className="text-caption2 font-semibold uppercase tracking-[0.06em] opacity-70">
                 {isTandaJadi
-                  ? "Nota Tanda Jadi"
+                  ? "Nota tanda jadi"
                   : nominalDpLama > 0
-                    ? "Pelunasan Hari Ini"
+                    ? "Pelunasan hari ini"
                     : adaTukar
                       ? labelBayarTukar(bayar)
-                      : "Total Bayar"}
+                      : "Total bayar"}
               </div>
-              <div className={`${isTandaJadi ? "text-title2" : "text-display"} font-mono tracking-tight leading-none mt-1 tabular-nums`}>
+              <div className={`${isTandaJadi ? "text-title2" : "text-display"} tracking-tight leading-none mt-1 tabular-nums`}>
                 {isTandaJadi
-                  ? "Harga Menyusul"
+                  ? "Harga menyusul"
                   : rupiah(nominalDpLama > 0 ? Math.max(0, bayarHariIni) : adaTukar ? Math.abs(bayar) : hitung.total)}
               </div>
               {isTandaJadi && (
@@ -861,11 +862,11 @@ const PosCheckoutSheet: React.FC<Props> = ({
                 <div className="mt-2.5 pt-2.5 border-t border-action-label/15 grid grid-cols-2 gap-2 text-footnote">
                   <div>
                     <div className="opacity-70">Bayar sekarang (DP)</div>
-                    <div className="text-subhead font-bold font-mono tabular-nums">{rupiah(nominalDp)}</div>
+                    <div className="text-subhead font-bold tabular-nums">{rupiah(nominalDp)}</div>
                   </div>
                   <div className="text-right">
                     <div className="opacity-70">Sisa saat pelunasan</div>
-                    <div className="text-subhead font-bold font-mono tabular-nums">{rupiah(hitung.total - nominalDp)}</div>
+                    <div className="text-subhead font-bold tabular-nums">{rupiah(hitung.total - nominalDp)}</div>
                   </div>
                 </div>
               )}
@@ -873,8 +874,8 @@ const PosCheckoutSheet: React.FC<Props> = ({
 
             {/* Cara bayar: lunas / DP / Tanda Jadi */}
             <Card bodyClassName="space-y-3">
-              <Eyebrow>Jenis Nota &amp; Cara Bayar</Eyebrow>
-              <div className="grid grid-cols-3 gap-1 p-1 rounded-full apple-segmented" role="tablist" aria-label="Jenis nota dan cara bayar">
+              <Eyebrow>Jenis nota &amp; cara bayar</Eyebrow>
+              <div className="grid grid-cols-3 gap-1 p-1 rounded-full apple-segmented desk:rounded-lg desk:p-[2px]" role="tablist" aria-label="Jenis nota dan cara bayar">
                 {(["LUNAS", "DP", "TANDA_JADI"] as const).map((c) => (
                   <button
                     key={c}
@@ -899,23 +900,23 @@ const PosCheckoutSheet: React.FC<Props> = ({
                   <Notice tone="info">
                     Nota tanda jadi tidak mencantumkan harga (<b>Harga Menyusul</b>) — cocok untuk servis PS atau pengecekan unit sebelum biaya final disepakati.
                   </Notice>
-                  <div>
-                    <label className="text-caption font-semibold text-label-2 block mb-1">Kelengkapan barang (opsional)</label>
+                  <div className="desk:grid desk:grid-cols-[minmax(88px,30%)_minmax(0,1fr)] desk:items-center desk:gap-x-3">
+                    <label className="text-caption font-semibold text-label-2 block mb-1 desk:mb-0 desk:text-right desk:text-callout desk:font-normal desk:text-label">Kelengkapan barang (opsional)</label>
                     <input
                       value={kelengkapanTj}
                       onChange={(e) => setKelengkapanTj(e.target.value)}
                       placeholder="Misal: Unit PS4 + 1 stik + kabel power"
-                      className="w-full h-11 px-3.5 rounded-field bg-fill text-[16px] sm:text-subhead font-medium text-label placeholder:text-label-3 focus:outline-none focus:bg-surface dark:focus:bg-surface-elevated focus:ring-2 focus:ring-tint/35"
+                      className="w-full h-11 px-3.5 rounded-field bg-fill text-[16px] sm:text-subhead font-medium desk:h-[26px] desk:rounded-md desk:px-2 desk:text-body text-label placeholder:text-label-3 focus:outline-none focus:bg-surface dark:focus:bg-surface-elevated focus:ring-2 focus:ring-tint/35"
                     />
                   </div>
-                  <div>
-                    <label className="text-caption font-semibold text-label-2 block mb-1">Keluhan / catatan servis (opsional)</label>
+                  <div className="desk:grid desk:grid-cols-[minmax(88px,30%)_minmax(0,1fr)] desk:items-center desk:gap-x-3">
+                    <label className="text-caption font-semibold text-label-2 block mb-1 desk:mb-0 desk:text-right desk:text-callout desk:font-normal desk:text-label">Keluhan / catatan servis (opsional)</label>
                     <textarea
                       rows={2}
                       value={catatanTj}
                       onChange={(e) => setCatatanTj(e.target.value)}
                       placeholder="Misal: Tidak tampil gambar, cek IC HDMI"
-                      className="w-full px-3.5 py-2.5 rounded-field bg-fill text-[16px] sm:text-subhead font-medium text-label placeholder:text-label-3 focus:outline-none focus:bg-surface dark:focus:bg-surface-elevated focus:ring-2 focus:ring-tint/35 resize-none"
+                      className="w-full px-3.5 py-2.5 rounded-field bg-fill text-[16px] sm:text-subhead font-medium desk:rounded-md desk:px-2 desk:py-1 desk:text-body text-label placeholder:text-label-3 focus:outline-none focus:bg-surface dark:focus:bg-surface-elevated focus:ring-2 focus:ring-tint/35 resize-none"
                     />
                   </div>
                 </div>
@@ -973,12 +974,12 @@ const PosCheckoutSheet: React.FC<Props> = ({
               )}
               {isDp && (
                 <div className="space-y-3 pt-0.5">
-                  <div>
-                    <label htmlFor="nominal-dp" className="text-caption font-semibold text-label-2">
+                  <div className="desk:grid desk:grid-cols-[minmax(88px,30%)_minmax(0,1fr)] desk:items-center desk:gap-x-3">
+                    <label htmlFor="nominal-dp" className="text-caption font-semibold text-label-2 desk:mb-0 desk:text-right desk:text-callout desk:font-normal desk:text-label">
                       Nominal DP
                     </label>
                     <div
-                      className={`mt-1 flex items-center h-11 px-3.5 rounded-field bg-fill transition focus-within:bg-surface focus-within:ring-2 focus-within:ring-tint/35 ${
+                      className={`mt-1 flex items-center h-11 px-3.5 rounded-field bg-fill transition desk:mt-0 desk:h-[26px] desk:rounded-md desk:px-2 focus-within:bg-surface focus-within:ring-2 focus-within:ring-tint/35 ${
                         dpStr && dpSalah ? "ring-2 ring-negative/50" : ""
                       }`}
                     >
@@ -996,7 +997,7 @@ const PosCheckoutSheet: React.FC<Props> = ({
                         className="flex-1 min-w-0 bg-transparent text-[16px] sm:text-subhead font-semibold tabular-nums text-label placeholder:text-label-3 focus:outline-none"
                       />
                     </div>
-                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5 desk:col-start-2 desk:mt-1.5">
                       {[30, 50].map((pct) => (
                         <Button
                           key={pct}
@@ -1012,23 +1013,22 @@ const PosCheckoutSheet: React.FC<Props> = ({
                       )}
                     </div>
                   </div>
-                  <div>
-                    <label htmlFor="jatuh-tempo" className="text-caption font-semibold text-label-2">
+                  <div className="desk:grid desk:grid-cols-[minmax(88px,30%)_minmax(0,1fr)] desk:items-center desk:gap-x-3">
+                    <label htmlFor="jatuh-tempo" className="text-caption font-semibold text-label-2 desk:mb-0 desk:text-right desk:text-callout desk:font-normal desk:text-label">
                       Jatuh tempo pelunasan
                     </label>
-                    <input
-                      id="jatuh-tempo"
-                      type="date"
-                      value={jatuhTempo}
-                      min={tanggalNanti(0)}
-                      onChange={(e) => {
-                        setJatuhTempo(e.target.value);
-                        setError("");
-                      }}
-                      className={`mt-1 w-full h-11 px-3.5 py-0 rounded-field bg-fill text-[16px] sm:text-subhead font-medium text-label focus:outline-none focus:bg-surface focus:ring-2 focus:ring-tint/35 ${
-                        jatuhTempoSalah ? "ring-2 ring-negative/50" : ""
-                      }`}
-                    />
+                    <div className="mt-1 desk:mt-0">
+                      <DateField
+                        value={jatuhTempo}
+                        min={tanggalNanti(0)}
+                        ariaLabel="Jatuh tempo pelunasan"
+                        error={jatuhTempoSalah ? " " : undefined}
+                        onChange={(v) => {
+                          setJatuhTempo(v);
+                          setError("");
+                        }}
+                      />
+                    </div>
                     <div className="mt-2 flex gap-1.5">
                       {[7, 14].map((n) => (
                         <Button
@@ -1060,7 +1060,7 @@ const PosCheckoutSheet: React.FC<Props> = ({
                 onChange={(e) => setPembeli(e.target.value)}
                 placeholder="Nama pembeli (kosong = Pelanggan)"
                 autoComplete="off"
-                className="w-full h-11 px-3.5 rounded-field bg-fill text-[16px] sm:text-subhead font-medium text-label placeholder:text-label-3 focus:outline-none focus:bg-surface dark:focus:bg-surface-elevated focus:ring-2 focus:ring-tint/35"
+                className="w-full h-11 px-3.5 rounded-field bg-fill text-[16px] sm:text-subhead font-medium desk:h-[26px] desk:rounded-md desk:px-2 desk:text-body text-label placeholder:text-label-3 focus:outline-none focus:bg-surface dark:focus:bg-surface-elevated focus:ring-2 focus:ring-tint/35"
               />
               <input
                 value={pembeliWa}
@@ -1068,7 +1068,7 @@ const PosCheckoutSheet: React.FC<Props> = ({
                 inputMode="tel"
                 placeholder="No. WhatsApp (opsional, untuk garansi)"
                 autoComplete="off"
-                className="w-full h-11 px-3.5 rounded-field bg-fill text-[16px] sm:text-subhead font-medium text-label placeholder:text-label-3 focus:outline-none focus:bg-surface dark:focus:bg-surface-elevated focus:ring-2 focus:ring-tint/35"
+                className="w-full h-11 px-3.5 rounded-field bg-fill text-[16px] sm:text-subhead font-medium desk:h-[26px] desk:rounded-md desk:px-2 desk:text-body text-label placeholder:text-label-3 focus:outline-none focus:bg-surface dark:focus:bg-surface-elevated focus:ring-2 focus:ring-tint/35"
               />
               {tanpaUang ? (
                 <p className="text-caption text-label-2 px-0.5">
@@ -1083,13 +1083,13 @@ const PosCheckoutSheet: React.FC<Props> = ({
                       URBAN membayar ke pembeli lewat
                     </div>
                   )}
-                  <div className="grid grid-cols-2 gap-1 p-1 rounded-full apple-segmented">
+                  <div className="grid grid-cols-2 gap-1 p-1 rounded-full apple-segmented desk:rounded-lg desk:p-[2px]">
                     {(["CASH", "TRANSFER"] as const).map((m) => (
                       <button
                         key={m}
                         type="button"
                         onClick={() => setMetode(m)}
-                        className={`min-h-[44px] rounded-full text-subhead font-semibold inline-flex items-center justify-center gap-1.5 transition ${
+                        className={`min-h-[44px] rounded-full text-subhead font-semibold inline-flex desk:min-h-[22px] desk:rounded-md desk:text-callout desk:font-medium items-center justify-center gap-1.5 transition ${
                           metode === m ? "apple-segmented-thumb text-label" : "text-label-2 hover:text-label hover:bg-white/30 dark:hover:bg-white/[0.05]"
                         }`}
                       >
@@ -1129,7 +1129,7 @@ const PosCheckoutSheet: React.FC<Props> = ({
             {/* Barang & stok */}
             <Card>
               <div className="flex items-center justify-between mb-2.5">
-                <Eyebrow>Barang, Harga & Stok</Eyebrow>
+                <Eyebrow>Barang, harga &amp; stok</Eyebrow>
                 <Package className="w-4 h-4 text-label-3" />
               </div>
               <div className="divide-y divide-sep">
@@ -1158,7 +1158,7 @@ const PosCheckoutSheet: React.FC<Props> = ({
                             </>
                           ) : (
                             <>
-                              <div className="text-subhead font-bold font-mono tabular-nums text-label">{rupiah(h * l.quantity)}</div>
+                              <div className="text-subhead font-bold tabular-nums text-label">{rupiah(h * l.quantity)}</div>
                               <div className="text-caption text-label-3 tabular-nums">
                                 {l.quantity} × {rupiah(h)}
                               </div>
@@ -1232,29 +1232,21 @@ const PosCheckoutSheet: React.FC<Props> = ({
                         </div>
                       )}
                       {pilih && (
-                        <select
+                        <PilihField<string>
+                          label={`Varian ${pilih.toLowerCase()}`}
                           value={variant[l.id] || ""}
-                          onChange={(e) => {
-                            setVariant((v) => ({ ...v, [l.id]: e.target.value }));
+                          onChange={(v) => {
+                            setVariant((m) => ({ ...m, [l.id]: v }));
                             setError("");
                           }}
-                          className={`mt-2 w-full h-11 px-3 rounded-field text-[16px] sm:text-footnote font-semibold focus:outline-none focus:ring-2 focus:ring-tint/35 ${
-                            variant[l.id]
-                              ? "bg-fill text-label"
-                              : "bg-warning/10 dark:bg-warning/15 text-warning ring-1 ring-warning/40"
-                          }`}
-                        >
-                          <option value="">Pilih varian {pilih.toLowerCase()}…</option>
-                          {kategoriItems.map((it) => {
+                          placeholder={`Pilih varian ${pilih.toLowerCase()}…`}
+                          kosongWarning
+                          className="mt-2"
+                          options={kategoriItems.map((it) => {
                             const n = data?.[pilih]?.[it]?.jumlah;
-                            return (
-                              <option key={it} value={it}>
-                                {it}
-                                {typeof n === "number" ? ` — sisa ${n}` : ""}
-                              </option>
-                            );
+                            return { key: it, label: `${it}${typeof n === "number" ? ` — sisa ${n}` : ""}` };
                           })}
-                        </select>
+                        />
                       )}
                       {ref && sisa !== null && !data?.[ref.kategori]?.[ref.item] && (
                         <div className="mt-2">
@@ -1315,10 +1307,10 @@ const PosCheckoutSheet: React.FC<Props> = ({
                               <div className="space-y-1.5">
                                 {picks.map((val, pIdx) => (
                                   <div key={pIdx} className="flex items-center gap-1.5">
-                                    <select
+                                    <PilihField<string>
+                                      label={slot.totalStikQty > 1 ? `Stik bonus #${pIdx + 1}` : "Warna stik bonus"}
                                       value={val}
-                                      onChange={(e) => {
-                                        const nextVal = e.target.value;
+                                      onChange={(nextVal) => {
                                         setBonusVariants((m) => {
                                           const arr = Array.from({ length: slot.totalStikQty }, (_, i) => m[slot.key]?.[i] || "");
                                           arr[pIdx] = nextVal;
@@ -1326,24 +1318,14 @@ const PosCheckoutSheet: React.FC<Props> = ({
                                         });
                                         setError("");
                                       }}
-                                      className={`flex-1 min-w-0 h-10 px-3 rounded-field text-[16px] sm:text-footnote font-semibold focus:outline-none focus:ring-2 focus:ring-tint/35 ${
-                                        val
-                                          ? "bg-surface text-label border border-sep"
-                                          : "bg-warning/10 dark:bg-warning/15 text-warning ring-1 ring-warning/40"
-                                      }`}
-                                    >
-                                      <option value="">
-                                        {slot.totalStikQty > 1 ? `Stik bonus #${pIdx + 1}` : "Pilih warna stik bonus"}…
-                                      </option>
-                                      {bonusItems.map((it) => {
+                                      placeholder={`${slot.totalStikQty > 1 ? `Stik bonus #${pIdx + 1}` : "Pilih warna stik bonus"}…`}
+                                      kosongWarning
+                                      className="flex-1"
+                                      options={bonusItems.map((it) => {
                                         const n = data?.[pilihBonus]?.[it]?.jumlah;
-                                        return (
-                                          <option key={it} value={it}>
-                                            {it}{typeof n === "number" ? ` — sisa ${n}` : ""}
-                                          </option>
-                                        );
+                                        return { key: it, label: `${it}${typeof n === "number" ? ` — sisa ${n}` : ""}` };
                                       })}
-                                    </select>
+                                    />
                                     {pIdx > 0 && picks[0] && val !== picks[0] && (
                                       <button
                                         type="button"
@@ -1440,7 +1422,7 @@ const PosCheckoutSheet: React.FC<Props> = ({
             {sale.status !== "DP" && sale.items.some((it) => it.stokRef) && (
               <Card flush className="p-3.5">
                 <div className="mb-1.5">
-                  <Eyebrow>Stok Berkurang</Eyebrow>
+                  <Eyebrow>Stok berkurang</Eyebrow>
                 </div>
                 {Array.from(
                   sale.items
@@ -1461,7 +1443,7 @@ const PosCheckoutSheet: React.FC<Props> = ({
                       <span className="text-label-2 truncate pr-2">
                         {ref.kategori} › <b className="text-label">{ref.item}</b>
                       </span>
-                      <span className="shrink-0 font-mono font-bold tabular-nums">
+                      <span className="shrink-0 font-bold tabular-nums">
                         {terpotong > 0 ? (
                           <span className="text-negative">−{terpotong}</span>
                         ) : (
