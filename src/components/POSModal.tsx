@@ -948,11 +948,6 @@ export default function POSModal({ open, onClose, isSuperAdminOrOwner, adminName
             qty > 0 ? "ring-2 ring-action" : "ring-1 ring-edge hover:ring-label-3"
           }`}
         >
-          {qty > 0 && (
-            <div className="absolute bottom-2 right-2 z-10 flex h-[22px] min-w-[22px] items-center justify-center rounded-full bg-action px-1 text-caption2 font-bold tabular-nums text-action-label shadow-card">
-              {qty}
-            </div>
-          )}
           {isSuperAdminOrOwner && p.category !== "ISI GAME" && p.category !== "JUALAN" && (
             <button
               type="button"
@@ -991,6 +986,11 @@ export default function POSModal({ open, onClose, isSuperAdminOrOwner, adminName
                 {b.label}
               </div>
             )}
+            {qty > 0 && (
+              <div className="absolute bottom-1.5 right-1.5 z-10 flex h-[22px] min-w-[22px] items-center justify-center rounded-full bg-action px-1.5 text-caption2 font-bold tabular-nums text-action-label shadow-card">
+                {qty}
+              </div>
+            )}
             {changeType && (
               <div className="absolute left-1.5 top-1.5 z-10 select-none rounded-full bg-negative px-2 py-0.5 text-caption2 font-semibold text-white shadow-card">
                 {changeType.charAt(0).toUpperCase() + changeType.slice(1)}
@@ -1015,14 +1015,14 @@ export default function POSModal({ open, onClose, isSuperAdminOrOwner, adminName
               {p.category === "JUALAN" && !p.price ? (
                 <Pill color="purple">Bonus · Rp 0</Pill>
               ) : (
-                <span className="text-footnote font-semibold tabular-nums text-label desk:text-callout">{rupiah(p.price)}</span>
+                <span className="whitespace-nowrap text-footnote font-semibold tabular-nums text-label desk:text-callout">{rupiah(p.price)}</span>
               )}
               {qty > 0 && (
                 <button
                   type="button"
                   onClick={(e) => { e.stopPropagation(); removeFromCart(p.id); }}
                   aria-label={`Kurangi ${p.name}`}
-                  className="hit-44 mr-7 flex h-7 w-7 items-center justify-center rounded-full bg-fill text-label-2 transition hover:text-label active:scale-90 desk:h-5 desk:w-5"
+                  className="hit-44 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-fill text-label-2 transition hover:text-label active:scale-90 desk:h-5 desk:w-5"
                 >
                   <Minus size={12} />
                 </button>
