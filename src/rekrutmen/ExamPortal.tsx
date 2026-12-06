@@ -120,7 +120,7 @@ const RingSkorPelamar: React.FC<{ skor: number; tone?: "positive" | "warning" | 
     tone === "negative"
       ? MARK.keluar
       : tone === "warning"
-      ? "#FF8D28"
+      ? "rgb(var(--ui-warning))"
       : MARK.masuk;
 
   return (
@@ -656,7 +656,7 @@ export default function ExamPortal({ token }: { token: string }) {
   if (stage === "LOADING") {
     return (
       <div className={cx(containerCls, "justify-center")}>
-        <Card className="w-full max-w-md py-10 text-center">
+        <Card className="w-full max-w-[560px] py-10 text-center">
           <div className="flex flex-col items-center gap-3">
             <Spinner size="lg" />
             <p className="text-headline text-label">Memeriksa undangan tes...</p>
@@ -671,7 +671,7 @@ export default function ExamPortal({ token }: { token: string }) {
   if (stage === "ERROR") {
     return (
       <div className={cx(containerCls, "justify-center")}>
-        <div className="w-full max-w-md space-y-4 animate-in fade-in zoom-in-95 duration-300">
+        <div className="w-full max-w-[560px] space-y-4 animate-in fade-in zoom-in-95 duration-300">
           <Card variant="hero" accent="red">
             <div className="flex flex-col items-center text-center py-3">
               <IconBadge color="red" variant="tinted" className="h-14 w-14 rounded-card [&>svg]:h-7 [&>svg]:w-7 mb-4">
@@ -720,7 +720,7 @@ export default function ExamPortal({ token }: { token: string }) {
 
     return (
       <div className={cx(containerCls, "justify-center")}>
-        <div className="w-full max-w-md space-y-4 animate-in fade-in slide-in-from-bottom-3 duration-300">
+        <div className="w-full max-w-[560px] space-y-4 animate-in fade-in slide-in-from-bottom-3 duration-300">
           <Card variant="hero" accent="blue">
             <div className="flex items-center gap-3.5 mb-4">
               <IconBadge color="blue" variant="solid" className="h-12 w-12 rounded-tile [&>svg]:h-6 [&>svg]:w-6">
@@ -806,7 +806,7 @@ export default function ExamPortal({ token }: { token: string }) {
 
     return (
       <div className={containerCls}>
-        <div className="w-full max-w-lg space-y-4 animate-in fade-in slide-in-from-bottom-3 duration-300">
+        <div className="w-full max-w-[560px] space-y-4 animate-in fade-in slide-in-from-bottom-3 duration-300">
           <div className="flex items-center justify-between gap-2 px-1">
             <div>
               <Eyebrow>Langkah 1 dari {meta.mode === "ONSITE" ? "2" : "3"}</Eyebrow>
@@ -918,7 +918,7 @@ export default function ExamPortal({ token }: { token: string }) {
                 type="checkbox"
                 checked={agreedRules}
                 onChange={(e) => setAgreedRules(e.target.checked)}
-                className="mt-1 h-5 w-5 shrink-0 rounded accent-[#0088FF]"
+                className="mt-1 h-5 w-5 shrink-0 rounded accent-tint"
               />
               <span className="text-subhead text-label leading-snug">
                 Saya sudah membaca ketentuan dan tata cara di atas, sudah mengaktifkan mode Jangan Ganggu di HP, dan siap mengerjakan ujian ini sendiri dengan jujur.
@@ -950,7 +950,7 @@ export default function ExamPortal({ token }: { token: string }) {
     const pos = POSISI_MAP[meta.posisi];
     return (
       <div className={containerCls}>
-        <div className="w-full max-w-lg space-y-4 animate-in fade-in slide-in-from-bottom-3 duration-300">
+        <div className="w-full max-w-[560px] space-y-4 animate-in fade-in slide-in-from-bottom-3 duration-300">
           <div className="flex items-center justify-between gap-2 px-1">
             <div>
               <Eyebrow>Langkah 2 dari 3</Eyebrow>
@@ -1067,7 +1067,7 @@ export default function ExamPortal({ token }: { token: string }) {
     const canStart = (!meta.wajibSelfie || Boolean(selfieDataUrl)) && (meta.mode !== "ONSITE" || gpsState.matched);
     return (
       <div className={containerCls}>
-        <div className="w-full max-w-lg space-y-4 animate-in fade-in slide-in-from-bottom-3 duration-300">
+        <div className="w-full max-w-[560px] space-y-4 animate-in fade-in slide-in-from-bottom-3 duration-300">
           <div className="flex items-center justify-between gap-2 px-1">
             <div>
               <Eyebrow>Langkah Terakhir Sebelum Mulai</Eyebrow>
@@ -1092,7 +1092,7 @@ export default function ExamPortal({ token }: { token: string }) {
                 <div className="space-y-3">
                   <div className="relative mx-auto w-full max-w-[280px] aspect-square overflow-hidden rounded-card ring-1 ring-edge">
                     <img src={selfieDataUrl} alt="Selfie verifikasi" className="h-full w-full object-cover" />
-                    <div className="absolute bottom-2.5 left-2.5 rounded-full bg-white/92 dark:bg-[#1C1C1E]/90 backdrop-blur-md shadow-sm">
+                    <div className="absolute bottom-2.5 left-2.5 rounded-full bg-white/92 dark:bg-surface/90 backdrop-blur-md shadow-sm">
                       <Pill tone="positive" icon={<Check />}>
                         Foto siap
                       </Pill>
@@ -1230,7 +1230,7 @@ export default function ExamPortal({ token }: { token: string }) {
       >
         {/* Top Bar Translucent Sticky (Apple iOS 27 .apple-bar) */}
         <header className="sticky top-0 z-30 apple-bar border-b border-sep px-4 py-3">
-          <div className="mx-auto max-w-lg space-y-2">
+          <div className="mx-auto max-w-[560px] space-y-2">
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0 flex items-center gap-2">
                 <Pill color="blue">{question.modulLabel}</Pill>
@@ -1249,9 +1249,9 @@ export default function ExamPortal({ token }: { token: string }) {
                   className={cx(
                     "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-subhead font-bold tabular-nums transition-colors",
                     urgentRed
-                      ? "bg-[#FF383C] text-white animate-pulse"
+                      ? "bg-negative text-white animate-pulse"
                       : urgentOrange
-                      ? "bg-[#FF8D28]/20 text-[#C55300] dark:text-[#FFA952]"
+                      ? "bg-warning/20 text-warning"
                       : "bg-fill text-label"
                   )}
                   aria-live="polite"
@@ -1264,7 +1264,7 @@ export default function ExamPortal({ token }: { token: string }) {
             <Meter
               size="sm"
               fraction={progressFrac}
-              color={urgentRed ? MARK.keluar : "#0088FF"}
+              color={urgentRed ? MARK.keluar : "rgb(var(--ui-tint))"}
               label={`Soal ${question.index + 1} dari ${question.total}`}
             />
           </div>
@@ -1272,7 +1272,7 @@ export default function ExamPortal({ token }: { token: string }) {
 
         {/* Area Soal */}
         <main className="flex-1 px-4 py-5 pb-28">
-          <div className="mx-auto max-w-lg space-y-4">
+          <div className="mx-auto max-w-[560px] space-y-4">
             <Card className="relative overflow-hidden">
               <WatermarkLayer label={watermarkLabel} />
               <div className="relative z-10 space-y-4">
@@ -1327,14 +1327,14 @@ export default function ExamPortal({ token }: { token: string }) {
                           className={cx(
                             "w-full min-h-[54px] rounded-tile px-3.5 py-3 text-left flex items-start gap-3 transition-[background-color,transform,box-shadow] duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tint",
                             active
-                              ? "bg-[#0088FF]/[0.14] dark:bg-[#0091FF]/[0.24] ring-2 ring-[#0088FF] text-label"
+                              ? "bg-tint/[0.14] dark:bg-tint/[0.24] ring-2 ring-tint text-label"
                               : "apple-tile ring-1 ring-edge hover:bg-fill/70 text-label"
                           )}
                         >
                           <span
                             className={cx(
                               "mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-caption font-bold transition-colors",
-                              active ? "bg-[#0088FF] text-white" : "bg-fill text-label-2"
+                              active ? "bg-tint text-white" : "bg-fill text-label-2"
                             )}
                           >
                             {letters[idx] || idx + 1}
@@ -1399,7 +1399,7 @@ export default function ExamPortal({ token }: { token: string }) {
 
     return (
       <div className={containerCls}>
-        <div className="w-full max-w-lg space-y-4 animate-in fade-in slide-in-from-bottom-3 duration-300">
+        <div className="w-full max-w-[560px] space-y-4 animate-in fade-in slide-in-from-bottom-3 duration-300">
           <Card variant="hero" accent={isTerm ? "red" : "green"}>
             <div className="flex flex-col items-center text-center py-2">
               <Pill tone={isTerm ? "negative" : "positive"} icon={isTerm ? <ShieldAlert /> : <CheckCircle2 />}>
@@ -1451,17 +1451,17 @@ export default function ExamPortal({ token }: { token: string }) {
                   {
                     label: "Penalaran Konsol & Dunia Game",
                     val: summary.skorRingkas.penalaranKonsolGame,
-                    color: "#6155F5",
+                    color: "rgb(var(--ui-indigo, 97 85 245))",
                   },
                   {
                     label: "Ketelitian & Hitung Kasir",
                     val: summary.skorRingkas.ketelitianKasir,
-                    color: "#0088FF",
+                    color: "rgb(var(--ui-tint))",
                   },
                   {
                     label: "Penalaran Situasi Jaga Toko",
                     val: summary.skorRingkas.penalaranSituasi,
-                    color: "#34C759",
+                    color: MARK.masuk,
                   },
                 ].map((row) => (
                   <div key={row.label}>

@@ -37,6 +37,7 @@ import {
   Users,
 } from "lucide-react";
 import { auth, db } from "../lib/firebase";
+import { StripStok } from "./common/StokUI";
 import { bukaWa, formatWa, rapikanWa, waValid } from "../lib/wa";
 import {
   DECISION_WA_META,
@@ -69,7 +70,14 @@ import {
 import {
   Button,
   Card,
+  DataTable,
+  DateField,
   EmptyState,
+  InspectorIsi,
+  TimeField,
+  ToolbarSlot,
+  useDesktopMac,
+  type KolomData,
   Eyebrow,
   FieldLabel,
   Footnote,
@@ -100,7 +108,8 @@ type Props = {
   onBukaPegawai?: () => void;
 };
 
-type FilterPeserta = "SEMUA" | "SELESAI" | "MENUNGGU" | "GUGUR";
+type FilterPeserta = "SEMUA" | "SIAP" | "SELESAI" | "MENUNGGU" | "GUGUR";
+type BagianDetail = "RINGKASAN" | "JAWABAN" | "DATA" | "INTERVIEW";
 type FilterModulBank = "SEMUA" | "INTEGRITAS" | "SJT" | "TEKNIS_PS" | "ESAI";
 
 function fmtTanggalJam(ts?: number | null): string {
@@ -287,6 +296,9 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
 
   // Detail Rapor Kandidat
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [bagianDetail, setBagianDetail] = useState<BagianDetail>("RINGKASAN");
+  useEffect(() => setBagianDetail("RINGKASAN"), [selectedId]);
+  const mac = useDesktopMac();
   const selectedSession = useMemo(
     () => sessions.find((s) => s.id === selectedId) || null,
     [sessions, selectedId]
@@ -417,6 +429,7 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
     const kw = cari.trim().toLowerCase();
     return sessions.filter((s) => {
       if (filterPeserta === "SELESAI" && s.status !== "COMPLETED") return false;
+      if (filterPeserta === "SIAP" && !(!isGugur(s) && !isAktif(s) && (s.ownerDecision || "BELUM") === "BELUM" && s.scores?.recommendation === "RECOMMEND")) return false;
       if (filterPeserta === "MENUNGGU" && !isAktif(s)) return false;
       if (filterPeserta === "GUGUR" && !isGugur(s)) return false;
       if (kw) {
@@ -737,135 +750,856 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
     [bankSoal, filterModul]
   );
 
+  // Mac: Bank soal = tabel; klik baris → edit di panel kanan
+  const kolomBank: KolomData<BankSoalItem>[] = [
+    { key: "modul", label: "Modul", width: "104px", sort: (it) => it.modul, render: (it) => <Pill color="blue">{MODUL_LABEL[it.modul]}</Pill> },
+    { key: "soal", label: "Soal", sort: (it) => it.pertanyaan, render: (it) => <span className="block truncate" title={it.pertanyaan}>{it.pertanyaan}</span> },
+    {
+      key: "benar", label: "Jawaban benar", width: "200px",
+      render: (it) => {
+        const o = typeof it.correctIndex === "number" ? it.opsi?.[it.correctIndex] : undefined;
+        return o ? <span className="block truncate text-label-2" title={o.label}>{o.label}</span> : <span className="text-label-3">{it.tipe === "ESAI" ? "Esai" : it.tag === "LIE_SCALE" ? "Lie scale" : "Skor per opsi"}</span>;
+      },
+    },
+    { key: "durasi", label: "Durasi", width: "72px", align: "right", sort: (it) => it.durationSec, render: (it) => <span className="tabular-nums text-label-2">{it.durationSec} dtk</span> },
+    { key: "aktif", label: "Aktif", width: "64px", align: "right", render: (it) => <span onClick={(e) => e.stopPropagation()}><Toggle on={it.aktif !== false} onChange={(v) => handleToggleSoal(it, v)} label={`Aktifkan soal ${it.id}`} /></span> },
+  ];
+
+  // Isi rapor pelamar — HP/tablet di lembar, Mac di panel detail (3 kolom ala Mail)
+  const isiDetailPelamar = selectedSession ? (() => {
+          const s = selectedSession;
+          const sc = s.scores;
+          const pill = statusPillInfo(s);
+          const posFields = profilFieldsForPosisi(s.posisi);
+          const essays = (s.answers || []).filter((a) => a.tipe === "ESAI");
+
+          return (
+            <div className="space-y-4">
+              <SubTabs<BagianDetail>
+                size="sm"
+                ariaLabel="Bagian rapor pelamar"
+                value={bagianDetail}
+                onChange={setBagianDetail}
+                options={[
+                  { key: "RINGKASAN", label: "Ringkasan" },
+                  { key: "JAWABAN", label: "Jawaban" },
+                  { key: "DATA", label: "Data diri" },
+                  { key: "INTERVIEW", label: "Interview" },
+                ]}
+              />
+              {bagianDetail === "RINGKASAN" && (<>
+              {/* Banner Status & Rekomendasi */}
+              <Card
+                variant="hero"
+                accent={
+                  pill.tone === "positive"
+                    ? "green"
+                    : pill.tone === "negative"
+                    ? "red"
+                    : pill.tone === "warning"
+                    ? "orange"
+                    : "blue"
+                }
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Pill tone={pill.tone} icon={pill.tone === "positive" ? <ShieldCheck /> : pill.tone === "negative" ? <ShieldAlert /> : <Clock />}>
+                    {pill.label}
+                  </Pill>
+                  <span className="text-caption text-label-2 tabular-nums">
+                    {s.mode === "ONSITE" ? "Tes Toko (GPS)" : "Tes Online"} · Dibuat {fmtTanggalJam(s.createdAt)}
+                  </span>
+                </div>
+
+                {sc ? (
+                  <>
+                    <div className="mt-3 flex items-baseline gap-3">
+                      <span className="text-display font-bold tabular-nums text-label">{sc.totalGabungan}</span>
+                      <span className="text-subhead text-label-2">/ 100 skor gabungan · Trust {sc.trustScore}%</span>
+                    </div>
+                    <p className="mt-1.5 text-subhead text-label leading-snug">{sc.recommendationReason}</p>
+                  </>
+                ) : (
+                  <p className="mt-2.5 text-subhead text-label-2">
+                    {s.status === "PENDING"
+                      ? `Belum mulai dikerjakan. Link aktif sampai ${fmtTanggalJam(s.expiresAt)} WIB.`
+                      : s.status === "ABANDONED" || isStaleInProgress(s)
+                      ? `Pelamar berhenti di soal ${s.currentIndex || 0} dari ${s.totalQuestions || "?"} dan meninggalkan ujian >2 jam.`
+                      : s.status === "IN_PROGRESS"
+                      ? `Sedang mengerjakan soal ${(s.currentIndex || 0) + 1} dari ${s.totalQuestions || "?"}.`
+                      : `Status: ${pill.label}.`}
+                  </p>
+                )}
+
+                {/* Aksi cepat untuk PENDING */}
+                {s.status === "PENDING" && s.inviteToken && Date.now() <= s.expiresAt && (
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <Button
+                      variant="filled"
+                      size="sm"
+                      icon={<Copy />}
+                      onClick={async () => {
+                        const pesan = buildInviteWaMessage({
+                          nama: s.nama,
+                          posisi: s.posisi,
+                          mode: s.mode,
+                          token: s.inviteToken!,
+                          expiresAt: s.expiresAt,
+                          wajibSelfie: Boolean(s.wajibSelfie),
+                        });
+                        const ok = await salinTeks(pesan);
+                        notify(ok ? "Pesan undangan disalin. Siap ditempel ke chat pelamar." : "Gagal menyalin pesan.", ok ? "positive" : "warning");
+                      }}
+                    >
+                      Salin Pesan
+                    </Button>
+                    <Button
+                      variant="tinted"
+                      size="sm"
+                      icon={<MessageCircle />}
+                      onClick={() =>
+                        bukaWa(
+                          s.wa,
+                          buildInviteWaMessage({
+                            nama: s.nama,
+                            posisi: s.posisi,
+                            mode: s.mode,
+                            token: s.inviteToken!,
+                            expiresAt: s.expiresAt,
+                            wajibSelfie: Boolean(s.wajibSelfie),
+                          })
+                        )
+                      }
+                    >
+                      Kirim ke WA
+                    </Button>
+                    <Button
+                      variant="gray"
+                      size="sm"
+                      icon={<Copy />}
+                      onClick={async () => {
+                        const ok = await salinTeks(buildExamUrl(s.inviteToken!));
+                        notify(ok ? "Link tes disalin." : "Gagal menyalin.", ok ? "positive" : "warning");
+                      }}
+                    >
+                      Salin Link
+                    </Button>
+                    <Button variant="destructive" size="sm" icon={<Ban />} onClick={() => handleRevokeSession(s)}>
+                      Batalkan Link
+                    </Button>
+                  </div>
+                )}
+              </Card>
+
+              {/* Bendera Bahaya / Fatal Red Flags */}
+              {sc && (sc.fatalFlags.length > 0 || sc.lieScaleFlag || sc.timingFlags.length > 0) && (
+                <Notice tone="negative">
+                  <div className="space-y-1.5">
+                    <p className="font-semibold text-label">Temuan Kritis & Indikasi Risiko</p>
+                    <ul className="list-disc pl-4 space-y-1 text-caption text-label">
+                      {sc.fatalFlags.map((f, i) => (
+                        <li key={`f-${i}`}>{f}</li>
+                      ))}
+                      {sc.lieScaleFlag && (
+                        <li>
+                          <b>Lie Scale Tinggi ({sc.lieScaleHits} hit):</b> pelamar memilih jawaban terlalu sempurna (indikasi pencitraan / dibantu AI).
+                        </li>
+                      )}
+                      {sc.timingFlags.map((t, i) => (
+                        <li key={`t-${i}`}>{t}</li>
+                      ))}
+                    </ul>
+                  </div>
+                </Notice>
+              )}
+
+              {/* 4 Pilar Skor + Konsistensi */}
+              {sc && (
+                <Card title="Rincian skor 4 pilar & psikometri">
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <StatTile
+                      label="Integritas"
+                      accent={sc.integritas >= 80 ? "green" : sc.integritas >= 70 ? "orange" : "red"}
+                      value={<TileValue tone={sc.integritas >= 80 ? "positive" : sc.integritas < 70 ? "negative" : "warning"}>{sc.integritas}</TileValue>}
+                      sub={`Konsistensi cermin ${sc.consistencyPairsMatched}/${sc.consistencyPairsTotal}`}
+                      progress={sc.integritas / 100}
+                    />
+                    <StatTile
+                      label="Situasi Toko"
+                      accent="teal"
+                      value={<TileValue>{sc.psikologiSjt}</TileValue>}
+                      sub="Penalaran SJT harian"
+                      progress={sc.psikologiSjt / 100}
+                    />
+                    <StatTile
+                      label="Ketelitian Kasir"
+                      accent="blue"
+                      value={<TileValue>{sc.ketelitian}</TileValue>}
+                      sub="Hitung & cek angka unik"
+                      progress={sc.ketelitian / 100}
+                    />
+                    <StatTile
+                      label="Konsol & Game"
+                      accent="indigo"
+                      value={<TileValue>{sc.teknisPs}</TileValue>}
+                      sub="PS3/PS4/PS5 & posisi"
+                      progress={sc.teknisPs / 100}
+                    />
+                  </div>
+
+                  <div className="mt-3.5 pt-3 border-t border-sep grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+                    <div className={cx(tile, "p-2.5")}>
+                      <p className="text-caption2 text-label-2">Trust Score</p>
+                      <p className={cx("text-headline font-bold tabular-nums", sc.trustScore >= 80 ? "text-positive" : sc.trustScore < 60 ? "text-negative" : "text-warning")}>
+                        {sc.trustScore}%
+                      </p>
+                    </div>
+                    <div className={cx(tile, "p-2.5")}>
+                      <p className="text-caption2 text-label-2">Terjawab</p>
+                      <p className="text-headline font-bold tabular-nums text-label">
+                        {sc.answeredCount}/{sc.totalQuestions}
+                      </p>
+                    </div>
+                    <div className={cx(tile, "p-2.5")}>
+                      <p className="text-caption2 text-label-2">Durasi</p>
+                      <p className="text-headline font-bold tabular-nums text-label">{fmtDurasi(sc.totalDurationSec)}</p>
+                    </div>
+                    <div className={cx(tile, "p-2.5")}>
+                      <p className="text-caption2 text-label-2">Lie Scale</p>
+                      <p className={cx("text-headline font-bold tabular-nums", sc.lieScaleFlag ? "text-negative" : "text-positive")}>
+                        {sc.lieScaleFlag ? "Curiga" : "Wajar"}
+                      </p>
+                    </div>
+                  </div>
+                </Card>
+              )}
+
+              </>)}
+              {bagianDetail === "DATA" && (<>
+              {/* Foto Selfie Verifikasi & Info Perangkat */}
+              {(s.hasSelfie || s.gpsCheck || s.deviceInfo) && (
+                <Card title="Identitas selfie & perangkat" icon={<Camera />} iconColor="teal">
+                  <div className="flex flex-col sm:flex-row gap-4 items-start">
+                    {s.hasSelfie && (
+                      <div className="shrink-0">
+                        {loadingSelfie ? (
+                          <div className={cx(tile, "h-28 w-28 flex items-center justify-center")}>
+                            <Spinner size="sm" />
+                          </div>
+                        ) : selfieUrl ? (
+                          <button
+                            type="button"
+                            onClick={() => setPreviewSelfieOpen(true)}
+                            className="h-28 w-28 overflow-hidden rounded-tile ring-1 ring-edge hover:opacity-90 transition-opacity"
+                          >
+                            <img src={selfieUrl} alt={`Selfie ${s.nama}`} className="h-full w-full object-cover" />
+                          </button>
+                        ) : (
+                          <div className={cx(tile, "h-28 w-28 flex items-center justify-center text-caption text-label-3 p-2 text-center")}>
+                            Foto sudah dihapus otomatis
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1 w-full">
+                      <LineList>
+                        <LineItem
+                          label="Perangkat"
+                          value={s.deviceInfo?.isIos ? "iPhone / iPad (iOS)" : s.deviceInfo?.isAndroid ? "HP Android" : "Laptop / Browser"}
+                          note={s.deviceInfo?.screen ? `Layar ${s.deviceInfo.screen}` : undefined}
+                        />
+                        {s.gpsCheck && (
+                          <LineItem
+                            label="Verifikasi Lokasi Toko"
+                            value={`${s.gpsCheck.distanceMeters} m (±${s.gpsCheck.accuracy}m)`}
+                            tone={s.gpsCheck.matched ? "positive" : "negative"}
+                          />
+                        )}
+                        <LineItem label="Mulai tes" value={fmtTanggalJam(s.startedAt)} />
+                        <LineItem label="Selesai tes" value={fmtTanggalJam(s.completedAt || s.terminatedAt)} />
+                      </LineList>
+                    </div>
+                  </div>
+                </Card>
+              )}
+
+              {/* Data Profil & Kelayakan Posisi */}
+              {s.profil && (
+                <Card title="Data kelayakan posisi" icon={<UserCheck />} iconColor="blue">
+                  {sc && sc.profileFlags.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 mb-3">
+                      {sc.profileFlags.map((pf, i) => (
+                        <Pill key={i} tone={pf.tone === "bad" ? "negative" : "warning"}>
+                          {pf.label}
+                        </Pill>
+                      ))}
+                    </div>
+                  )}
+                  <div className="divide-y divide-sep">
+                    {posFields.map((f) => {
+                      const rawVal = String((s.profil as any)?.[f.key] || "");
+                      let tone: "ok" | "warn" | "bad" = f.tipe === "select" ? toneJawabanProfil(f.key, rawVal) : "ok";
+                      if (f.key === "tanggalLahir") {
+                        const umur = hitungUmurTahun(rawVal);
+                        if (umur !== null) {
+                          if ((konfig.umurMin && umur < konfig.umurMin) || (konfig.umurMaks && umur > konfig.umurMaks)) {
+                            tone = "bad";
+                          }
+                        }
+                      }
+                      return (
+                        <div key={f.key} className="py-2.5 space-y-0.5">
+                          <p className="text-caption text-label-2 leading-snug">{f.label}</p>
+                          <p
+                            className={cx(
+                              "text-subhead font-semibold leading-snug",
+                              tone === "bad" ? "text-negative" : tone === "warn" ? "text-warning" : "text-label"
+                            )}
+                          >
+                            {labelJawabanProfil(f.key, rawVal)}
+                          </p>
+                        </div>
+                      );
+                    })}
+                    {s.profil.catatanTambahan && (
+                      <div className="py-2.5 space-y-0.5">
+                        <p className="text-caption text-label-2">Catatan pelamar</p>
+                        <p className="text-subhead text-label whitespace-pre-wrap leading-relaxed">{s.profil.catatanTambahan}</p>
+                      </div>
+                    )}
+                  </div>
+                </Card>
+              )}
+
+              </>)}
+              {bagianDetail === "JAWABAN" && (<>
+              {/* Jawaban Esai Singkat */}
+              {essays.length > 0 && (
+                <Card title="Jawaban singkat pelamar" icon={<FileText />} iconColor="indigo">
+                  <div className="space-y-3.5">
+                    {essays.map((es, idx) => (
+                      <div key={es.questionId} className={cx(tile, "p-3.5 space-y-2")}>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-caption font-semibold text-label-2">Pertanyaan #{idx + 1}</span>
+                          {es.typingMetrics && (
+                            <Pill tone={es.typingMetrics.suspiciousJump || es.typingMetrics.pasteBlocked > 0 ? "warning" : "positive"}>
+                              {es.typingMetrics.suspiciousJump || es.typingMetrics.pasteBlocked > 0
+                                ? `Curiga tempel (lonjakan ${es.typingMetrics.maxJump} kar)`
+                                : `Ketikan natural (${es.typingMetrics.keystrokes} ketik)`}
+                            </Pill>
+                          )}
+                        </div>
+                        <p className="text-caption text-label-2 leading-snug">{es.pertanyaan}</p>
+                        <p className="text-subhead text-label whitespace-pre-wrap leading-relaxed">
+                          {es.essayText?.trim() || "(Kosong / habis waktu)"}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </Card>
+              )}
+
+              {/* Log Pengawasan Layar (Anti-Cheat) */}
+              {(s.status === "COMPLETED" || s.status === "TERMINATED" || s.status === "IN_PROGRESS") && (
+                <Card
+                  title="Log pengawasan layar"
+                  subtitle={`Peringatan tercatat: ${s.strikeCount || 0} dari batas ${s.maxStrikes || 3}`}
+                  icon={<AlertTriangle />}
+                  iconColor={(s.violations?.length || 0) > 0 ? "orange" : "green"}
+                >
+                  {!s.violations || s.violations.length === 0 ? (
+                    <p className="text-subhead text-positive font-medium">
+                      Bersih — tidak ada aktivitas keluar layar, split-screen, maupun salin teks.
+                    </p>
+                  ) : (
+                    <div className="divide-y divide-sep">
+                      {s.violations.map((v, idx) => (
+                        <div key={idx} className="py-2.5 flex items-start justify-between gap-3">
+                          <div className="min-w-0 flex-1">
+                            <p className="text-subhead text-label leading-snug">{v.detail || v.type}</p>
+                            <p className="mt-0.5 text-caption text-label-2">
+                              {fmtTanggalJam(v.at)} · Soal #{(v.questionIndex ?? 0) + 1}
+                            </p>
+                          </div>
+                          <Pill tone={v.countedAsStrike ? "negative" : "warning"}>
+                            {v.countedAsStrike ? "Strike" : "Catatan"}
+                          </Pill>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </Card>
+              )}
+
+              </>)}
+              {bagianDetail === "INTERVIEW" && (<>
+              {/* Keputusan & Catatan Owner */}
+              {(() => {
+                const decMeta = DECISION_WA_META[ownerDecisionDraft];
+                const currentSched = buildCurrentSchedule(ownerDecisionDraft);
+                const decLabel =
+                  ownerDecisionDraft === "INTERVIEW"
+                    ? interviewModeDraft === "DARING"
+                      ? "Interview Daring"
+                      : "Interview Toko"
+                    : decMeta.label;
+                const decBtnLabel =
+                  ownerDecisionDraft === "INTERVIEW"
+                    ? interviewModeDraft === "DARING"
+                      ? "Chat WA · Interview Daring"
+                      : "Chat WA · Interview Toko"
+                    : decMeta.buttonLabel;
+                const isDiterima = ownerDecisionDraft === "DITERIMA";
+                const kontrakSigned = isDiterima && Boolean(s.kontrakDitandatanganiAt);
+                const currentKontrak = buildKontrakSchedule();
+                const decMsg = buildDecisionWaMessage({
+                  nama: s.nama,
+                  posisi: s.posisi,
+                  decision: ownerDecisionDraft,
+                  sessionStatus: s.status,
+                  interviewSchedule: currentSched,
+                  jadwalKontrak: currentKontrak,
+                  kontrakSigned,
+                });
+                const savedSched = s.interviewSchedule || null;
+                const schedChanged =
+                  ((ownerDecisionDraft === "INTERVIEW" || ownerDecisionDraft === "TES_TOKO") &&
+                    JSON.stringify(currentSched) !== JSON.stringify(savedSched)) ||
+                  (isDiterima && JSON.stringify(currentKontrak) !== JSON.stringify(s.jadwalKontrak || null));
+                const hasUnsavedDecision =
+                  ownerDecisionDraft !== (s.ownerDecision || "BELUM") ||
+                  ownerNotesDraft.trim() !== (s.ownerNotes || "") ||
+                  schedChanged;
+                const handleOpenDecisionWa = () => {
+                  if (hasUnsavedDecision) {
+                    updateDoc(doc(db, "rekrutmen_sessions", s.id), buildReviewPatch(ownerDecisionDraft)).catch(() =>
+                      notify("Pesan dibuka, tapi keputusan gagal tersimpan. Ketuk Simpan keputusan.", "warning")
+                    );
+                  }
+                  bukaWa(s.wa, decMsg);
+                };
+                const jadwalLewat = isDiterima
+                  ? jadwalSudahLewat(kontrakTanggalDraft, kontrakJamDraft)
+                  : (ownerDecisionDraft === "INTERVIEW" || ownerDecisionDraft === "TES_TOKO") &&
+                    jadwalSudahLewat(interviewTanggalDraft, interviewJamDraft);
+                const tesSelesai = s.status !== "PENDING" && !(s.status === "IN_PROGRESS" && !isStaleInProgress(s));
+                const bolehTesToko =
+                  s.mode === "REMOTE" && tesSelesai && ownerDecisionDraft !== "DITERIMA" && ownerDecisionDraft !== "DITOLAK";
+                const bolehJadikanPegawai = Boolean(onBukaPegawai) && s.ownerDecision === "DITERIMA";
+
+                return (
+                  <Card title="Keputusan & tindak lanjut owner">
+                    <div className="space-y-3">
+                      <SelectField
+                        label="Status keputusan"
+                        value={ownerDecisionDraft}
+                        onChange={(e) => setOwnerDecisionDraft(e.target.value as KeputusanOwner)}
+                      >
+                        {KEPUTUSAN_OPTIONS.map((o) => (
+                          <option key={o.key} value={o.key}>
+                            {o.label}
+                          </option>
+                        ))}
+                      </SelectField>
+
+                      {/* Opsi Jadwal & Metode Interview (Daring / Langsung ke Toko) */}
+                      {ownerDecisionDraft === "INTERVIEW" && (
+                        <div className={cx(tile, "p-3.5 space-y-3")}>
+                          <div className="space-y-1.5">
+                            <FieldLabel className="mb-0">Metode interview</FieldLabel>
+                            <SubTabs
+                              size="sm"
+                              ariaLabel="Metode interview"
+                              value={interviewModeDraft}
+                              onChange={(next) => {
+                                setInterviewModeDraft(next);
+                                saveDefaultInterviewMode(next);
+                              }}
+                              options={[
+                                { key: "DARING", label: "Daring (Online)" },
+                                { key: "TOKO", label: "Langsung ke Toko" },
+                              ]}
+                            />
+                          </div>
+
+                          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 desk:grid-cols-1 desk:gap-1.5">
+                            <DateField label="Tanggal interview" value={interviewTanggalDraft} onChange={setInterviewTanggalDraft} />
+                            <TimeField label="Jam (WIB)" value={interviewJamDraft} onChange={setInterviewJamDraft} />
+                          </div>
+
+                          {interviewModeDraft === "DARING" && (
+                            <TextField
+                              label="Media / Link daring (opsional)"
+                              placeholder="Kosong = Video Call WA, atau tempel link Meet/Zoom"
+                              value={interviewMediaDraft}
+                              onChange={(e) => setInterviewMediaDraft(e.target.value)}
+                            />
+                          )}
+                        </div>
+                      )}
+
+                      {/* Opsi Jadwal Tes Ulang di Toko */}
+                      {ownerDecisionDraft === "TES_TOKO" && (
+                        <div className={cx(tile, "p-3.5 space-y-2.5")}>
+                          <FieldLabel className="mb-0">Jadwal tes di toko (opsional)</FieldLabel>
+                          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 desk:grid-cols-1 desk:gap-1.5">
+                            <DateField label="Tanggal" value={interviewTanggalDraft} onChange={setInterviewTanggalDraft} />
+                            <TimeField label="Jam (WIB)" value={interviewJamDraft} onChange={setInterviewJamDraft} />
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Diterima kerja: tinggal tanda tangan kontrak di toko */}
+                      {isDiterima && (
+                        <div className={cx(tile, "p-3.5 space-y-3")}>
+                          <div className="flex items-start gap-2.5">
+                            <FilePen className="mt-0.5 h-4 w-4 shrink-0 text-positive" aria-hidden />
+                            <div className="min-w-0">
+                              <p className="text-subhead font-semibold text-label">Tanda tangan kontrak di toko</p>
+                              <p className="text-caption text-label-2">
+                                Pesan WA mengundang datang ke URBAN Gaming beserta link Maps.{" "}
+                                <a href={LINK_MAPS_URBAN} target="_blank" rel="noreferrer" className="text-tint">
+                                  Cek Maps
+                                </a>
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2.5 desk:grid-cols-1 desk:gap-1.5">
+                            <DateField label="Tanggal datang" value={kontrakTanggalDraft} onChange={setKontrakTanggalDraft} />
+                            <TimeField label="Jam (WIB)" value={kontrakJamDraft} onChange={setKontrakJamDraft} />
+                          </div>
+                          <p className="text-caption text-label-2">
+                            Kosongkan bila ingin pelamar yang memilih waktunya.
+                            {(kontrakTanggalDraft || kontrakJamDraft) && (
+                              <button type="button" onClick={() => { setKontrakTanggalDraft(""); setKontrakJamDraft(""); }} className="ml-1.5 font-semibold text-tint">Kosongkan</button>
+                            )}
+                          </p>
+
+                          <div className="flex items-center justify-between gap-3 border-t border-sep pt-3">
+                            <div className="min-w-0">
+                              <p className="text-subhead font-medium text-label">Kontrak sudah ditandatangani</p>
+                              <p className="text-caption text-label-2">
+                                {kontrakSigned
+                                  ? `Ditandatangani ${fmtTanggalJam(s.kontrakDitandatanganiAt)} WIB · lanjut Jadikan pegawai`
+                                  : "Nyalakan setelah kontrak ditandatangani di toko."}
+                              </p>
+                            </div>
+                            <Toggle
+                              on={kontrakSigned}
+                              disabled={savingKontrak}
+                              onChange={handleToggleKontrak}
+                              label="Kontrak sudah ditandatangani"
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      {jadwalLewat && (
+                        <Notice tone="warning">Tanggal atau jam jadwal sudah lewat. Periksa lagi sebelum mengirim pesan.</Notice>
+                      )}
+
+                      <TextAreaField
+                        label="Catatan pribadi owner (hasil interview / kesan)"
+                        placeholder="Contoh: Orangnya sopan, siap shift sore, lanjut tes ulang 5 menit di toko besok jam 14.00."
+                        rows={3}
+                        value={ownerNotesDraft}
+                        onChange={(e) => setOwnerNotesDraft(e.target.value)}
+                      />
+
+                      <Button variant="filled" size="md" block loading={savingReview} onClick={handleSaveReview}>
+                        Simpan Keputusan
+                      </Button>
+
+                      {/* Pratinjau otomatis template pesan WA sesuai keputusan yang dipilih */}
+                      <div className={cx(tile, "p-3 space-y-1.5")}>
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-caption font-semibold text-label-2">Template pesan WhatsApp</p>
+                          <Pill tone={decMeta.tone}>{decLabel}</Pill>
+                        </div>
+                        <p className="text-caption text-label whitespace-pre-wrap leading-relaxed max-h-40 overflow-y-auto select-all">
+                          {decMsg}
+                        </p>
+                      </div>
+
+                      <div className="pt-2 border-t border-sep grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <Button
+                          variant="tinted"
+                          size="md"
+                          icon={<MessageCircle />}
+                          onClick={handleOpenDecisionWa}
+                        >
+                          {kontrakSigned ? "Chat WA · Sambut Pegawai Baru" : decBtnLabel}
+                        </Button>
+
+                        <Button
+                          variant="gray"
+                          size="md"
+                          icon={<Copy />}
+                          onClick={async () => {
+                            const ok = await salinTeks(decMsg);
+                            notify(
+                              ok ? `Template "${decLabel}" disalin. Siap ditempel ke WhatsApp.` : "Gagal menyalin pesan.",
+                              ok ? "positive" : "warning"
+                            );
+                          }}
+                        >
+                          Salin Pesan
+                        </Button>
+
+                        {bolehTesToko && (
+                          <Button
+                            variant="tinted"
+                            size="md"
+                            icon={<MapPin />}
+                            onClick={() => {
+                              setSelectedId(null);
+                              openInviteModal({
+                                nama: s.nama,
+                                wa: s.wa,
+                                posisi: s.posisi,
+                                mode: "ONSITE",
+                                parentSessionId: s.id,
+                              });
+                            }}
+                          >
+                            Buat Tes Ulang Toko (5 mnt)
+                          </Button>
+                        )}
+
+                        {bolehJadikanPegawai && onBukaPegawai && (
+                          <Button
+                            variant={s.kontrakDitandatanganiAt ? "filled" : "tinted"}
+                            size="md"
+                            icon={<UserPlus />}
+                            onClick={() => {
+                              setSelectedId(null);
+                              onBukaPegawai();
+                              notify(`Buka tab Akun di menu Pegawai untuk mendaftarkan akun ${s.nama}.`, "info");
+                            }}
+                          >
+                            Jadikan pegawai
+                          </Button>
+                        )}
+
+                        <Button
+                          variant="destructive"
+                          size="md"
+                          icon={<Trash2 />}
+                          onClick={() => handleDeleteSession(s)}
+                        >
+                          Hapus data
+                        </Button>
+                      </div>
+                    </div>
+                  </Card>
+                );
+              })()}
+              </>)}
+            </div>
+          );
+        })() : null;
+
   return (
     <div className="space-y-4 animate-in fade-in duration-200">
-      <SubTabs
-        ariaLabel="Bagian halaman rekrutmen"
-        value={subTab}
-        onChange={setSubTab}
-        options={[
-          { key: "PESERTA", label: "Peserta" },
-          { key: "BANK", label: "Bank Soal" },
-          { key: "ATURAN", label: "Aturan" },
-        ]}
-      />
+      {(() => {
+        const seg = (
+          <SubTabs
+            ariaLabel="Bagian halaman rekrutmen"
+            value={subTab}
+            onChange={setSubTab}
+            options={[
+              { key: "PESERTA", label: "Peserta" },
+              { key: "BANK", label: "Bank soal" },
+              { key: "ATURAN", label: "Aturan" },
+            ]}
+          />
+        );
+        return mac ? <ToolbarSlot><div className="order-1">{seg}</div></ToolbarSlot> : seg;
+      })()}
 
       {/* ================= TAB 1: PESERTA ================= */}
-      {subTab === "PESERTA" && (
-        <>
-          <Card variant="hero" accent="purple">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <Eyebrow icon={<UserCheck />}>Seleksi Calon Karyawan</Eyebrow>
-                <p className="mt-1 text-title2 font-bold text-label tabular-nums">{stats.total} pelamar</p>
-                <p className="mt-0.5 text-footnote text-label-2">
-                  Token 1x pakai · Fokus Jaga Toko (Antar, Host Live, Servis)
-                </p>
+      {subTab === "PESERTA" && (() => {
+        const tiles = [
+          { key: "SEMUA", title: "Semua", value: stats.total, sub: "pelamar", cls: "text-label" },
+          { key: "SIAP", title: "Siap interview", value: stats.recommend, sub: "rekomendasi", cls: stats.recommend ? "text-positive" : "text-label" },
+          { key: "MENUNGGU", title: "Aktif", value: stats.activeOrPending, sub: "tes / tunggu", cls: "text-tint" },
+          { key: "GUGUR", title: "Gugur", value: stats.rejected, sub: "gugur / tolak", cls: stats.rejected ? "text-negative" : "text-label" },
+        ];
+        const nadaIkon = (t: string) => (t === "positive" ? "green" : t === "negative" ? "red" : t === "warning" ? "orange" : t === "tint" ? "blue" : "gray") as any;
+        const kosong = (
+          <EmptyState icon={<Users />} title={sessions.length ? "Tidak ada pelamar yang cocok" : "Belum ada peserta"}>
+            {sessions.length ? "Ubah filter status atau kata kunci pencarian." : <>Ketuk <b>Undang</b> untuk membuat link tes khusus 1x pakai dan langsung kirim ke WhatsApp pelamar.</>}
+          </EmptyState>
+        );
+        const sub = (s: SesiRekrutmen) => {
+          const umur = hitungUmurTahun(s.profil?.tanggalLahir);
+          return `${POSISI_MAP[s.posisi]?.pendek || s.posisi}${umur !== null ? ` · ${umur} thn` : ""}${s.mode === "ONSITE" ? " · Tes toko" : ""}`;
+        };
+        const skor = (s: SesiRekrutmen) => (s.scores ? `Skor ${s.scores.totalGabungan} · Trust ${s.scores.trustScore}%` : formatWa(s.wa));
+        const unread = (s: SesiRekrutmen) => (s.status === "COMPLETED" || s.status === "TERMINATED") && s.ownerReviewed === false;
+
+        /* ── Mac: 3 kolom ala Mail ── */
+        if (mac) {
+          const idx = filteredSessions.findIndex((x) => x.id === selectedId);
+          const s = selectedSession;
+          return (
+            <>
+              <div className="flex h-[calc(100vh-52px-40px)] min-h-[480px] overflow-hidden rounded-card apple-card shadow-card ring-1 ring-edge">
+                <aside
+                  className="flex w-[340px] shrink-0 flex-col border-r border-sep outline-none"
+                  tabIndex={0}
+                  aria-label="Daftar pelamar"
+                  onKeyDown={(e) => {
+                    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                      e.preventDefault();
+                      const n = Math.max(0, Math.min(filteredSessions.length - 1, idx + (e.key === "ArrowDown" ? 1 : -1)));
+                      if (filteredSessions[n]) setSelectedId(filteredSessions[n].id);
+                    }
+                  }}
+                >
+                  <div className="space-y-2 border-b border-sep p-2.5">
+                    <div className="flex items-center gap-2">
+                      <SearchField value={cari} onChange={setCari} placeholder="Cari nama, WA, posisi" className="min-w-0 flex-1" />
+                      <Button variant="filled" size="sm" icon={<Plus />} onClick={() => openInviteModal()}>Undang</Button>
+                    </div>
+                    <SubTabs<FilterPeserta>
+                      size="sm"
+                      ariaLabel="Saring status peserta"
+                      value={filterPeserta}
+                      onChange={setFilterPeserta}
+                      options={[
+                        { key: "SEMUA", label: "Semua", count: stats.total },
+                        { key: "SIAP", label: "Siap", count: stats.recommend },
+                        { key: "MENUNGGU", label: "Aktif", count: stats.activeOrPending },
+                        { key: "GUGUR", label: "Gugur", count: stats.rejected },
+                      ]}
+                    />
+                  </div>
+                  <div className="min-h-0 flex-1 overflow-y-auto">
+                    {loadingSessions ? (
+                      <div className="flex justify-center py-10"><Spinner label="Memuat daftar pelamar..." /></div>
+                    ) : filteredSessions.length === 0 ? (
+                      <div className="p-4">{kosong}</div>
+                    ) : (
+                      filteredSessions.map((x) => {
+                        const pill = pillDaftar(x);
+                        const aktif = x.id === selectedId;
+                        return (
+                          <button
+                            key={x.id}
+                            type="button"
+                            onClick={() => setSelectedId(x.id)}
+                            className={cx("block w-full border-b border-sep px-3 py-2 text-left transition-colors", aktif ? "bg-tint text-white" : "hover:bg-fill/60")}
+                          >
+                            <span className="flex items-center gap-1.5">
+                              {unread(x) && <span className={cx("h-2 w-2 shrink-0 rounded-full", aktif ? "bg-white" : "bg-tint")} aria-label="Baru" />}
+                              <span className={cx("min-w-0 flex-1 truncate text-body font-semibold", aktif ? "text-white" : "text-label")}>{x.nama}</span>
+                              <span className={cx("shrink-0 text-caption tabular-nums", aktif ? "text-white/80" : "text-label-2")}>{x.scores ? x.scores.totalGabungan : ""}</span>
+                            </span>
+                            <span className={cx("mt-0.5 flex items-center justify-between gap-2 text-callout", aktif ? "text-white/85" : "text-label-2")}>
+                              <span className="min-w-0 truncate">{sub(x)}</span>
+                              {aktif ? <span className="shrink-0 text-caption">{pill.label}</span> : <Pill tone={pill.tone}>{pill.label}</Pill>}
+                            </span>
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                </aside>
+
+                <section className="flex min-w-0 flex-1 flex-col" aria-label="Rapor pelamar">
+                  {s ? (
+                    <>
+                      <div className="flex h-12 shrink-0 items-center gap-3 border-b border-sep px-4">
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-headline text-label">{s.nama}</div>
+                          <div className="truncate text-caption text-label-2">{POSISI_MAP[s.posisi]?.label || s.posisi} · {formatWa(s.wa)}</div>
+                        </div>
+                        <Button variant="gray" size="sm" onClick={() => bukaWa(s.wa, "")}>Chat WA</Button>
+                        <Button variant="filled" size="sm" onClick={() => setBagianDetail("INTERVIEW")}>Keputusan…</Button>
+                      </div>
+                      <div className="min-h-0 flex-1 overflow-y-auto p-4">{isiDetailPelamar}</div>
+                    </>
+                  ) : (
+                    <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
+                      <Users className="h-8 w-8 text-label-3" />
+                      <p className="text-callout text-label-2">Pilih pelamar untuk membuka rapor.</p>
+                      <p className="text-caption text-label-3">↑ ↓ untuk pindah pelamar</p>
+                    </div>
+                  )}
+                </section>
               </div>
-              <Button variant="filled" size="md" icon={<Plus />} onClick={() => openInviteModal()}>
-                Undang
-              </Button>
+              <InspectorIsi bawaan>
+                <div className="space-y-3 p-3">
+                  <div className="flex items-center gap-2 text-headline text-label"><UserCheck className="h-4 w-4 text-label-2" />Seleksi calon karyawan</div>
+                  <ListGroup>
+                    <ListRow title="Total pelamar" value={String(stats.total)} />
+                    <ListRow title="Siap interview" value={String(stats.recommend)} />
+                    <ListRow title="Aktif / tunggu" value={String(stats.activeOrPending)} />
+                    <ListRow title="Gugur / tolak" value={String(stats.rejected)} />
+                  </ListGroup>
+                  <p className="text-caption text-label-2">Token 1x pakai · masa berlaku bawaan {konfig.masaBerlakuJam || 24} jam · fokus jaga toko (antar, host live, servis).</p>
+                  <Button variant="gray" size="sm" icon={<Plus />} onClick={() => openInviteModal()}>Undang pelamar</Button>
+                </div>
+              </InspectorIsi>
+            </>
+          );
+        }
+
+        /* ── HP & tablet ── */
+        return (
+          <>
+            <div className="flex items-center gap-2 px-1">
+              <span className="min-w-0 flex-1 text-subhead text-label-2">
+                <b className="text-label">{stats.total} pelamar</b> · token 1x pakai
+              </span>
+              <Button variant="filled" size="md" icon={<Plus />} onClick={() => openInviteModal()}>Undang</Button>
             </div>
-
-            <div className="mt-4 grid grid-cols-3 gap-2">
-              <StatTile
-                label="Siap Interview"
-                accent="green"
-                value={<TileValue tone="positive">{stats.recommend}</TileValue>}
-              />
-              <StatTile
-                label="Aktif / Tunggu"
-                accent="blue"
-                value={<TileValue>{stats.activeOrPending}</TileValue>}
-              />
-              <StatTile
-                label="Gugur / Tolak"
-                accent="red"
-                value={<TileValue tone={stats.rejected > 0 ? "negative" : "neutral"}>{stats.rejected}</TileValue>}
-              />
+            <StripStok items={tiles} active={filterPeserta} onPilih={(k) => setFilterPeserta((f) => (f === k ? "SEMUA" : (k as FilterPeserta)))} />
+            <div className="sticky top-[calc(var(--app-header-live,148px)+8px)] z-20 -mx-1 rounded-full p-1 apple-bar ring-1 ring-edge shadow-card">
+              <SearchField value={cari} onChange={setCari} placeholder="Cari nama, nomor WA, atau posisi" className="min-w-0 bg-transparent" />
             </div>
-          </Card>
-
-          <div className="space-y-2.5">
-            <SubTabs
-              size="sm"
-              ariaLabel="Saring status peserta"
-              value={filterPeserta}
-              onChange={setFilterPeserta}
-              options={[
-                { key: "SEMUA", label: "Semua" },
-                { key: "SELESAI", label: "Selesai" },
-                { key: "MENUNGGU", label: "Aktif" },
-                { key: "GUGUR", label: "Gugur" },
-              ]}
-            />
-            <SearchField
-              value={cari}
-              onChange={setCari}
-              placeholder="Cari nama pelamar, nomor WA, atau posisi..."
-            />
-          </div>
-
-          {loadingSessions ? (
-            <Card className="py-10 flex justify-center">
-              <Spinner label="Memuat daftar pelamar..." />
-            </Card>
-          ) : filteredSessions.length === 0 ? (
-            <EmptyState icon={<Users />} title="Belum ada peserta">
-              Ketuk tombol <b>Undang</b> di atas untuk membuat link tes khusus 1x pakai dan langsung kirim ke WhatsApp pelamar.
-            </EmptyState>
-          ) : (
-            <ListGroup>
-              {filteredSessions.map((s) => {
-                const pill = pillDaftar(s);
-                const pos = POSISI_MAP[s.posisi];
-                const unread = (s.status === "COMPLETED" || s.status === "TERMINATED") && s.ownerReviewed === false;
-                const umur = hitungUmurTahun(s.profil?.tanggalLahir);
-                const scoreText = s.scores ? `Skor ${s.scores.totalGabungan} · Trust ${s.scores.trustScore}%` : null;
-                return (
-                  <ListRow
-                    key={s.id}
-                    icon={s.mode === "ONSITE" ? <MapPin /> : <Gamepad2 />}
-                    iconColor={
-                      pill.tone === "positive"
-                        ? "green"
-                        : pill.tone === "negative"
-                        ? "red"
-                        : pill.tone === "warning"
-                        ? "orange"
-                        : pill.tone === "tint"
-                        ? "blue"
-                        : "gray"
-                    }
-                    title={
-                      <span className="inline-flex items-center gap-1.5 min-w-0">
-                        {unread && <span className="h-2 w-2 rounded-full bg-tint shrink-0" aria-label="Baru" />}
-                        <span className="truncate font-semibold">{s.nama}</span>
-                      </span>
-                    }
-                    subtitle={
-                      <span>
-                        {pos?.pendek || s.posisi}
-                        {umur !== null ? ` · ${umur} thn` : ""}
-                        {s.mode === "ONSITE" ? " · Tes Toko" : ""}
-                        {scoreText ? ` · ${scoreText}` : ` · ${formatWa(s.wa)}`}
-                      </span>
-                    }
-                    value={<Pill tone={pill.tone}>{pill.label}</Pill>}
-                    onClick={() => setSelectedId(s.id)}
-                  />
-                );
-              })}
-            </ListGroup>
-          )}
-        </>
-      )}
+            {loadingSessions ? (
+              <Card className="flex justify-center py-10"><Spinner label="Memuat daftar pelamar..." /></Card>
+            ) : filteredSessions.length === 0 ? (
+              kosong
+            ) : (
+              <ListGroup>
+                {filteredSessions.map((x) => {
+                  const pill = pillDaftar(x);
+                  return (
+                    <ListRow
+                      key={x.id}
+                      icon={x.mode === "ONSITE" ? <MapPin /> : <Gamepad2 />}
+                      iconColor={nadaIkon(pill.tone)}
+                      title={
+                        <span className="inline-flex min-w-0 items-center gap-1.5">
+                          {unread(x) && <span className="h-2 w-2 shrink-0 rounded-full bg-tint" aria-label="Baru" />}
+                          <span className="truncate font-semibold">{x.nama}</span>
+                        </span>
+                      }
+                      subtitle={
+                        <span className="block">
+                          <span className="block truncate">{sub(x)}</span>
+                          <span className="block truncate text-label-3">{skor(x)}</span>
+                        </span>
+                      }
+                      value={<Pill tone={pill.tone}>{pill.label}</Pill>}
+                      onClick={() => setSelectedId(x.id)}
+                    />
+                  );
+                })}
+              </ListGroup>
+            )}
+          </>
+        );
+      })()}
 
       {/* ================= TAB 2: BANK SOAL ================= */}
       {subTab === "BANK" && (
         <>
           <Card
-            title="Bank Soal URBAN Gaming"
+            title="Bank soal URBAN Gaming"
             subtitle="Tersimpan & dinilai di server"
             icon={<BookOpen />}
             iconColor="indigo"
@@ -878,11 +1612,11 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
             <div className="flex flex-wrap gap-2">
               {bankSoal.length === 0 ? (
                 <Button variant="filled" size="md" loading={seedingBank} onClick={() => handleSeedBank(false)}>
-                  Muat Paket Soal Bawaan URBAN
+                  Muat paket soal bawaan URBAN
                 </Button>
               ) : (
                 <Button variant="gray" size="sm" icon={<RefreshCw />} loading={seedingBank} onClick={() => handleSeedBank(true)}>
-                  Reset ke Bawaan
+                  Reset ke bawaan
                 </Button>
               )}
             </div>
@@ -911,6 +1645,23 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
                 <Card className="py-10 flex justify-center">
                   <Spinner label="Memuat bank soal..." />
                 </Card>
+              ) : mac ? (
+                <DataTable<BankSoalItem>
+                  ariaLabel="Bank soal"
+                  columns={kolomBank}
+                  groups={[{ key: "soal", title: "", rows: filteredBank }]}
+                  rowKey={(it) => it.id}
+                  selectedKey={editSoalOpen ? editSoal?.id || null : null}
+                  onSelect={(it) => { setEditSoal(it); setEditSoalOpen(true); }}
+                  onOpen={(it) => { setEditSoal(it); setEditSoalOpen(true); }}
+                  menu={(it) => [
+                    { label: "Edit soal…", icon: <Edit3 />, onSelect: () => { setEditSoal(it); setEditSoalOpen(true); } },
+                    { label: it.aktif !== false ? "Nonaktifkan" : "Aktifkan", onSelect: () => handleToggleSoal(it, it.aktif === false) },
+                    "separator",
+                    { label: "Hapus soal…", icon: <Trash2 />, destructive: true, onSelect: () => handleDeleteSoal(it) },
+                  ]}
+                  empty="Belum ada soal di modul ini."
+                />
               ) : (
                 <div className="space-y-2.5">
                   {filteredBank.map((item) => (
@@ -964,9 +1715,9 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
       {/* ================= TAB 3: ATURAN ================= */}
       {subTab === "ATURAN" && (
         <div className="space-y-4">
-          <Card title="Keamanan & Pengawasan Ujian" icon={<Sliders />} iconColor="teal">
+          <Card title="Keamanan & pengawasan ujian" icon={<Sliders />} iconColor="teal">
             <div className="space-y-4">
-              <div>
+              <div className="desk:grid desk:grid-cols-[minmax(88px,30%)_minmax(0,1fr)] desk:items-center desk:gap-x-3">
                 <FieldLabel>Batas pelanggaran keluar layar / split-screen</FieldLabel>
                 <SubTabs
                   size="sm"
@@ -978,7 +1729,7 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
                     { key: "KETAT", label: "Ketat (1x)" },
                   ]}
                 />
-                <p className="mt-1.5 text-caption text-label-2 leading-relaxed">
+                <p className="mt-1.5 text-caption text-label-2 leading-relaxed desk:col-start-2">
                   {konfig.kebijakanStrike === "STANDAR"
                     ? "Standar: 2x peringatan, pelanggaran ke-3 ujian otomatis ditutup. Keluar layar >15 detik sekali saja juga langsung ditutup."
                     : "Ketat: 1x peringatan, pelanggaran ke-2 ujian otomatis ditutup. Keluar layar >15 detik sekali saja juga langsung ditutup."}
@@ -1038,7 +1789,7 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
           </Card>
 
           <Card
-            title="Batas Umur Internal (Rahasia)"
+            title="Batas umur internal (rahasia)"
             subtitle="Hanya tampil sebagai penanda di dashboard Owner"
           >
             <p className="mb-3 text-caption text-label-2 leading-relaxed">
@@ -1072,7 +1823,7 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
             </div>
           </Card>
 
-          <Card title="Bobot Nilai 4 Pilar" subtitle="Disarankan Integritas paling besar (default 40%).">
+          <Card title="Bobot nilai 4 pilar" subtitle="Disarankan Integritas paling besar (default 40%).">
             <div className="grid grid-cols-2 gap-3">
               <TextField
                 label="Integritas (%)"
@@ -1303,9 +2054,9 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
 
       {/* ================= SHEET: DETAIL RAPOR KANDIDAT ================= */}
       <Sheet
-        open={Boolean(selectedSession)}
+        open={Boolean(selectedSession) && !mac}
         onClose={() => setSelectedId(null)}
-        title={selectedSession?.nama || "Rapor Pelamar"}
+        title={selectedSession?.nama || "Rapor pelamar"}
         subtitle={
           selectedSession
             ? `${POSISI_MAP[selectedSession.posisi]?.label || selectedSession.posisi} · ${formatWa(selectedSession.wa)}`
@@ -1315,649 +2066,7 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
         iconColor="purple"
         size="lg"
       >
-        {selectedSession && (() => {
-          const s = selectedSession;
-          const sc = s.scores;
-          const pill = statusPillInfo(s);
-          const posFields = profilFieldsForPosisi(s.posisi);
-          const essays = (s.answers || []).filter((a) => a.tipe === "ESAI");
-
-          return (
-            <div className="space-y-4">
-              {/* Banner Status & Rekomendasi */}
-              <Card
-                variant="hero"
-                accent={
-                  pill.tone === "positive"
-                    ? "green"
-                    : pill.tone === "negative"
-                    ? "red"
-                    : pill.tone === "warning"
-                    ? "orange"
-                    : "blue"
-                }
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <Pill tone={pill.tone} icon={pill.tone === "positive" ? <ShieldCheck /> : pill.tone === "negative" ? <ShieldAlert /> : <Clock />}>
-                    {pill.label}
-                  </Pill>
-                  <span className="text-caption text-label-2 tabular-nums">
-                    {s.mode === "ONSITE" ? "Tes Toko (GPS)" : "Tes Online"} · Dibuat {fmtTanggalJam(s.createdAt)}
-                  </span>
-                </div>
-
-                {sc ? (
-                  <>
-                    <div className="mt-3 flex items-baseline gap-3">
-                      <span className="text-display font-bold tabular-nums text-label">{sc.totalGabungan}</span>
-                      <span className="text-subhead text-label-2">/ 100 skor gabungan · Trust {sc.trustScore}%</span>
-                    </div>
-                    <p className="mt-1.5 text-subhead text-label leading-snug">{sc.recommendationReason}</p>
-                  </>
-                ) : (
-                  <p className="mt-2.5 text-subhead text-label-2">
-                    {s.status === "PENDING"
-                      ? `Belum mulai dikerjakan. Link aktif sampai ${fmtTanggalJam(s.expiresAt)} WIB.`
-                      : s.status === "ABANDONED" || isStaleInProgress(s)
-                      ? `Pelamar berhenti di soal ${s.currentIndex || 0} dari ${s.totalQuestions || "?"} dan meninggalkan ujian >2 jam.`
-                      : s.status === "IN_PROGRESS"
-                      ? `Sedang mengerjakan soal ${(s.currentIndex || 0) + 1} dari ${s.totalQuestions || "?"}.`
-                      : `Status: ${pill.label}.`}
-                  </p>
-                )}
-
-                {/* Aksi cepat untuk PENDING */}
-                {s.status === "PENDING" && s.inviteToken && Date.now() <= s.expiresAt && (
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    <Button
-                      variant="filled"
-                      size="sm"
-                      icon={<Copy />}
-                      onClick={async () => {
-                        const pesan = buildInviteWaMessage({
-                          nama: s.nama,
-                          posisi: s.posisi,
-                          mode: s.mode,
-                          token: s.inviteToken!,
-                          expiresAt: s.expiresAt,
-                          wajibSelfie: Boolean(s.wajibSelfie),
-                        });
-                        const ok = await salinTeks(pesan);
-                        notify(ok ? "Pesan undangan disalin. Siap ditempel ke chat pelamar." : "Gagal menyalin pesan.", ok ? "positive" : "warning");
-                      }}
-                    >
-                      Salin Pesan
-                    </Button>
-                    <Button
-                      variant="tinted"
-                      size="sm"
-                      icon={<MessageCircle />}
-                      onClick={() =>
-                        bukaWa(
-                          s.wa,
-                          buildInviteWaMessage({
-                            nama: s.nama,
-                            posisi: s.posisi,
-                            mode: s.mode,
-                            token: s.inviteToken!,
-                            expiresAt: s.expiresAt,
-                            wajibSelfie: Boolean(s.wajibSelfie),
-                          })
-                        )
-                      }
-                    >
-                      Kirim ke WA
-                    </Button>
-                    <Button
-                      variant="gray"
-                      size="sm"
-                      icon={<Copy />}
-                      onClick={async () => {
-                        const ok = await salinTeks(buildExamUrl(s.inviteToken!));
-                        notify(ok ? "Link tes disalin." : "Gagal menyalin.", ok ? "positive" : "warning");
-                      }}
-                    >
-                      Salin Link
-                    </Button>
-                    <Button variant="destructive" size="sm" icon={<Ban />} onClick={() => handleRevokeSession(s)}>
-                      Batalkan Link
-                    </Button>
-                  </div>
-                )}
-              </Card>
-
-              {/* Bendera Bahaya / Fatal Red Flags */}
-              {sc && (sc.fatalFlags.length > 0 || sc.lieScaleFlag || sc.timingFlags.length > 0) && (
-                <Notice tone="negative">
-                  <div className="space-y-1.5">
-                    <p className="font-semibold text-label">Temuan Kritis & Indikasi Risiko</p>
-                    <ul className="list-disc pl-4 space-y-1 text-caption text-label">
-                      {sc.fatalFlags.map((f, i) => (
-                        <li key={`f-${i}`}>{f}</li>
-                      ))}
-                      {sc.lieScaleFlag && (
-                        <li>
-                          <b>Lie Scale Tinggi ({sc.lieScaleHits} hit):</b> pelamar memilih jawaban terlalu sempurna (indikasi pencitraan / dibantu AI).
-                        </li>
-                      )}
-                      {sc.timingFlags.map((t, i) => (
-                        <li key={`t-${i}`}>{t}</li>
-                      ))}
-                    </ul>
-                  </div>
-                </Notice>
-              )}
-
-              {/* 4 Pilar Skor + Konsistensi */}
-              {sc && (
-                <Card title="Rincian Skor 4 Pilar & Psikometri">
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <StatTile
-                      label="Integritas"
-                      accent={sc.integritas >= 80 ? "green" : sc.integritas >= 70 ? "orange" : "red"}
-                      value={<TileValue tone={sc.integritas >= 80 ? "positive" : sc.integritas < 70 ? "negative" : "warning"}>{sc.integritas}</TileValue>}
-                      sub={`Konsistensi cermin ${sc.consistencyPairsMatched}/${sc.consistencyPairsTotal}`}
-                      progress={sc.integritas / 100}
-                    />
-                    <StatTile
-                      label="Situasi Toko"
-                      accent="teal"
-                      value={<TileValue>{sc.psikologiSjt}</TileValue>}
-                      sub="Penalaran SJT harian"
-                      progress={sc.psikologiSjt / 100}
-                    />
-                    <StatTile
-                      label="Ketelitian Kasir"
-                      accent="blue"
-                      value={<TileValue>{sc.ketelitian}</TileValue>}
-                      sub="Hitung & cek angka unik"
-                      progress={sc.ketelitian / 100}
-                    />
-                    <StatTile
-                      label="Konsol & Game"
-                      accent="indigo"
-                      value={<TileValue>{sc.teknisPs}</TileValue>}
-                      sub="PS3/PS4/PS5 & posisi"
-                      progress={sc.teknisPs / 100}
-                    />
-                  </div>
-
-                  <div className="mt-3.5 pt-3 border-t border-sep grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
-                    <div className={cx(tile, "p-2.5")}>
-                      <p className="text-caption2 text-label-2">Trust Score</p>
-                      <p className={cx("text-headline font-bold tabular-nums", sc.trustScore >= 80 ? "text-positive" : sc.trustScore < 60 ? "text-negative" : "text-warning")}>
-                        {sc.trustScore}%
-                      </p>
-                    </div>
-                    <div className={cx(tile, "p-2.5")}>
-                      <p className="text-caption2 text-label-2">Terjawab</p>
-                      <p className="text-headline font-bold tabular-nums text-label">
-                        {sc.answeredCount}/{sc.totalQuestions}
-                      </p>
-                    </div>
-                    <div className={cx(tile, "p-2.5")}>
-                      <p className="text-caption2 text-label-2">Durasi</p>
-                      <p className="text-headline font-bold tabular-nums text-label">{fmtDurasi(sc.totalDurationSec)}</p>
-                    </div>
-                    <div className={cx(tile, "p-2.5")}>
-                      <p className="text-caption2 text-label-2">Lie Scale</p>
-                      <p className={cx("text-headline font-bold tabular-nums", sc.lieScaleFlag ? "text-negative" : "text-positive")}>
-                        {sc.lieScaleFlag ? "Curiga" : "Wajar"}
-                      </p>
-                    </div>
-                  </div>
-                </Card>
-              )}
-
-              {/* Foto Selfie Verifikasi & Info Perangkat */}
-              {(s.hasSelfie || s.gpsCheck || s.deviceInfo) && (
-                <Card title="Identitas Selfie & Perangkat" icon={<Camera />} iconColor="teal">
-                  <div className="flex flex-col sm:flex-row gap-4 items-start">
-                    {s.hasSelfie && (
-                      <div className="shrink-0">
-                        {loadingSelfie ? (
-                          <div className={cx(tile, "h-28 w-28 flex items-center justify-center")}>
-                            <Spinner size="sm" />
-                          </div>
-                        ) : selfieUrl ? (
-                          <button
-                            type="button"
-                            onClick={() => setPreviewSelfieOpen(true)}
-                            className="h-28 w-28 overflow-hidden rounded-tile ring-1 ring-edge hover:opacity-90 transition-opacity"
-                          >
-                            <img src={selfieUrl} alt={`Selfie ${s.nama}`} className="h-full w-full object-cover" />
-                          </button>
-                        ) : (
-                          <div className={cx(tile, "h-28 w-28 flex items-center justify-center text-caption text-label-3 p-2 text-center")}>
-                            Foto sudah dihapus otomatis
-                          </div>
-                        )}
-                      </div>
-                    )}
-                    <div className="min-w-0 flex-1 w-full">
-                      <LineList>
-                        <LineItem
-                          label="Perangkat"
-                          value={s.deviceInfo?.isIos ? "iPhone / iPad (iOS)" : s.deviceInfo?.isAndroid ? "HP Android" : "Laptop / Browser"}
-                          note={s.deviceInfo?.screen ? `Layar ${s.deviceInfo.screen}` : undefined}
-                        />
-                        {s.gpsCheck && (
-                          <LineItem
-                            label="Verifikasi Lokasi Toko"
-                            value={`${s.gpsCheck.distanceMeters} m (±${s.gpsCheck.accuracy}m)`}
-                            tone={s.gpsCheck.matched ? "positive" : "negative"}
-                          />
-                        )}
-                        <LineItem label="Mulai tes" value={fmtTanggalJam(s.startedAt)} />
-                        <LineItem label="Selesai tes" value={fmtTanggalJam(s.completedAt || s.terminatedAt)} />
-                      </LineList>
-                    </div>
-                  </div>
-                </Card>
-              )}
-
-              {/* Data Profil & Kelayakan Posisi */}
-              {s.profil && (
-                <Card title="Data Kelayakan Posisi" icon={<UserCheck />} iconColor="blue">
-                  {sc && sc.profileFlags.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 mb-3">
-                      {sc.profileFlags.map((pf, i) => (
-                        <Pill key={i} tone={pf.tone === "bad" ? "negative" : "warning"}>
-                          {pf.label}
-                        </Pill>
-                      ))}
-                    </div>
-                  )}
-                  <div className="divide-y divide-sep">
-                    {posFields.map((f) => {
-                      const rawVal = String((s.profil as any)?.[f.key] || "");
-                      let tone: "ok" | "warn" | "bad" = f.tipe === "select" ? toneJawabanProfil(f.key, rawVal) : "ok";
-                      if (f.key === "tanggalLahir") {
-                        const umur = hitungUmurTahun(rawVal);
-                        if (umur !== null) {
-                          if ((konfig.umurMin && umur < konfig.umurMin) || (konfig.umurMaks && umur > konfig.umurMaks)) {
-                            tone = "bad";
-                          }
-                        }
-                      }
-                      return (
-                        <div key={f.key} className="py-2.5 space-y-0.5">
-                          <p className="text-caption text-label-2 leading-snug">{f.label}</p>
-                          <p
-                            className={cx(
-                              "text-subhead font-semibold leading-snug",
-                              tone === "bad" ? "text-negative" : tone === "warn" ? "text-warning" : "text-label"
-                            )}
-                          >
-                            {labelJawabanProfil(f.key, rawVal)}
-                          </p>
-                        </div>
-                      );
-                    })}
-                    {s.profil.catatanTambahan && (
-                      <div className="py-2.5 space-y-0.5">
-                        <p className="text-caption text-label-2">Catatan pelamar</p>
-                        <p className="text-subhead text-label whitespace-pre-wrap leading-relaxed">{s.profil.catatanTambahan}</p>
-                      </div>
-                    )}
-                  </div>
-                </Card>
-              )}
-
-              {/* Jawaban Esai Singkat */}
-              {essays.length > 0 && (
-                <Card title="Jawaban Singkat Pelamar" icon={<FileText />} iconColor="indigo">
-                  <div className="space-y-3.5">
-                    {essays.map((es, idx) => (
-                      <div key={es.questionId} className={cx(tile, "p-3.5 space-y-2")}>
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-caption font-semibold text-label-2">Pertanyaan #{idx + 1}</span>
-                          {es.typingMetrics && (
-                            <Pill tone={es.typingMetrics.suspiciousJump || es.typingMetrics.pasteBlocked > 0 ? "warning" : "positive"}>
-                              {es.typingMetrics.suspiciousJump || es.typingMetrics.pasteBlocked > 0
-                                ? `Curiga tempel (lonjakan ${es.typingMetrics.maxJump} kar)`
-                                : `Ketikan natural (${es.typingMetrics.keystrokes} ketik)`}
-                            </Pill>
-                          )}
-                        </div>
-                        <p className="text-caption text-label-2 leading-snug">{es.pertanyaan}</p>
-                        <p className="text-subhead text-label whitespace-pre-wrap leading-relaxed">
-                          {es.essayText?.trim() || "(Kosong / habis waktu)"}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                </Card>
-              )}
-
-              {/* Log Pengawasan Layar (Anti-Cheat) */}
-              {(s.status === "COMPLETED" || s.status === "TERMINATED" || s.status === "IN_PROGRESS") && (
-                <Card
-                  title="Log Pengawasan Layar"
-                  subtitle={`Peringatan tercatat: ${s.strikeCount || 0} dari batas ${s.maxStrikes || 3}`}
-                  icon={<AlertTriangle />}
-                  iconColor={(s.violations?.length || 0) > 0 ? "orange" : "green"}
-                >
-                  {!s.violations || s.violations.length === 0 ? (
-                    <p className="text-subhead text-positive font-medium">
-                      Bersih — tidak ada aktivitas keluar layar, split-screen, maupun salin teks.
-                    </p>
-                  ) : (
-                    <div className="divide-y divide-sep">
-                      {s.violations.map((v, idx) => (
-                        <div key={idx} className="py-2.5 flex items-start justify-between gap-3">
-                          <div className="min-w-0 flex-1">
-                            <p className="text-subhead text-label leading-snug">{v.detail || v.type}</p>
-                            <p className="mt-0.5 text-caption text-label-2">
-                              {fmtTanggalJam(v.at)} · Soal #{(v.questionIndex ?? 0) + 1}
-                            </p>
-                          </div>
-                          <Pill tone={v.countedAsStrike ? "negative" : "warning"}>
-                            {v.countedAsStrike ? "Strike" : "Catatan"}
-                          </Pill>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </Card>
-              )}
-
-              {/* Keputusan & Catatan Owner */}
-              {(() => {
-                const decMeta = DECISION_WA_META[ownerDecisionDraft];
-                const currentSched = buildCurrentSchedule(ownerDecisionDraft);
-                const decLabel =
-                  ownerDecisionDraft === "INTERVIEW"
-                    ? interviewModeDraft === "DARING"
-                      ? "Interview Daring"
-                      : "Interview Toko"
-                    : decMeta.label;
-                const decBtnLabel =
-                  ownerDecisionDraft === "INTERVIEW"
-                    ? interviewModeDraft === "DARING"
-                      ? "Chat WA · Interview Daring"
-                      : "Chat WA · Interview Toko"
-                    : decMeta.buttonLabel;
-                const isDiterima = ownerDecisionDraft === "DITERIMA";
-                const kontrakSigned = isDiterima && Boolean(s.kontrakDitandatanganiAt);
-                const currentKontrak = buildKontrakSchedule();
-                const decMsg = buildDecisionWaMessage({
-                  nama: s.nama,
-                  posisi: s.posisi,
-                  decision: ownerDecisionDraft,
-                  sessionStatus: s.status,
-                  interviewSchedule: currentSched,
-                  jadwalKontrak: currentKontrak,
-                  kontrakSigned,
-                });
-                const savedSched = s.interviewSchedule || null;
-                const schedChanged =
-                  ((ownerDecisionDraft === "INTERVIEW" || ownerDecisionDraft === "TES_TOKO") &&
-                    JSON.stringify(currentSched) !== JSON.stringify(savedSched)) ||
-                  (isDiterima && JSON.stringify(currentKontrak) !== JSON.stringify(s.jadwalKontrak || null));
-                const hasUnsavedDecision =
-                  ownerDecisionDraft !== (s.ownerDecision || "BELUM") ||
-                  ownerNotesDraft.trim() !== (s.ownerNotes || "") ||
-                  schedChanged;
-                const handleOpenDecisionWa = () => {
-                  if (hasUnsavedDecision) {
-                    updateDoc(doc(db, "rekrutmen_sessions", s.id), buildReviewPatch(ownerDecisionDraft)).catch(() =>
-                      notify("Pesan dibuka, tapi keputusan gagal tersimpan. Ketuk Simpan keputusan.", "warning")
-                    );
-                  }
-                  bukaWa(s.wa, decMsg);
-                };
-                const jadwalLewat = isDiterima
-                  ? jadwalSudahLewat(kontrakTanggalDraft, kontrakJamDraft)
-                  : (ownerDecisionDraft === "INTERVIEW" || ownerDecisionDraft === "TES_TOKO") &&
-                    jadwalSudahLewat(interviewTanggalDraft, interviewJamDraft);
-                const tesSelesai = s.status !== "PENDING" && !(s.status === "IN_PROGRESS" && !isStaleInProgress(s));
-                const bolehTesToko =
-                  s.mode === "REMOTE" && tesSelesai && ownerDecisionDraft !== "DITERIMA" && ownerDecisionDraft !== "DITOLAK";
-                const bolehJadikanPegawai = Boolean(onBukaPegawai) && s.ownerDecision === "DITERIMA";
-
-                return (
-                  <Card title="Keputusan & Tindak Lanjut Owner">
-                    <div className="space-y-3">
-                      <SelectField
-                        label="Status keputusan"
-                        value={ownerDecisionDraft}
-                        onChange={(e) => setOwnerDecisionDraft(e.target.value as KeputusanOwner)}
-                      >
-                        {KEPUTUSAN_OPTIONS.map((o) => (
-                          <option key={o.key} value={o.key}>
-                            {o.label}
-                          </option>
-                        ))}
-                      </SelectField>
-
-                      {/* Opsi Jadwal & Metode Interview (Daring / Langsung ke Toko) */}
-                      {ownerDecisionDraft === "INTERVIEW" && (
-                        <div className={cx(tile, "p-3.5 space-y-3")}>
-                          <div className="space-y-1.5">
-                            <FieldLabel className="mb-0">Metode interview</FieldLabel>
-                            <SubTabs
-                              size="sm"
-                              ariaLabel="Metode interview"
-                              value={interviewModeDraft}
-                              onChange={(next) => {
-                                setInterviewModeDraft(next);
-                                saveDefaultInterviewMode(next);
-                              }}
-                              options={[
-                                { key: "DARING", label: "Daring (Online)" },
-                                { key: "TOKO", label: "Langsung ke Toko" },
-                              ]}
-                            />
-                          </div>
-
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                            <TextField
-                              type="date"
-                              label="Tanggal interview"
-                              inputClassName="w-full min-h-[44px]"
-                              value={interviewTanggalDraft}
-                              onChange={(e) => setInterviewTanggalDraft(e.target.value)}
-                            />
-                            <TextField
-                              type="time"
-                              label="Jam (WIB)"
-                              inputClassName="w-full min-h-[44px]"
-                              value={interviewJamDraft}
-                              onChange={(e) => setInterviewJamDraft(e.target.value)}
-                            />
-                          </div>
-
-                          {interviewModeDraft === "DARING" && (
-                            <TextField
-                              label="Media / Link daring (opsional)"
-                              placeholder="Kosong = Video Call WA, atau tempel link Meet/Zoom"
-                              value={interviewMediaDraft}
-                              onChange={(e) => setInterviewMediaDraft(e.target.value)}
-                            />
-                          )}
-                        </div>
-                      )}
-
-                      {/* Opsi Jadwal Tes Ulang di Toko */}
-                      {ownerDecisionDraft === "TES_TOKO" && (
-                        <div className={cx(tile, "p-3.5 space-y-2.5")}>
-                          <FieldLabel className="mb-0">Jadwal tes di toko (opsional)</FieldLabel>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                            <TextField
-                              type="date"
-                              label="Tanggal"
-                              inputClassName="w-full min-h-[44px]"
-                              value={interviewTanggalDraft}
-                              onChange={(e) => setInterviewTanggalDraft(e.target.value)}
-                            />
-                            <TextField
-                              type="time"
-                              label="Jam (WIB)"
-                              inputClassName="w-full min-h-[44px]"
-                              value={interviewJamDraft}
-                              onChange={(e) => setInterviewJamDraft(e.target.value)}
-                            />
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Diterima kerja: tinggal tanda tangan kontrak di toko */}
-                      {isDiterima && (
-                        <div className={cx(tile, "p-3.5 space-y-3")}>
-                          <div className="flex items-start gap-2.5">
-                            <FilePen className="mt-0.5 h-4 w-4 shrink-0 text-positive" aria-hidden />
-                            <div className="min-w-0">
-                              <p className="text-subhead font-semibold text-label">Tanda tangan kontrak di toko</p>
-                              <p className="text-caption text-label-2">
-                                Pesan WA mengundang datang ke URBAN Gaming beserta link Maps.{" "}
-                                <a href={LINK_MAPS_URBAN} target="_blank" rel="noreferrer" className="text-tint">
-                                  Cek Maps
-                                </a>
-                              </p>
-                            </div>
-                          </div>
-
-                          <div className="grid grid-cols-2 gap-2.5">
-                            <TextField
-                              type="date"
-                              label="Tanggal datang"
-                              inputClassName="w-full min-h-[44px]"
-                              value={kontrakTanggalDraft}
-                              onChange={(e) => setKontrakTanggalDraft(e.target.value)}
-                            />
-                            <TextField
-                              type="time"
-                              label="Jam (WIB)"
-                              inputClassName="w-full min-h-[44px]"
-                              value={kontrakJamDraft}
-                              onChange={(e) => setKontrakJamDraft(e.target.value)}
-                            />
-                          </div>
-                          <p className="text-caption text-label-2">Kosongkan bila ingin pelamar yang memilih waktunya.</p>
-
-                          <div className="flex items-center justify-between gap-3 border-t border-sep pt-3">
-                            <div className="min-w-0">
-                              <p className="text-subhead font-medium text-label">Kontrak sudah ditandatangani</p>
-                              <p className="text-caption text-label-2">
-                                {kontrakSigned
-                                  ? `Ditandatangani ${fmtTanggalJam(s.kontrakDitandatanganiAt)} WIB · lanjut Jadikan pegawai`
-                                  : "Nyalakan setelah kontrak ditandatangani di toko."}
-                              </p>
-                            </div>
-                            <Toggle
-                              on={kontrakSigned}
-                              disabled={savingKontrak}
-                              onChange={handleToggleKontrak}
-                              label="Kontrak sudah ditandatangani"
-                            />
-                          </div>
-                        </div>
-                      )}
-
-                      {jadwalLewat && (
-                        <Notice tone="warning">Tanggal atau jam jadwal sudah lewat. Periksa lagi sebelum mengirim pesan.</Notice>
-                      )}
-
-                      <TextAreaField
-                        label="Catatan pribadi owner (hasil interview / kesan)"
-                        placeholder="Contoh: Orangnya sopan, siap shift sore, lanjut tes ulang 5 menit di toko besok jam 14.00."
-                        rows={3}
-                        value={ownerNotesDraft}
-                        onChange={(e) => setOwnerNotesDraft(e.target.value)}
-                      />
-
-                      <Button variant="filled" size="md" block loading={savingReview} onClick={handleSaveReview}>
-                        Simpan Keputusan
-                      </Button>
-
-                      {/* Pratinjau otomatis template pesan WA sesuai keputusan yang dipilih */}
-                      <div className={cx(tile, "p-3 space-y-1.5")}>
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="text-caption font-semibold text-label-2">Template pesan WhatsApp</p>
-                          <Pill tone={decMeta.tone}>{decLabel}</Pill>
-                        </div>
-                        <p className="text-caption text-label whitespace-pre-wrap leading-relaxed max-h-40 overflow-y-auto select-all">
-                          {decMsg}
-                        </p>
-                      </div>
-
-                      <div className="pt-2 border-t border-sep grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        <Button
-                          variant="tinted"
-                          size="md"
-                          icon={<MessageCircle />}
-                          onClick={handleOpenDecisionWa}
-                        >
-                          {kontrakSigned ? "Chat WA · Sambut Pegawai Baru" : decBtnLabel}
-                        </Button>
-
-                        <Button
-                          variant="gray"
-                          size="md"
-                          icon={<Copy />}
-                          onClick={async () => {
-                            const ok = await salinTeks(decMsg);
-                            notify(
-                              ok ? `Template "${decLabel}" disalin. Siap ditempel ke WhatsApp.` : "Gagal menyalin pesan.",
-                              ok ? "positive" : "warning"
-                            );
-                          }}
-                        >
-                          Salin Pesan
-                        </Button>
-
-                        {bolehTesToko && (
-                          <Button
-                            variant="tinted"
-                            size="md"
-                            icon={<MapPin />}
-                            onClick={() => {
-                              setSelectedId(null);
-                              openInviteModal({
-                                nama: s.nama,
-                                wa: s.wa,
-                                posisi: s.posisi,
-                                mode: "ONSITE",
-                                parentSessionId: s.id,
-                              });
-                            }}
-                          >
-                            Buat Tes Ulang Toko (5 mnt)
-                          </Button>
-                        )}
-
-                        {bolehJadikanPegawai && onBukaPegawai && (
-                          <Button
-                            variant={s.kontrakDitandatanganiAt ? "filled" : "tinted"}
-                            size="md"
-                            icon={<UserPlus />}
-                            onClick={() => {
-                              setSelectedId(null);
-                              onBukaPegawai();
-                              notify(`Buka tab Akun di menu Pegawai untuk mendaftarkan akun ${s.nama}.`, "info");
-                            }}
-                          >
-                            Jadikan Pegawai
-                          </Button>
-                        )}
-
-                        <Button
-                          variant="destructive"
-                          size="md"
-                          icon={<Trash2 />}
-                          onClick={() => handleDeleteSession(s)}
-                        >
-                          Hapus Data
-                        </Button>
-                      </div>
-                    </div>
-                  </Card>
-                );
-              })()}
-            </div>
-          );
-        })()}
+        {!mac && isiDetailPelamar}
       </Sheet>
 
       {/* ================= SHEET: TAMBAH / EDIT SOAL ================= */}
@@ -1967,10 +2076,11 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
           setEditSoalOpen(false);
           setEditSoal(null);
         }}
-        title={editSoal?.updatedAt ? "Edit Soal" : "Tambah Soal Baru"}
+        title={editSoal?.updatedAt ? "Edit soal" : "Tambah soal"}
         icon={<Edit3 />}
         iconColor="indigo"
         size="md"
+        inspector
       >
         {editSoal && (
           <form onSubmit={handleSaveSoal} className="space-y-4">
