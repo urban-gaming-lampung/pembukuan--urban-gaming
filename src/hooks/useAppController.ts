@@ -380,7 +380,7 @@ export default function useAppController() {
   useEffect(() => {
     const handleFocus = (e: FocusEvent) => {
       const target = e.target as HTMLElement;
-      const fieldId = target.dataset?.fieldid || target.getAttribute("name");
+      const fieldId = target.dataset?.fieldid || (target.closest?.("[data-fieldid]") as HTMLElement | null)?.dataset?.fieldid || target.getAttribute("name");
       if (fieldId) setFocusedField(fieldId);
     };
     const handleBlur = () => setFocusedField(null);

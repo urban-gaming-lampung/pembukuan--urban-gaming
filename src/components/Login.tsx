@@ -2,14 +2,16 @@ import React, { useState, useEffect } from "react";
 import { signInWithEmailAndPassword, signOut } from "firebase/auth";
 import { doc, getDoc } from "firebase/firestore";
 import { auth, db } from "../lib/firebase";
-import { Package } from "lucide-react";
-import { Button, IconBadge, Notice } from "../ui";
+import { Eye, EyeOff } from "lucide-react";
+import { Button, Notice } from "../ui";
+import logoUrban from "../assets/urban-emblem.png";
 
 export default function Login({ deactivatedError }: { deactivatedError?: string }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState(deactivatedError || "");
   const [loading, setLoading] = useState(false);
+  const [lihatSandi, setLihatSandi] = useState(false);
 
   useEffect(() => {
     if (deactivatedError) {
@@ -40,38 +42,28 @@ export default function Login({ deactivatedError }: { deactivatedError?: string 
     }
   };
 
+  const kolom =
+    "h-11 w-full min-w-0 bg-transparent px-4 text-[16px] text-label placeholder:text-label-3 focus:outline-none desk:h-[26px] desk:rounded-md desk:bg-surface desk:px-2 desk:text-body desk:ring-1 desk:ring-inset desk:ring-edge desk:focus:ring-2 desk:focus:ring-tint/40";
+  const baris = "flex items-center desk:grid desk:grid-cols-[76px_minmax(0,1fr)] desk:gap-x-3";
+  const label = "w-[84px] shrink-0 pl-4 text-[16px] text-label desk:w-auto desk:pl-0 desk:text-right desk:text-body";
+
   return (
-    <div
-      className="fixed inset-0 apple-canvas text-label flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
-      style={{ minHeight: "100dvh" }}
-    >
-      <div className="relative z-10 w-full max-w-sm rounded-card apple-card ring-1 ring-edge shadow-float overflow-hidden animate-in zoom-in-95 fade-in duration-300">
-        <div className="p-6 sm:p-8">
-          <div className="flex justify-center mb-5">
-            <IconBadge
-              color="blue"
-              variant="tinted"
-              className="h-14 w-14 rounded-card [&>svg]:h-7 [&>svg]:w-7"
-            >
-              <Package strokeWidth={2} />
-            </IconBadge>
+    <div className="fixed inset-0 flex items-center justify-center overflow-y-auto apple-canvas p-4 text-label sm:p-6" style={{ minHeight: "100dvh" }}>
+      <div className="relative z-10 w-full max-w-sm animate-in fade-in zoom-in-95 duration-300 desk:max-w-[360px] desk:rounded-[12px] desk:p-6 desk:apple-card desk:shadow-float desk:ring-1 desk:ring-edge">
+        {/* Logo URBAN (ikon aplikasi) */}
+        <div className="mb-5 flex justify-center desk:mb-4">
+          <div className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-[22px] bg-black shadow-float ring-1 ring-white/10 desk:h-16 desk:w-16 desk:rounded-[16px]">
+            <img src={logoUrban} alt="URBAN Gaming Lampung" className="h-[78%] w-[78%] object-contain" />
           </div>
+        </div>
+        <h1 className="text-center text-title2 font-bold tracking-tight text-label desk:text-title3">URBAN Gaming Lampung</h1>
+        <p className="mb-7 mt-1 text-center text-footnote text-label-2 desk:mb-5 desk:text-callout">Masuk ke pembukuan digital</p>
 
-          <h2 className="text-title2 font-bold text-center text-label tracking-tight">
-            Login Admin
-          </h2>
-          <p className="mt-1.5 text-center text-footnote text-label-2 mb-7">
-            Masuk untuk mengakses sistem pembukuan URBAN PS.
-          </p>
-
-          <form onSubmit={handleLogin} className="space-y-4">
-            <div>
-              <label
-                htmlFor="login-email"
-                className="block text-caption font-semibold text-label-2 mb-1.5 ml-1"
-              >
-                Email
-              </label>
+        <form onSubmit={handleLogin} className="space-y-4 desk:space-y-3">
+          {/* iOS: satu grup isian (Email / Password) — macOS: label kiri, isian 26px */}
+          <div className="overflow-hidden rounded-card apple-card ring-1 ring-edge desk:space-y-2 desk:overflow-visible desk:rounded-none desk:bg-transparent desk:shadow-none desk:ring-0">
+            <div className={baris}>
+              <label htmlFor="login-email" className={label}>Email</label>
               <input
                 id="login-email"
                 type="email"
@@ -79,45 +71,47 @@ export default function Login({ deactivatedError }: { deactivatedError?: string 
                 onChange={(e) => setEmail(e.target.value)}
                 required
                 autoComplete="username"
-                placeholder="admin@urbanps.com"
-                className="w-full h-11 bg-fill border border-sep text-label text-[16px] rounded-field px-3.5 placeholder:text-label-3 focus:outline-none focus:ring-2 focus:ring-tint/30 focus:border-tint/40 transition-colors"
+                autoCapitalize="none"
+                inputMode="email"
+                placeholder="nama@email.com"
+                className={kolom}
               />
             </div>
-
-            <div>
-              <label
-                htmlFor="login-password"
-                className="block text-caption font-semibold text-label-2 mb-1.5 ml-1"
-              >
-                Password
-              </label>
-              <input
-                id="login-password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                autoComplete="current-password"
-                placeholder="••••••••"
-                className="w-full h-11 bg-fill border border-sep text-label text-[16px] rounded-field px-3.5 placeholder:text-label-3 focus:outline-none focus:ring-2 focus:ring-tint/30 focus:border-tint/40 transition-colors"
-              />
+            <div className="ml-4 h-px bg-sep desk:hidden" />
+            <div className={baris}>
+              <label htmlFor="login-password" className={label}>Password</label>
+              <div className="relative flex min-w-0 flex-1 items-center">
+                <input
+                  id="login-password"
+                  type={lihatSandi ? "text" : "password"}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  autoComplete="current-password"
+                  placeholder="Wajib diisi"
+                  className={`${kolom} pr-11 desk:pr-7`}
+                />
+                <button
+                  type="button"
+                  onClick={() => setLihatSandi((v) => !v)}
+                  aria-label={lihatSandi ? "Sembunyikan password" : "Tampilkan password"}
+                  aria-pressed={lihatSandi}
+                  className="hit-44 absolute right-1.5 flex h-8 w-8 items-center justify-center rounded-full text-label-2 hover:text-label desk:right-0.5 desk:h-5 desk:w-5"
+                >
+                  {lihatSandi ? <EyeOff className="h-4 w-4 desk:h-3.5 desk:w-3.5" /> : <Eye className="h-4 w-4 desk:h-3.5 desk:w-3.5" />}
+                </button>
+              </div>
             </div>
+          </div>
 
-            {error && <Notice tone="negative">{error}</Notice>}
+          {error && <Notice tone="negative">{error}</Notice>}
 
-            <div className="pt-2">
-              <Button
-                type="submit"
-                variant="filled"
-                size="lg"
-                block
-                loading={loading}
-              >
-                {loading ? "Memproses..." : "Masuk Sekarang"}
-              </Button>
-            </div>
-          </form>
-        </div>
+          <div className="pt-1 desk:flex desk:justify-end">
+            <Button type="submit" variant="filled" size="lg" block loading={loading} className="desk:w-auto desk:min-w-[96px]">
+              {loading ? "Memproses…" : "Masuk"}
+            </Button>
+          </div>
+        </form>
       </div>
     </div>
   );

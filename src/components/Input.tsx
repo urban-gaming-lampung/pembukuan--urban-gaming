@@ -10,7 +10,7 @@ import { getAbsenCycleInfo, normalizeBulanTahun } from "../lib/absenPeriod";
 import { dariYmd, menitHariKerja, namaHari, toLocalYmd } from "../lib/dateLocal";
 import { rupiah } from "../lib/format";
 import { RotateCcw } from "lucide-react";
-import { AlertDialog, Button } from "../ui";
+import { AlertDialog, Button, DateField } from "../ui";
 
 // === KONSTANTA ABSENSI ===
 // (Catatan: Konstanta di bawah sudah dipindah ke dinamis via absenConfig, kecuali yang tidak terkait denda keterlambatan per blok)
@@ -415,21 +415,12 @@ const Input: React.FC<InputProps> = ({
           <div className={`flex flex-col w-full flex-1 ${panel ? "" : "md:pr-4"}`}>
             <label className={labelStyle}>
               <Icons.Calendar />
-              <span>Tanggal Pembukuan</span>
+              <span>Tanggal pembukuan</span>
             </label>
             <div className="flex items-center gap-2.5 sm:gap-3 mt-1.5">
-              <input
-                data-fieldid="tanggal"
-                type="date"
-                value={tanggal}
-                onChange={(e) => handleTanggalChange(e.target.value)}
-                className={`${inputStyle} max-w-[160px] tracking-tight`}
-              />
-              {hari && (
-                <div className="shrink-0 px-2.5 py-1 rounded-full bg-fill border border-sep text-caption2 font-bold tracking-wide text-label-2 uppercase">
-                  {hari}
-                </div>
-              )}
+              <div data-fieldid="tanggal" className="w-full max-w-[240px] desk:max-w-[200px]">
+                <DateField value={tanggal} onChange={handleTanggalChange} ariaLabel={`Tanggal pembukuan${hari ? `, ${hari}` : ""}`} />
+              </div>
             </div>
           </div>
 
@@ -547,9 +538,9 @@ const Input: React.FC<InputProps> = ({
                   className="group relative flex items-center justify-center gap-1.5 w-full rounded-full transition duration-200 active:scale-[0.97] disabled:opacity-50 font-semibold select-none overflow-hidden px-3 py-2.5 min-h-[44px] text-footnote sm:text-subhead bg-action text-action-label hover:opacity-90 shadow-card disabled:bg-fill disabled:text-label-3"
                 >
                   {shiftPegawai === "" ? (
-                    <span className="relative z-0 opacity-75 truncate">Pilih Shift Dahulu</span>
+                    <span className="relative z-0 opacity-75 truncate">Pilih shift dulu</span>
                   ) : shiftPegawai === "Libur" ? (
-                    <span className="relative z-0 truncate">Selamat Berlibur</span>
+                    <span className="relative z-0 truncate">Selamat berlibur</span>
                   ) : (
                     <>
                       <div className="pointer-events-none absolute inset-0 -translate-x-full group-hover:animate-[shimmer_1.5s_infinite] bg-gradient-to-r from-transparent via-white/15 dark:via-black/15 to-transparent z-10" />
@@ -562,7 +553,7 @@ const Input: React.FC<InputProps> = ({
                     type="button"
                     onClick={() => setIsManualPagi(true)}
                     className="w-full py-2 px-3 rounded-full bg-negative text-white text-caption font-semibold flex items-center justify-center gap-1 hover:opacity-90 active:scale-[0.97] transition"
-                    title="Emergency Absen (Set Jam Masuk Manual)"
+                    title="Absen darurat (atur jam masuk manual)"
                   >
                     <svg
                       className="w-3.5 h-3.5 shrink-0"
@@ -575,7 +566,7 @@ const Input: React.FC<InputProps> = ({
                     >
                       <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
                     </svg>
-                    <span className="truncate">Emergency Absen</span>
+                    <span className="truncate">Absen darurat</span>
                   </button>
                 )}
               </div>
@@ -635,11 +626,11 @@ const Input: React.FC<InputProps> = ({
                   className="group relative flex items-center justify-center gap-1.5 w-full rounded-full transition duration-200 active:scale-[0.97] disabled:opacity-50 font-semibold select-none overflow-hidden px-3 py-2.5 min-h-[44px] text-footnote sm:text-subhead bg-action text-action-label hover:opacity-90 shadow-card disabled:bg-fill disabled:text-label-3"
                 >
                   {shiftPegawai === "" ? (
-                    <span className="relative z-0 opacity-75 truncate">Pilih Shift Dahulu</span>
+                    <span className="relative z-0 opacity-75 truncate">Pilih shift dulu</span>
                   ) : shiftPegawai === "Libur" ? (
-                    <span className="relative z-0 truncate">Selamat Berlibur</span>
+                    <span className="relative z-0 truncate">Selamat berlibur</span>
                   ) : !isSudahWaktuPulang ? (
-                    <span className="relative z-0 opacity-75 truncate">Belum Waktu Pulang</span>
+                    <span className="relative z-0 opacity-75 truncate">Belum waktunya</span>
                   ) : (
                     <>
                       <div className="pointer-events-none absolute inset-0 -translate-x-full group-hover:animate-[shimmer_1.5s_infinite] bg-gradient-to-r from-transparent via-white/15 dark:via-black/15 to-transparent z-10" />
@@ -652,7 +643,7 @@ const Input: React.FC<InputProps> = ({
                     type="button"
                     onClick={() => setIsManualSiang(true)}
                     className="w-full py-2 px-3 rounded-full bg-negative text-white text-caption font-semibold flex items-center justify-center gap-1 hover:opacity-90 active:scale-[0.97] transition"
-                    title="Emergency Absen (Set Jam Pulang Manual)"
+                    title="Absen darurat (atur jam pulang manual)"
                   >
                     <svg
                       className="w-3.5 h-3.5 shrink-0"
@@ -665,7 +656,7 @@ const Input: React.FC<InputProps> = ({
                     >
                       <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
                     </svg>
-                    <span className="truncate">Emergency Absen</span>
+                    <span className="truncate">Absen darurat</span>
                   </button>
                 )}
               </div>
