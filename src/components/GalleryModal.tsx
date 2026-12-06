@@ -460,7 +460,7 @@ export default function GalleryModal({
       : []),
   ];
 
-  const gambarMedia = (item: MediaItem) => {
+  const gambarMedia = (item: MediaItem, muat = false) => {
     const src = item.mediaType === "video" ? item.thumbnailUrl : item.mediaUrl;
     return (
       <>
@@ -469,7 +469,7 @@ export default function GalleryModal({
             src={src}
             alt={item.title}
             loading="lazy"
-            className="h-full w-full object-cover"
+            className={cx("h-full w-full", muat ? "object-contain" : "object-cover")}
             onError={(e) => {
               e.currentTarget.style.display = "none";
               e.currentTarget.parentElement?.querySelector(".media-fallback")?.classList.remove("hidden");
@@ -703,8 +703,8 @@ export default function GalleryModal({
               {dipilih ? (
                 <>
                   <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
-                    <button type="button" onClick={() => setPreviewId(dipilih.id)} className={cx("relative mx-auto block max-h-[300px] w-full overflow-hidden rounded-[8px] bg-black ring-1 ring-edge", kelasAspekPoster(dipilih.aspectRatio), dipilih.aspectRatio === "9:16" && "w-auto")} aria-label="Pratinjau penuh">
-                      {gambarMedia(dipilih)}
+                    <button type="button" onClick={() => setPreviewId(dipilih.id)} className="relative block h-[260px] w-full overflow-hidden rounded-[8px] bg-black ring-1 ring-edge" aria-label="Pratinjau penuh">
+                      {gambarMedia(dipilih, true)}
                     </button>
                     <div>
                       <div className="text-headline text-label">{dipilih.title}</div>

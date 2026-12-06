@@ -759,7 +759,7 @@ export default function POSModal({ open, onClose, isSuperAdminOrOwner, adminName
       )}
 
       <div className="space-y-2">
-        <Eyebrow>Metode pembayaran</Eyebrow>
+        <div className="text-footnote font-semibold uppercase tracking-wide text-label-2 desk:text-caption desk:normal-case desk:tracking-normal desk:text-label-3">Metode pembayaran</div>
         <div className="flex items-center gap-2">
           <SubTabs<"CASH" | "TRANSFER">
             size="sm"
