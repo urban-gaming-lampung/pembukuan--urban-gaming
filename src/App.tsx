@@ -84,6 +84,7 @@ export default function App() {
     userProfilePic,
     userProfileColor,
     customBgDark,
+    customBgDarkLand,
     handleProfilePicChange,
     handleBgDarkChange,
     triggeredAssistants,
@@ -395,22 +396,20 @@ export default function App() {
         onEndExport={() => setIsExportingPDF(false)}
       />
 
-      <div ref={rootRef} className={`relative min-h-screen text-label ${dark ? "bg-black" : "apple-canvas"}`}>
+      <div ref={rootRef} id="urban-app" className={`relative min-h-screen text-label ${dark ? "bg-black" : "apple-canvas"}`}>
         {/* Background dark mode: tampil apa adanya tanpa frosted, hanya UI card yang frosted */}
         {dark && (
-          <>
-            <div
-              className="fixed inset-0 z-0 bg-cover bg-center bg-no-repeat pointer-events-none"
-              style={{
-                backgroundImage: `url("${customBgDark || `${import.meta.env.BASE_URL}images/bg_dark.jpg`}")`,
-              }}
-              aria-hidden="true"
-            />
-            <div className="fixed inset-0 bg-black/60 pointer-events-none z-0" aria-hidden="true" />
-          </>
+          <div
+            className="urban-latar"
+            style={{
+              ["--latar-tegak" as any]: `url("${customBgDark || `${import.meta.env.BASE_URL}images/bg_dark.jpg`}")`,
+              ["--latar-mendatar" as any]: `url("${customBgDarkLand || customBgDark || `${import.meta.env.BASE_URL}images/bg_dark.jpg`}")`,
+            }}
+            aria-hidden="true"
+          />
         )}
 
-        <div className="relative z-10">
+        <div id="urban-isi" className="relative z-10">
           <AppShell
             activeKey={openSettings ? "ACTION:SETTINGS" : sidebarKey}
             mobileActiveKey={activeTab}
@@ -739,7 +738,8 @@ export default function App() {
                 userProfilePic={userProfilePic || undefined}
                 onProfilePicChange={handleProfilePicChange}
                 customBgDark={customBgDark || undefined}
-                onBgDarkChange={(url) => handleBgDarkChange(url)}
+                customBgDarkLand={customBgDarkLand || undefined}
+                onBgDarkChange={(url, ori) => handleBgDarkChange(url, ori)}
                 userProfileColor={userProfileColor}
                 onProfileColorChange={handleUpdateProfileColor}
                 history={history}

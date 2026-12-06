@@ -61,14 +61,14 @@ export function SubTabs<T extends string>({
               "desk:rounded-md desk:font-medium desk:normal-case desk:tracking-normal",
               kecil
                 ? cx(
-                    "hit-44 min-h-[34px] py-1.5 font-bold uppercase desk:min-h-[18px] desk:py-0",
+                    "hit-44 min-h-[34px] py-1.5 font-semibold desk:min-h-[18px] desk:py-0",
                     padatKecil
-                      ? "px-1.5 text-caption2 tracking-normal sm:px-3 sm:text-caption sm:tracking-wide"
-                      : "px-3 text-caption tracking-wide"
+                      ? "px-1.5 text-caption tracking-normal sm:px-3"
+                      : "px-3 text-caption tracking-normal"
                   )
                 : cx(
-                    "min-h-[44px] py-1.5 text-caption2 sm:text-footnote font-bold uppercase sm:tracking-wide desk:min-h-[26px] desk:py-0.5 desk:px-5 desk:text-callout",
-                    padat ? "px-1 tracking-normal sm:px-3.5" : "px-2.5 tracking-normal sm:px-3.5"
+                    "min-h-[44px] py-1.5 font-semibold tracking-normal desk:min-h-[26px] desk:py-0.5 desk:px-5 desk:text-callout",
+                    padat ? "px-1 text-caption sm:px-3.5 sm:text-footnote" : "px-2.5 text-footnote sm:px-3.5"
                   ),
               aktif
                 ? cx("apple-segmented-thumb", o.tone || "text-label")

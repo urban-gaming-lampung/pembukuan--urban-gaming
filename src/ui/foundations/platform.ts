@@ -70,6 +70,7 @@ let terpasang = false;
 export function pasangPlatform() {
   if (terpasang || typeof window === "undefined") return;
   terpasang = true;
+  if (/Android/i.test(navigator.userAgent)) document.documentElement.dataset.android = "1";
   terapkanPlatform();
   for (const q of [MQ_DESKTOP, MQ_TABLET]) mq(q)?.addEventListener?.("change", terapkanPlatform);
   window.addEventListener("storage", (e) => {

@@ -394,7 +394,7 @@ export const AppShell: React.FC<{
       </div>
 
       {/* iOS 27 scroll edge effect: konten yang lewat di bawah status bar (PWA) ikut buram */}
-      <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-[29] h-[env(safe-area-inset-top)] apple-bar md:hidden" />
+      <div aria-hidden className={cx("pointer-events-none fixed inset-x-0 top-0 z-[29] apple-bar urban-tepi-gulir md:hidden", floatingTopBar && topBar ? "h-[calc(env(safe-area-inset-top)+22px)]" : "h-[env(safe-area-inset-top)]")} />
 
       {hasBottomTabs && (
         <nav

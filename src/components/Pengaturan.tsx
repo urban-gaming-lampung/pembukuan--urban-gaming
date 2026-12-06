@@ -46,6 +46,9 @@ import {
   Clock,
 } from "lucide-react";
 import { PengaturanShell, type ItemMenu } from "./PengaturanShell";
+import { useKeluar, useLapisanIos } from "../ui/presentations/lapisanIos";
+
+const isMacPengaturan = () => typeof document !== "undefined" && document.documentElement.dataset.platform === "mac";
 import versionData from "../version.json";
 import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
 import KonfirmasiAkun from "./KonfirmasiAkun";
@@ -137,7 +140,8 @@ interface Props {
   userProfilePic?: string;
   onProfilePicChange?: (dataUrl: string) => void;
   customBgDark?: string;
-  onBgDarkChange?: (dataUrl: string | null) => void;
+  customBgDarkLand?: string;
+  onBgDarkChange?: (dataUrl: string | null, orientasi?: "tegak" | "mendatar") => void;
   history?: any[];
 }
 
@@ -485,6 +489,7 @@ const Pengaturan: React.FC<Props> = ({
   userProfilePic,
   onProfilePicChange,
   customBgDark,
+  customBgDarkLand,
   onBgDarkChange,
   userProfileColor,
   onProfileColorChange,
@@ -492,6 +497,8 @@ const Pengaturan: React.FC<Props> = ({
   isOwner: isOwnerProp,
 }) => {
   useBodyScrollLock(open);
+  const { tampil: tampilLembar, keluar: keluarLembar } = useKeluar(open, 300);
+  useLapisanIos(open && !isMacPengaturan());
   const [tab, setTab] = useState<TabKey>("tampilan");
   const rootRef = useRef<HTMLDivElement>(null);
   const [sopExpanded, setSopExpanded] = useState<number | null>(null);
@@ -1023,13 +1030,14 @@ const Pengaturan: React.FC<Props> = ({
     }
   };
 
-  const handleCustomBgSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleCustomBgSelect = (orientasi: "tegak" | "mendatar") => async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (file && onBgDarkChange) {
       try {
         setIsLoading(true);
-        const compressedUrl = await compressImage(file, 1920, 1080, 0.7);
-        onBgDarkChange(compressedUrl);
+        const compressedUrl = orientasi === "tegak" ? await compressImage(file, 1080, 1920, 0.7) : await compressImage(file, 1920, 1080, 0.7);
+        onBgDarkChange(compressedUrl, orientasi);
       } catch (error) {
         console.error(error);
         showToast("Gagal memproses gambar background. (Mungkin terlalu besar)");
@@ -1039,7 +1047,7 @@ const Pengaturan: React.FC<Props> = ({
     }
   };
 
-  if (!open) return null;
+  if (!tampilLembar) return null;
 
   const renderContent = () => (
     <div className="space-y-5 pb-6">
@@ -1136,26 +1144,40 @@ const Pengaturan: React.FC<Props> = ({
             </div>
           </IOSGroup>
 
-          <IOSGroup title="Latar aplikasi">
-            <SettingRow>
-              <div className="space-y-0.5 min-w-0">
-                <div className="text-callout font-medium text-label">Latar mode gelap</div>
-                <div className="text-caption text-label-2 leading-tight">Gambar latar khusus mode gelap</div>
-              </div>
-              <div className="flex gap-2 items-center shrink-0">
-                {customBgDark && (
-                  <Button variant="destructive" size="sm" onClick={() => runOrAlert(() => onBgDarkChange && onBgDarkChange(""))}>
-                    Reset
-                  </Button>
-                )}
-                <div className="relative">
-                  <Button variant="tinted" size="sm" className="pointer-events-none">
-                    Pilih gambar
-                  </Button>
-                  <input type="file" accept="image/*" onChange={handleCustomBgSelect} className="absolute inset-0 opacity-0 cursor-pointer" aria-label="Pilih file background" />
+          <IOSGroup title="Latar mode gelap" footer="Dipakai otomatis sesuai posisi layar. Bila latar mendatar kosong, latar tegak yang dipakai.">
+            {([
+              { ori: "tegak" as const, label: "Tegak", sub: "Posisi potret", url: customBgDark, rasio: "h-12 w-7" },
+              { ori: "mendatar" as const, label: "Mendatar", sub: customBgDarkLand ? "Posisi lanskap" : "Mengikuti latar tegak", url: customBgDarkLand, rasio: "h-7 w-12" },
+            ]).map((b) => (
+              <SettingRow key={b.ori}>
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="flex h-12 w-12 shrink-0 items-center justify-center">
+                    <span
+                      className={`${b.rasio} rounded-[5px] bg-fill bg-cover bg-center ring-1 ring-sep`}
+                      style={{ backgroundImage: `url("${b.url || (b.ori === "mendatar" && customBgDark) || `${import.meta.env.BASE_URL}images/bg_dark.jpg`}")` }}
+                      aria-hidden
+                    />
+                  </span>
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="text-callout font-medium text-label">{b.label}</div>
+                    <div className="truncate text-caption text-label-2">{b.sub}</div>
+                  </div>
                 </div>
-              </div>
-            </SettingRow>
+                <div className="flex shrink-0 items-center gap-2">
+                  {b.url && (
+                    <Button variant="plain" size="sm" className="!text-negative" onClick={() => runOrAlert(() => onBgDarkChange && onBgDarkChange("", b.ori))}>
+                      Reset
+                    </Button>
+                  )}
+                  <div className="relative">
+                    <Button variant="tinted" size="sm" className="pointer-events-none">
+                      Pilih
+                    </Button>
+                    <input type="file" accept="image/*" onChange={handleCustomBgSelect(b.ori)} className="absolute inset-0 cursor-pointer opacity-0" aria-label={`Pilih latar ${b.label.toLowerCase()}`} />
+                  </div>
+                </div>
+              </SettingRow>
+            ))}
           </IOSGroup>
 
         </div>
@@ -2146,13 +2168,13 @@ const Pengaturan: React.FC<Props> = ({
   return createPortal(
     <div
       ref={rootRef}
-      className="fixed inset-0 z-[240] flex items-center justify-center p-0 md:p-6"
+      className={`fixed inset-0 z-[240] flex items-center justify-center p-0 md:p-6 ${keluarLembar ? "pointer-events-none" : ""}`}
       role="dialog"
-      aria-modal="true"
+      aria-modal={keluarLembar ? undefined : "true"}
       aria-label="Pengaturan"
     >
       <div
-        className={`absolute inset-0 bg-black/40 dark:bg-black/75 backdrop-blur-[8px] ${MOTION.backdrop}`}
+        className={`absolute inset-0 bg-black/30 dark:bg-black/45 md:bg-black/35 md:dark:bg-black/60 desk:bg-black/20 dark:desk:bg-black/45 ${keluarLembar ? "ios-anim-backdrop-keluar" : MOTION.backdrop}`}
         onClick={onClose}
         aria-hidden
       />
@@ -2165,6 +2187,7 @@ const Pengaturan: React.FC<Props> = ({
         akunKey="profile"
         akun={{ email: userEmail, foto: userProfilePic, warna: userProfileColor }}
         onClose={onClose}
+        keluar={keluarLembar}
         isi={
           <div key={tab} className={MOTION.panel}>
             {renderContent()}

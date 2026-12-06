@@ -8,6 +8,7 @@ import { usePlatform } from "../foundations/platform";
 import { useInspector } from "../foundations/inspector";
 import type { WarnaIkon } from "../foundations/tokens";
 import { IconBadge } from "../surfaces/Card";
+import { setProgresTarik, useKeluar, useLapisanIos } from "./lapisanIos";
 
 const LEBAR_SHEET = {
   sm: "sm:max-w-[400px]",
@@ -63,6 +64,15 @@ export const Sheet: React.FC<{
   const { terlihat: inspTerlihat } = useInspector();
   const hostInspector = inspector && mac && inspTerlihat && typeof document !== "undefined" ? document.getElementById("mac-inspector") : null;
   useBodyScrollLock(open && !hostInspector);
+  // iOS: lembar = lapisan kedua (aplikasi di belakang mundur), animasi keluar, lembar bertumpuk ikut mundur
+  const modal = !hostInspector;
+  const { tampil, keluar } = useKeluar(open && modal, 300);
+  const { mundur } = useLapisanIos(open && modal && !mac);
+  const [animSelesai, setAnimSelesai] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (open) setAnimSelesai(false);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -79,12 +89,27 @@ export const Sheet: React.FC<{
   }, [open, onClose]);
 
   // iOS 27: tarik gagang / kepala lembar ke bawah untuk menutup (HP & tablet)
-  const [tarik, setTarik] = useState(0);
+  const [tarik, setTarikMentah] = useState(0);
   const awal = useRef<{ y: number; t: number } | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const setTarik = (v: number) => {
+    setTarikMentah(v);
+    if (!mundur) setProgresTarik(v > 0 ? v / Math.max(240, panelRef.current?.offsetHeight || 600) : 0);
+  };
+  const [tarikTutup, setTarikTutup] = useState(0);
   useEffect(() => {
-    if (!open) setTarik(0);
+    if (open) {
+      setTarikMentah(0);
+      setTarikTutup(0);
+    }
   }, [open]);
+  const selesaiTarik = (dy: number, v: number) => {
+    if (dy > 120 || (dy > 40 && v > 0.6)) {
+      setTarikTutup(dy);
+      setTarikMentah(0);
+      onClose();
+    } else setTarik(0);
+  };
   const mulaiTarik = (e: React.PointerEvent) => {
     if (e.pointerType === "mouse" || (e.target as HTMLElement).closest("button,a,input,select,textarea")) return;
     awal.current = { y: e.clientY, t: performance.now() };
@@ -100,12 +125,38 @@ export const Sheet: React.FC<{
     const dy = e.clientY - awal.current.y;
     const v = dy / Math.max(1, performance.now() - awal.current.t);
     awal.current = null;
-    if (dy > 120 || (dy > 40 && v > 0.6)) onClose();
-    setTarik(0);
+    selesaiTarik(dy, v);
   };
   const tarikProps = { onPointerDown: mulaiTarik, onPointerMove: geserTarik, onPointerUp: lepasTarik, onPointerCancel: lepasTarik };
+  // Tarik dari isi lembar saat isi sudah di posisi paling atas (HP)
+  const sentuh = useRef<{ y: number; t: number; aktif: boolean } | null>(null);
+  const isiProps = mac
+    ? {}
+    : {
+        onTouchStart: (e: React.TouchEvent<HTMLDivElement>) => {
+          sentuh.current = e.currentTarget.scrollTop <= 0 ? { y: e.touches[0].clientY, t: performance.now(), aktif: false } : null;
+        },
+        onTouchMove: (e: React.TouchEvent<HTMLDivElement>) => {
+          const s0 = sentuh.current;
+          if (!s0) return;
+          const dy = e.touches[0].clientY - s0.y;
+          if (!s0.aktif && (dy < 0 || e.currentTarget.scrollTop > 0)) {
+            sentuh.current = null;
+            return;
+          }
+          if (dy > 6) s0.aktif = true;
+          if (s0.aktif) setTarik(Math.max(0, dy));
+        },
+        onTouchEnd: (e: React.TouchEvent<HTMLDivElement>) => {
+          const s0 = sentuh.current;
+          sentuh.current = null;
+          if (!s0?.aktif) return;
+          const dy = e.changedTouches[0].clientY - s0.y;
+          selesaiTarik(dy, dy / Math.max(1, performance.now() - s0.t));
+        },
+      };
 
-  if (!open || typeof document === "undefined") return null;
+  if (typeof document === "undefined" || (hostInspector ? !open : !tampil)) return null;
 
   if (hostInspector) {
     return createPortal(
@@ -139,24 +190,41 @@ export const Sheet: React.FC<{
   return createPortal(
     <div
       ref={rootRef}
-      className={cx("fixed inset-0 flex items-end justify-center sm:items-center sm:p-6 desk:items-start desk:pt-[60px]", lekat && "desk:!items-center desk:!pt-6", zClassName)}
+      className={cx("fixed inset-0 flex items-end justify-center sm:items-center sm:p-6 desk:items-start desk:pt-[60px]", lekat && "desk:!items-center desk:!pt-6", keluar && "pointer-events-none", zClassName)}
       role="dialog"
-      aria-modal="true"
+      aria-modal={keluar ? undefined : "true"}
     >
       <div
-        className={cx("absolute inset-0 bg-black/40 dark:bg-black/75 backdrop-blur-[8px] desk:bg-black/20 desk:backdrop-blur-0 dark:desk:bg-black/45", MOTION.backdrop)}
+        className={cx(
+          "absolute inset-0 bg-black/30 dark:bg-black/45 sm:bg-black/35 sm:dark:bg-black/60 desk:bg-black/20 dark:desk:bg-black/45",
+          keluar ? "ios-anim-backdrop-keluar" : MOTION.backdrop
+        )}
+        style={tarik ? { opacity: Math.max(0, 1 - tarik / 400) } : undefined}
         onClick={onClose}
         aria-hidden
       />
       <div
         className={cx(
           "relative z-10 flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-sheet shadow-float border border-white/65 dark:border-white/[0.14] ring-1 ring-black/10 dark:ring-white/10 sm:max-h-[86vh] sm:rounded-[32px] desk:max-h-[calc(100vh-96px)] desk:rounded-[20px]",
-          MOTION.sheet,
+          keluar ? "ios-anim-sheet-keluar" : !animSelesai && MOTION.sheet,
+          !mac && "urban-sheet-transisi",
           variant === "grouped" ? "apple-sheet-grouped" : "apple-sheet",
           LEBAR_SHEET[size],
           lekat && "desk:!max-h-[min(560px,calc(100vh-136px))] desk:!rounded-[12px]"
         )}
-        style={tarik ? { transform: `translateY(${tarik}px)`, transition: "none" } : undefined}
+        ref={panelRef}
+        onAnimationEnd={(e) => {
+          if (e.target === e.currentTarget && !keluar) setAnimSelesai(true);
+        }}
+        style={
+          keluar
+            ? ({ ["--tarik-awal" as any]: `${tarikTutup}px` } as React.CSSProperties)
+            : tarik
+              ? { transform: `translateY(${tarik}px)`, transition: "none" }
+              : mundur
+                ? { transform: "scale(0.94) translateY(-6px)", transformOrigin: "50% 0", filter: "brightness(0.82)" }
+                : undefined
+        }
       >
         <div className="flex touch-none justify-center pt-2.5 pb-1 sm:hidden" aria-hidden {...tarikProps}>
           <div className="h-[5px] w-9 rounded-full bg-label-3/50" />
@@ -191,7 +259,7 @@ export const Sheet: React.FC<{
           </header>
         )}
 
-        <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-5 sm:py-5 desk:py-4">{children}</div>
+        <div className="flex-1 overflow-y-auto overscroll-y-contain px-4 py-4 sm:px-5 sm:py-5 desk:py-4" {...isiProps}>{children}</div>
 
         {footer && (
           <footer className="apple-bar shrink-0 border-t border-sep px-4 sm:px-5 pt-3 pb-[max(14px,env(safe-area-inset-bottom))] desk:py-2.5 desk:flex desk:flex-wrap desk:items-center desk:justify-end desk:gap-2 desk:[&>.flex-col]:flex-row-reverse desk:[&>.flex-col]:flex-wrap desk:[&>.flex-col]:items-center desk:[&>.grid]:flex desk:[&>.grid]:justify-end">

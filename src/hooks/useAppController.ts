@@ -123,6 +123,9 @@ export default function useAppController() {
   const [customBgDark, setCustomBgDark] = useState<string | null>(() => {
     try { return localStorage.getItem('custom_bg_dark'); } catch(e) { return null; }
   });
+  const [customBgDarkLand, setCustomBgDarkLand] = useState<string | null>(() => {
+    try { return localStorage.getItem('custom_bg_dark_land'); } catch(e) { return null; }
+  });
 
   // ===== ASSISTANT STATE =====
   const [triggeredAssistants, setTriggeredAssistants] = useState<any[]>([]);
@@ -228,6 +231,13 @@ export default function useAppController() {
                   else localStorage.removeItem('custom_bg_dark');
                 } catch(e) {}
              }
+             if (data.customBgDarkLandscape !== undefined) {
+                setCustomBgDarkLand(data.customBgDarkLandscape || null);
+                try {
+                  if (data.customBgDarkLandscape) localStorage.setItem('custom_bg_dark_land', data.customBgDarkLandscape);
+                  else localStorage.removeItem('custom_bg_dark_land');
+                } catch(e) {}
+             }
              if (typeof data.themeMode === "string") {
                 setThemeMode(data.themeMode as any);
              } else if (typeof data.dark === "boolean") {
@@ -271,7 +281,7 @@ export default function useAppController() {
 
   // Simpan gambar ke Storage lalu simpan URL-nya (bukan base64) di dokumen users, supaya
   // koleksi users tetap ringan. Kalau upload gagal, jatuh ke cara lama (base64).
-  const persistUserImage = async (kind: "avatar" | "bg", dataUrl: string): Promise<string> => {
+  const persistUserImage = async (kind: "avatar" | "bg" | "bg_land", dataUrl: string): Promise<string> => {
     if (!user?.email || !dataUrl || !dataUrl.startsWith("data:image/")) return dataUrl;
     try {
       const email = user.email.toLowerCase().trim();
@@ -292,19 +302,22 @@ export default function useAppController() {
     }
   };
 
-  const handleBgDarkChange = async (dataUrl: string | null) => {
-    setCustomBgDark(dataUrl);
-    try { 
-       if (dataUrl) localStorage.setItem('custom_bg_dark', dataUrl);
-       else localStorage.removeItem('custom_bg_dark');
+  const handleBgDarkChange = async (dataUrl: string | null, orientasi: "tegak" | "mendatar" = "tegak") => {
+    const land = orientasi === "mendatar";
+    const kunciLokal = land ? 'custom_bg_dark_land' : 'custom_bg_dark';
+    (land ? setCustomBgDarkLand : setCustomBgDark)(dataUrl || null);
+    try {
+       if (dataUrl) localStorage.setItem(kunciLokal, dataUrl);
+       else localStorage.removeItem(kunciLokal);
     } catch(e) { console.error(e); }
 
     if (user?.email) {
-      persistUserImage("bg", dataUrl || "").then((url) =>
-        setDoc(doc(db, "users", user.email!), { customBgDark: url || null }, { merge: true })
+      persistUserImage(land ? "bg_land" : "bg", dataUrl || "").then((url) =>
+        setDoc(doc(db, "users", user.email!), { [land ? "customBgDarkLandscape" : "customBgDark"]: url || null }, { merge: true })
       ).catch(console.error);
     }
   };
+
 
   const today = getBusinessDate();
   const [tanggal, setTanggal] = useState(toLocalYmd(today));
@@ -2440,6 +2453,7 @@ export default function useAppController() {
     userProfilePic,
     userProfileColor,
     customBgDark,
+    customBgDarkLand,
     handleProfilePicChange,
     handleBgDarkChange,
     triggeredAssistants,

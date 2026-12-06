@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import { setProgresTarik } from "../ui/presentations/lapisanIos";
 import { cx, IconBadge, IconButton, ListGroup, ListRow, SearchField, UserAvatar, useLayoutMode, usePlatform, type WarnaIkon } from "../ui";
 
 /**
@@ -34,6 +35,8 @@ type Props<K extends string> = {
   onClose: () => void;
   /** dipanggil saat lembar/halaman memasuki halaman detail (HP) */
   mulaiDiDetail?: boolean;
+  /** HP: lembar sedang dianimasikan keluar */
+  keluar?: boolean;
 };
 
 export function PengaturanShell<K extends string>(p: Props<K>) {
@@ -56,11 +59,18 @@ function useCari<K extends string>(grup: ItemMenu<K>[][], q: string) {
 }
 
 // ============================================================ HP (iOS)
-function ShellHp<K extends string>({ grup, tab, setTab, judul, isi, akunKey, akun, onClose, mulaiDiDetail }: Props<K>) {
+function ShellHp<K extends string>({ grup, tab, setTab, judul, isi, akunKey, akun, onClose, mulaiDiDetail, keluar }: Props<K>) {
   const [detail, setDetail] = useState(!!mulaiDiDetail);
   const [q, setQ] = useState("");
   const [gulir, setGulir] = useState(0);
-  const [tarikY, setTarikY] = useState(0);
+  const [tarikY, setTarikYMentah] = useState(0);
+  const [tarikTutup, setTarikTutup] = useState(0);
+  const [masukSelesai, setMasukSelesai] = useState(false);
+  const lembarRef = useRef<HTMLDivElement>(null);
+  const setTarikY = (v: number) => {
+    setTarikYMentah(v);
+    setProgresTarik(v > 0 ? v / Math.max(240, lembarRef.current?.offsetHeight || 700) : 0);
+  };
   const [geserX, setGeserX] = useState(0);
   const awalY = useRef<number | null>(null);
   const awalX = useRef<{ x: number; w: number } | null>(null);
@@ -86,8 +96,11 @@ function ShellHp<K extends string>({ grup, tab, setTab, judul, isi, akunKey, aku
   const lepasTarik = () => {
     if (awalY.current === null) return;
     awalY.current = null;
-    if (tarikY > 120) onClose();
-    setTarikY(0);
+    if (tarikY > 120) {
+      setTarikTutup(tarikY);
+      setTarikYMentah(0);
+      onClose();
+    } else setTarikY(0);
   };
 
   // Geser dari tepi kiri halaman detail → kembali
@@ -114,8 +127,15 @@ function ShellHp<K extends string>({ grup, tab, setTab, judul, isi, akunKey, aku
 
   return (
     <div
-      className={cx("absolute inset-x-0 bottom-0 top-[calc(env(safe-area-inset-top)+10px)] overflow-hidden rounded-t-[20px] apple-sheet-grouped shadow-float", animasi)}
-      style={{ transform: tarikY ? `translateY(${tarikY}px)` : undefined }}
+      ref={lembarRef}
+      className={cx(
+        "absolute inset-x-0 bottom-0 top-[calc(env(safe-area-inset-top)+14px)] overflow-hidden rounded-t-[20px] apple-sheet-grouped shadow-float",
+        keluar ? "ios-anim-sheet-keluar" : !masukSelesai ? "ios-anim-sheet" : animasi
+      )}
+      onAnimationEnd={(e) => {
+        if (e.target === e.currentTarget && !keluar) setMasukSelesai(true);
+      }}
+      style={keluar ? ({ ["--tarik-awal" as any]: `${tarikTutup}px` } as React.CSSProperties) : { transform: tarikY ? `translateY(${tarikY}px)` : undefined }}
     >
       {/* Halaman akar */}
       <div
