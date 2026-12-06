@@ -14,7 +14,7 @@ import {
   MoreHorizontal,
 } from "lucide-react";
 import { PresenceData } from "../hooks/usePresence";
-import { AlertDialog, MenuButton, useDesktopMac, useGayaHeader, warnaPengguna } from "../ui";
+import { AlertDialog, MenuButton, TombolSidebarTablet, useDesktopMac, useGayaHeader, warnaPengguna } from "../ui";
 
 type HeaderProps = {
   rootRef?: React.RefObject<HTMLDivElement>;
@@ -435,6 +435,7 @@ export default function Header({
           {/* DESKTOP TOPBAR (md+): Dioptimalkan tanpa profil, tanggal & presence ganda (sudah tampil di Sidebar) */}
           <div className="hidden md:flex items-center justify-between gap-4 w-full relative z-10 min-w-0">
             <div className="flex items-center gap-3 min-w-0">
+              {!mac && <TombolSidebarTablet className="-ml-1.5" />}
               <div className="min-w-0">
                 <h1
                   className={`font-bold tracking-tight text-label truncate transition-[font-size] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${

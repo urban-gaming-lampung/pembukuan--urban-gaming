@@ -1,5 +1,24 @@
-import React, { useEffect, useState } from "react";
+import React, { createContext, useContext, useEffect, useState } from "react";
 import { PanelLeft, PanelRight } from "lucide-react";
+
+/** iPad tegak (768–1023px): sidebar disembunyikan & dibuka melayang lewat tombol sidebar di header. */
+const SidebarTabletCtx = createContext<(() => void) | null>(null);
+export const useBukaSidebarTablet = () => useContext(SidebarTabletCtx);
+
+export function TombolSidebarTablet({ className }: { className?: string }) {
+  const buka = useBukaSidebarTablet();
+  if (!buka) return null;
+  return (
+    <button
+      type="button"
+      onClick={buka}
+      aria-label="Tampilkan sidebar"
+      className={cx("hidden h-10 w-10 shrink-0 items-center justify-center rounded-full text-tint transition-[transform,background-color] hover:bg-fill active:scale-95 md:flex lg:hidden", className)}
+    >
+      <PanelLeft className="h-5 w-5" />
+    </button>
+  );
+}
 import { cx } from "../foundations/cn";
 import { usePlatform } from "../foundations/platform";
 import { InspectorProvider } from "../foundations/inspector";
@@ -291,6 +310,17 @@ export const AppShell: React.FC<{
   const hasSidebar = sidebarSections.length > 0;
   const hasBottomTabs = mobileTabs.length > 0;
   const tabKecil = useTabBarKecil(hasBottomTabs && platform === "ios");
+  const [sidebarBuka, setSidebarBuka] = useState(false);
+  const pilih = (key: string) => {
+    setSidebarBuka(false);
+    onSelectKey(key);
+  };
+  useEffect(() => {
+    if (!sidebarBuka) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setSidebarBuka(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [sidebarBuka]);
 
   if (platform === "mac" && hasSidebar) {
     return (
@@ -308,11 +338,18 @@ export const AppShell: React.FC<{
   }
 
   return (
+    <SidebarTabletCtx.Provider value={hasSidebar ? () => setSidebarBuka(true) : null}>
     <div className="flex min-h-screen bg-transparent text-label">
+      {hasSidebar && sidebarBuka && (
+        <div aria-hidden onClick={() => setSidebarBuka(false)} className="fixed inset-0 z-[45] hidden bg-black/30 ios-anim-backdrop md:block lg:hidden" />
+      )}
       {hasSidebar && (
         <aside
           aria-label="Navigasi utama"
-          className="hidden md:flex md:w-[244px] lg:w-[260px] shrink-0 sticky top-0 h-screen flex-col border-r border-sep apple-bar select-none"
+          className={cx(
+            "hidden lg:flex lg:w-[260px] shrink-0 lg:sticky top-0 h-screen flex-col border-r border-sep apple-bar select-none",
+            sidebarBuka && "md:fixed md:inset-y-0 md:left-0 md:z-50 md:flex md:w-[300px] md:rounded-r-[22px] md:shadow-float md:animate-[iosSidebarMasuk_320ms_cubic-bezier(0.32,0.72,0,1)] lg:sticky lg:z-auto lg:w-[260px] lg:rounded-none lg:shadow-none lg:animate-none"
+          )}
         >
           {sidebarHeader && <div className="shrink-0 px-4 pt-4 pb-3">{sidebarHeader}</div>}
 
@@ -332,7 +369,7 @@ export const AppShell: React.FC<{
                       <button
                         key={item.key}
                         type="button"
-                        onClick={() => onSelectKey(item.key)}
+                        onClick={() => pilih(item.key)}
                         aria-current={active ? "page" : undefined}
                         className={cx(
                           "group flex min-h-[44px] w-full items-center gap-2.5 rounded-full px-3 py-2 text-left text-subhead transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tint",
@@ -369,7 +406,7 @@ export const AppShell: React.FC<{
             <header
               className={cx(
                 "fixed top-0 right-0 z-30 pointer-events-none",
-                hasSidebar ? "left-0 md:left-[244px] lg:left-[260px]" : "left-0"
+                hasSidebar ? "left-0 lg:left-[260px]" : "left-0"
               )}
             >
               <div className="pointer-events-auto">{topBar}</div>
@@ -385,7 +422,7 @@ export const AppShell: React.FC<{
           style={floatingTopBar && topBar ? { paddingTop: "calc(var(--app-header-height, 148px) + 14px)" } : undefined}
           className={cx(
             "mx-auto w-full flex-1 px-4 py-4 md:px-6 md:py-6 lg:px-8 space-y-5 sm:space-y-6",
-            hasBottomTabs ? "pb-[calc(92px+var(--ruang-bawah-ekstra,0px)+env(safe-area-inset-bottom))] md:pb-10" : "pb-10",
+            hasBottomTabs ? "pb-[calc(92px+var(--ruang-bawah-ekstra,0px)+env(safe-area-inset-bottom))] lg:pb-10" : "pb-10",
             MAX_LEBAR[maxWidth]
           )}
         >
@@ -394,12 +431,12 @@ export const AppShell: React.FC<{
       </div>
 
       {/* iOS 27 scroll edge effect: konten yang lewat di bawah status bar (PWA) ikut buram */}
-      <div aria-hidden className={cx("pointer-events-none fixed inset-x-0 top-0 z-[29] apple-bar urban-tepi-gulir md:hidden", floatingTopBar && topBar ? "h-[calc(env(safe-area-inset-top)+22px)]" : "h-[env(safe-area-inset-top)]")} />
+      <div aria-hidden className={cx("pointer-events-none fixed inset-x-0 top-0 z-[29] apple-bar urban-tepi-gulir lg:hidden", floatingTopBar && topBar ? "h-[calc(env(safe-area-inset-top)+22px)]" : "h-[env(safe-area-inset-top)]")} />
 
       {hasBottomTabs && (
         <nav
           aria-label="Tab navigasi"
-          className="md:hidden fixed inset-x-0 bottom-0 z-40 px-4 pt-1 pb-[max(10px,env(safe-area-inset-bottom))] pointer-events-none select-none"
+          className="lg:hidden fixed inset-x-0 bottom-0 z-40 px-4 pt-1 pb-[max(10px,env(safe-area-inset-bottom))] pointer-events-none select-none"
         >
           <div
             className={cx(
@@ -442,6 +479,7 @@ export const AppShell: React.FC<{
         </nav>
       )}
     </div>
+    </SidebarTabletCtx.Provider>
   );
 };
 

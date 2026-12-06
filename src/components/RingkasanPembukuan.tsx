@@ -67,7 +67,7 @@ export function RingkasanPembukuan(p: {
       type="button"
       onClick={() => document.getElementById("section-rekap")?.scrollIntoView({ behavior: "smooth", block: "start" })}
       aria-label={`Ringkasan: cash ${rupiah(p.totalCash)}, transfer ${rupiah(p.totalTransfer)}, bersih ${rupiah(p.pendapatanBersih)}. Ketuk untuk lihat rekap.`}
-      className="fixed inset-x-0 z-[39] mx-auto flex w-[calc(100%-32px)] max-w-md items-center justify-between gap-2 rounded-full apple-glass border border-[var(--ui-glass-border)] px-4 py-2 shadow-card md:hidden bottom-[calc(80px+max(10px,env(safe-area-inset-bottom)))]"
+      className="fixed inset-x-0 z-[39] mx-auto flex w-[calc(100%-32px)] max-w-md items-center justify-between gap-2 rounded-full apple-glass border border-[var(--ui-glass-border)] px-4 py-2 shadow-card lg:hidden bottom-[calc(80px+max(10px,env(safe-area-inset-bottom)))]"
     >
       <span className="flex min-w-0 items-center gap-1.5 text-caption tabular-nums text-label-2">
         <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: MARK.tunai }} aria-hidden />

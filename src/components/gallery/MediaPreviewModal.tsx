@@ -191,7 +191,7 @@ export default function MediaPreviewModal({
         {/* ============================================================
             LEFT / TOP: STAGE PREVIEW STORY IPHONE (APPLE PRODUCT BEZEL)
             ============================================================ */}
-        <div className="relative min-h-0 flex-1 bg-black flex items-center justify-center px-4 pb-3.5 pt-[max(56px,calc(env(safe-area-inset-top)+48px))] sm:py-5 sm:shrink-0 md:flex-1 md:shrink md:p-6 overflow-hidden select-none">
+        <div className="relative min-h-0 flex-1 bg-black flex items-center justify-center px-4 pb-3.5 pt-[max(52px,calc(env(safe-area-inset-top)+44px))] sm:py-5 sm:shrink-0 md:flex-1 md:shrink md:p-6 overflow-hidden select-none">
           {/* Ambient soft glow di belakang HP iPhone */}
           <div
             aria-hidden
@@ -384,7 +384,7 @@ export default function MediaPreviewModal({
             </div>
 
             {/* Caption Box (Nested Concentric Liquid Tile) */}
-            <div className="apple-tile rounded-tile border border-sep overflow-hidden">
+            <div className="hidden apple-tile rounded-tile border border-sep overflow-hidden sm:block">
               <div className="flex items-center justify-between gap-2 px-3.5 py-2 border-b border-sep">
                 <Eyebrow>Caption promosi</Eyebrow>
                 <button
