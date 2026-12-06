@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   Calendar,
@@ -97,6 +97,12 @@ export default function Header({
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
+  // Ganti halaman (tombol Tambah data/Export muncul-hilang): ukur sebelum paint — konten tidak bergoyang
+  const measureRef = useRef<() => void>();
+  useLayoutEffect(() => {
+    measureRef.current?.();
+  }, [aksiPembukuan, sectionTitle]);
+
   // Rekam tinggi header hanya saat posisi normal (belum menyusut) agar tidak terjadi scroll jump
   useEffect(() => {
     const el = containerRef.current;
@@ -120,6 +126,7 @@ export default function Header({
     measure();
 
     // Ukur di frame yang sama (bukan ditunda 320ms) — konten tidak lagi "melompat" belakangan saat header berubah tinggi
+    measureRef.current = measure;
     const ro = new ResizeObserver(() => measure());
 
     ro.observe(el);
