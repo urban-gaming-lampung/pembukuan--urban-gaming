@@ -7,12 +7,13 @@ import {
   ChevronRight,
   Copy,
   Download,
+  MoreHorizontal,
   Pencil,
   Share,
   Trash2,
   X,
 } from "lucide-react";
-import { Button, Eyebrow, IconButton, MOTION, Pill, cx } from "../../ui";
+import { Button, Eyebrow, IconButton, MenuButton, MOTION, Pill, cx } from "../../ui";
 import {
   CATEGORY_COLOR,
   formatTimeAgo,
@@ -114,19 +115,19 @@ export default function MediaPreviewModal({
       {/* Container Split Sheet (Mobile: Bottom Sheet, Desktop: Floating iOS 27 Split Window) */}
       <div
         className={cx(
-          "relative z-10 w-full max-w-5xl max-h-[94vh] md:h-[min(88vh,740px)] flex flex-col md:flex-row overflow-hidden rounded-t-sheet sm:rounded-[34px] shadow-float ring-1 ring-white/25 dark:ring-white/[0.14] border border-white/20 dark:border-white/[0.10] bg-black",
+          "relative z-10 w-full max-w-5xl h-[100dvh] sm:h-auto sm:max-h-[94vh] md:h-[min(88vh,740px)] flex flex-col md:flex-row overflow-hidden rounded-none sm:rounded-[34px] shadow-float ring-1 ring-white/25 dark:ring-white/[0.14] border border-white/20 dark:border-white/[0.10] bg-black",
           MOTION.sheet
         )}
       >
         {/* Mobile grabber */}
-        <div className="flex justify-center pt-2 pb-1 bg-black md:hidden shrink-0" aria-hidden>
+        <div className="hidden justify-center pt-2 pb-1 bg-black sm:flex md:hidden shrink-0" aria-hidden>
           <div className="h-[5px] w-9 rounded-full bg-white/30" />
         </div>
 
         {/* ============================================================
             LEFT / TOP: STAGE PREVIEW STORY IPHONE (APPLE PRODUCT BEZEL)
             ============================================================ */}
-        <div className="relative md:flex-1 bg-black flex items-center justify-center px-4 py-3.5 sm:py-5 md:p-6 overflow-hidden shrink-0 md:shrink select-none">
+        <div className="relative min-h-0 flex-1 bg-black flex items-center justify-center px-4 pb-3.5 pt-[max(56px,calc(env(safe-area-inset-top)+48px))] sm:py-5 sm:shrink-0 md:flex-1 md:shrink md:p-6 overflow-hidden select-none">
           {/* Ambient soft glow di belakang HP iPhone */}
           <div
             aria-hidden
@@ -139,7 +140,7 @@ export default function MediaPreviewModal({
 
           {/* Counter posisi media (top-left stage) */}
           {items.length > 1 && currentIdx >= 0 && (
-            <span className="absolute top-3 left-3.5 sm:top-4 sm:left-4 z-20 inline-flex items-center px-2.5 py-1 rounded-full bg-white/[0.12] backdrop-blur-xl border border-white/15 text-caption2 font-semibold text-white/85 tabular-nums">
+            <span className="absolute top-[max(12px,env(safe-area-inset-top))] left-3.5 sm:top-4 sm:left-4 z-20 inline-flex items-center px-2.5 py-1 rounded-full bg-white/[0.12] backdrop-blur-xl border border-white/15 text-caption2 font-semibold text-white/85 tabular-nums">
               {currentIdx + 1} / {items.length}
             </span>
           )}
@@ -148,8 +149,8 @@ export default function MediaPreviewModal({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Tutup Pratinjau"
-            className="md:hidden hit-44 absolute top-3 right-3.5 z-20 w-9 h-9 rounded-full bg-white/[0.14] hover:bg-white/[0.22] backdrop-blur-xl border border-white/20 flex items-center justify-center text-white active:scale-95 transition"
+            aria-label="Tutup pratinjau"
+            className="md:hidden hit-44 absolute top-[max(12px,env(safe-area-inset-top))] right-3.5 z-20 w-9 h-9 rounded-full bg-white/[0.14] hover:bg-white/[0.22] backdrop-blur-xl border border-white/20 flex items-center justify-center text-white active:scale-95 transition"
           >
             <X className="w-4 h-4" />
           </button>
@@ -178,7 +179,7 @@ export default function MediaPreviewModal({
           )}
 
           {/* Frame HP iPhone Story Preview (proporsional penuh tanpa terpotong di HP maupun Desktop) */}
-          <div className="relative z-10 w-[196px] sm:w-[236px] md:w-auto md:h-full md:max-h-[620px] aspect-[9/16] rounded-[34px] sm:rounded-[38px] overflow-hidden ring-[4px] ring-white/15 border border-white/15 shadow-[0_24px_60px_rgba(0,0,0,0.78)] bg-black flex flex-col justify-between">
+          <div className="relative z-10 h-full max-h-[min(62dvh,520px)] w-auto sm:h-auto sm:w-[236px] md:w-auto md:h-full md:max-h-[620px] aspect-[9/16] rounded-[34px] sm:rounded-[38px] overflow-hidden ring-[4px] ring-white/15 border border-white/15 shadow-[0_24px_60px_rgba(0,0,0,0.78)] bg-black flex flex-col justify-between">
             {/* Media di dalam layar iPhone */}
             {isVideo ? (
               <video
@@ -256,12 +257,12 @@ export default function MediaPreviewModal({
         {/* ============================================================
             RIGHT / BOTTOM: APPLE iOS 27 LIQUID GLASS INSPECTOR PANE
             ============================================================ */}
-        <aside className="apple-sheet w-full md:w-[370px] lg:w-[396px] flex flex-col border-t md:border-t-0 md:border-l border-sep min-h-0 flex-1 md:flex-none">
+        <aside className="apple-sheet w-full md:w-[370px] lg:w-[396px] flex flex-col border-t md:border-t-0 md:border-l border-sep min-h-0 flex-none sm:flex-1 md:flex-none">
           {/* Inspector Scrollable Body */}
-          <div className="flex-1 overflow-y-auto px-4 sm:px-5 pt-4 pb-3 space-y-3.5">
+          <div className="flex-1 overflow-y-auto px-4 sm:px-5 pt-3 pb-2.5 space-y-2.5 sm:pt-4 sm:pb-3 sm:space-y-3.5">
             {/* Badges & Desktop Close */}
             <div className="flex items-start justify-between gap-2">
-              <div className="flex items-center gap-1.5 flex-wrap">
+              <div className="hidden items-center gap-1.5 flex-wrap sm:flex">
                 <Pill color={CATEGORY_COLOR[item.category] || "pink"}>{item.category}</Pill>
                 <Pill color={isVideo ? "purple" : "blue"}>{isVideo ? "Video" : "Foto"}</Pill>
                 <Pill tone="neutral">{item.aspectRatio}</Pill>
@@ -285,8 +286,9 @@ export default function MediaPreviewModal({
 
             {/* Title & Metadata */}
             <div>
-              <h3 className="text-title3 font-bold tracking-tight text-label leading-snug">{item.title}</h3>
+              <h3 className="text-headline sm:text-title3 font-bold tracking-tight text-label leading-snug">{item.title}</h3>
               <p className="text-caption text-label-2 mt-0.5">
+                <span className="sm:hidden">{item.category} · </span>
                 {labelFormatRasio(item.aspectRatio)} · {formatTimeAgo(item.createdAt)}
                 {item.uploadedBy ? ` · oleh ${item.uploadedBy}` : ""}
               </p>
@@ -295,7 +297,7 @@ export default function MediaPreviewModal({
             {/* Caption Box (Nested Concentric Liquid Tile) */}
             <div className="apple-tile rounded-tile border border-sep overflow-hidden">
               <div className="flex items-center justify-between gap-2 px-3.5 py-2 border-b border-sep">
-                <Eyebrow>Caption Promosi</Eyebrow>
+                <Eyebrow>Caption promosi</Eyebrow>
                 <button
                   type="button"
                   onClick={handleQuickCopy}
@@ -307,7 +309,7 @@ export default function MediaPreviewModal({
                   </span>
                 </button>
               </div>
-              <div className="px-3.5 py-2.5 max-h-32 sm:max-h-48 overflow-y-auto">
+              <div className="px-3.5 py-2.5 max-h-20 sm:max-h-48 overflow-y-auto">
                 <p className="text-footnote text-label whitespace-pre-wrap leading-relaxed">
                   {item.caption?.trim() || "Belum ada caption promosi."}
                 </p>
@@ -315,69 +317,55 @@ export default function MediaPreviewModal({
             </div>
           </div>
 
-          {/* Sticky Inspector Footer Actions */}
-          <div className="apple-bar shrink-0 border-t border-sep px-4 sm:px-5 pt-3 pb-[max(14px,env(safe-area-inset-bottom))] space-y-2">
-            <button
-              type="button"
-              onClick={() => onShare(item)}
-              className="w-full h-11 sm:h-12 flex items-center justify-center gap-2 rounded-full bg-action text-action-label hover:opacity-85 active:scale-[0.985] font-semibold text-subhead shadow-card transition desk:h-8 desk:rounded-md desk:text-body desk:font-medium"
-            >
-              <Share className="w-4 h-4 stroke-[2.2]" />
-              <span>Bagikan ke Story &amp; Chat</span>
-            </button>
-
-            <div className="grid grid-cols-2 gap-2">
-              <Button
-                variant="gray"
-                size="md"
-                icon={<Copy className="w-4 h-4" />}
-                onClick={handleQuickCopy}
-                block
-              >
-                Salin Caption
+          {/* Bilah aksi — HP: satu baris (Bagikan · Salin caption · Unduh · ⋯), tablet/desktop: tombol berlabel */}
+          <div className="apple-bar shrink-0 border-t border-sep px-4 sm:px-5 pt-3 pb-[max(14px,env(safe-area-inset-bottom))]">
+            <div className="flex items-center gap-2 sm:hidden">
+              <Button variant="filled" size="lg" icon={<Share />} onClick={() => onShare(item)} className="min-w-0 flex-1">
+                Bagikan
               </Button>
-              <Button
-                variant="gray"
-                size="md"
-                icon={<Download className="w-4 h-4" />}
-                onClick={() => onDownload(item)}
-                block
-              >
-                Unduh Media
-              </Button>
+              <IconButton label={justCopied ? "Caption tersalin" : "Salin caption"} variant="gray" size="lg" onClick={handleQuickCopy}>
+                {justCopied ? <Check className="text-positive" /> : <Copy />}
+              </IconButton>
+              <IconButton label="Unduh media" variant="gray" size="lg" onClick={() => onDownload(item)}>
+                <Download />
+              </IconButton>
+              {isSuperAdminOrOwner && (
+                <MenuButton
+                  label="Aksi lain"
+                  items={[
+                    { label: item.pinned ? "Lepas sematan" : "Sematkan ke atas", icon: <Bookmark />, onSelect: () => onTogglePin(item) },
+                    { label: "Edit", icon: <Pencil />, onSelect: () => onEdit(item) },
+                    "separator",
+                    { label: "Hapus", icon: <Trash2 />, destructive: true, onSelect: () => onDelete(item) },
+                  ]}
+                >
+                  <MoreHorizontal />
+                </MenuButton>
+              )}
             </div>
 
-            {isSuperAdminOrOwner && (
-              <div className="grid grid-cols-3 gap-1.5 pt-2 border-t border-sep">
-                <Button
-                  variant="tinted"
-                  size="sm"
-                  icon={<Pencil className="w-3.5 h-3.5" />}
-                  onClick={() => onEdit(item)}
-                  block
-                >
-                  Edit
+            <div className="hidden space-y-2 sm:block">
+              <Button variant="filled" size="lg" block icon={<Share />} onClick={() => onShare(item)} className="desk:w-full">
+                Bagikan ke Story &amp; Chat
+              </Button>
+              <div className="grid grid-cols-2 gap-2">
+                <Button variant="gray" size="md" icon={<Copy />} onClick={handleQuickCopy} block className="desk:w-full">
+                  Salin caption
                 </Button>
-                <Button
-                  variant="gray"
-                  size="sm"
-                  icon={<Bookmark className={cx("w-3.5 h-3.5", item.pinned && "fill-current text-warning")} />}
-                  onClick={() => onTogglePin(item)}
-                  block
-                >
-                  {item.pinned ? "Lepas Pin" : "Sematkan"}
-                </Button>
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  icon={<Trash2 className="w-3.5 h-3.5" />}
-                  onClick={() => onDelete(item)}
-                  block
-                >
-                  Hapus
+                <Button variant="gray" size="md" icon={<Download />} onClick={() => onDownload(item)} block className="desk:w-full">
+                  Unduh media
                 </Button>
               </div>
-            )}
+              {isSuperAdminOrOwner && (
+                <div className="grid grid-cols-3 gap-1.5 border-t border-sep pt-2">
+                  <Button variant="tinted" size="sm" icon={<Pencil />} onClick={() => onEdit(item)} block className="desk:w-full">Edit</Button>
+                  <Button variant="gray" size="sm" icon={<Bookmark className={cx(item.pinned && "fill-current text-warning")} />} onClick={() => onTogglePin(item)} block className="desk:w-full">
+                    {item.pinned ? "Lepas" : "Sematkan"}
+                  </Button>
+                  <Button variant="destructive" size="sm" icon={<Trash2 />} onClick={() => onDelete(item)} block className="desk:w-full">Hapus</Button>
+                </div>
+              )}
+            </div>
           </div>
         </aside>
       </div>
