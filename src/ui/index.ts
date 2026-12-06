@@ -18,6 +18,7 @@ export * from "./controls/Field";
 export * from "./controls/Stepper";
 export * from "./controls/PickerRow";
 export * from "./controls/DateField";
+export * from "./controls/TimeField";
 
 export * from "./presentations/Sheet";
 export * from "./presentations/AlertDialog";

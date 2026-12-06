@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { ClipboardPaste, RotateCcw } from "lucide-react";
-import { Button, Footnote, Notice, SelectField, Sheet, SubTabs, TextAreaField, TextField, cx, notify, konfirmasi, DateField } from "../../ui";
+import { Button, Footnote, Notice, SelectField, Sheet, SubTabs, TextAreaField, TextField, cx, notify, konfirmasi, DateField, TimeField } from "../../ui";
 import { UploadTransferProof } from "../TableEditor";
 import { formatRibuanInput, rupiah, toInt } from "../../lib/format";
 import { formatWa, rapikanWa, waValid } from "../../lib/wa";
@@ -428,13 +428,13 @@ const BookingFormSheet: React.FC<{
             <option value="">Pilih…</option>
             {lamaOptions.map((l) => (
               <option key={l} value={l}>
-                {l}
+                {l.toLowerCase()}
               </option>
             ))}
-            <option value={LAMA_PILIH_SENDIRI}>Pilih Sendiri</option>
+            <option value={LAMA_PILIH_SENDIRI}>Pilih sendiri</option>
           </SelectField>
           <DateField label="Tanggal ambil" required value={d.tanggal} onChange={(v) => set("tanggal", v)} error={err("tanggal")} />
-          <TextField label="Jam ambil" required type="time" value={d.jam} onChange={(e) => set("jam", e.target.value)} error={err("jam")} />
+          <TimeField label="Jam ambil" required value={d.jam} onChange={(v) => set("jam", v)} error={err("jam")} />
         </section>
 
         {pilihSendiri && (
