@@ -278,11 +278,17 @@ export const perluKonfirmasiKembali = (u: SewaBerjalan, email: string | null | u
 /** Index baris sewa di history yang dimaksud (pakai _rowId; bila tidak ada, baris cocok pertama yang belum dikonfirmasi). */
 export function cariBarisSewa(rows: Baris[], target: Baris | null | undefined): number {
   const t = target || {};
-  if (t._rowId) {
-    const i = rows.findIndex((r) => r?._rowId === t._rowId);
-    if (i >= 0) return i;
-  }
   const sama = (r: Baris) => r?.jenisPS === t.jenisPS && r?.jamMasukSewa === t.jamMasukSewa && String(r?.ket || "") === String(t.ket || "");
+  if (t._rowId) {
+    const kembar = rows.map((r, i) => (r?._rowId === t._rowId ? i : -1)).filter((i) => i >= 0);
+    if (kembar.length === 1) return kembar[0];
+    // Data lama bisa punya _rowId kembar (bug baris baru) → pilih yang isinya cocok, utamakan yang belum dikonfirmasi
+    if (kembar.length > 1) {
+      const cocok = kembar.filter((i) => sama(rows[i]));
+      const pilih = cocok.find((i) => !rows[i]._verifiedReturn) ?? cocok[0];
+      if (pilih !== undefined) return pilih;
+    }
+  }
   const belum = rows.findIndex((r) => sama(r) && !r._verifiedReturn);
   return belum >= 0 ? belum : rows.findIndex(sama);
 }

@@ -1342,6 +1342,22 @@ export default function useAppController() {
 
   // Baris sewa yang _rowId-nya sudah ada di pembukuan tersimpan = sisa form lama yang "nyangkut"
   // (mis. draft HP lain yang tertidur). Semua baris sisa → kosongkan form; sebagian → buang barisnya saja.
+  // _rowId wajib unik di form (data lama bisa kembar) — kembar → baris berikutnya diberi id baru
+  useEffect(() => {
+    const ada = new Set<string>();
+    if (!rowsSewa.some((r: any) => r._rowId && (ada.has(r._rowId) || !ada.add(r._rowId)))) return;
+    setRowsSewa((prev) => {
+      const lihat = new Set<string>();
+      return prev.map((r: any) => {
+        if (!r._rowId || !lihat.has(r._rowId)) {
+          if (r._rowId) lihat.add(r._rowId);
+          return r;
+        }
+        return { ...r, _rowId: genRowId() };
+      });
+    });
+  }, [rowsSewa]);
+
   useEffect(() => {
     if (editingId) return;
     const tersimpan = new Set<string>();

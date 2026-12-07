@@ -750,6 +750,14 @@ export default function TableEditor<T extends AnyRow>(props: {
 
   const inputBase = `w-full ${TABLE_INPUT_VISUAL}`;
 
+  /** Baris kosong baru. `blank` membawa satu _rowId per render — tiap baris wajib dapat id sendiri
+   *  (id kembar membuat konfirmasi "Sudah kembali" / pengingat mengenai baris yang salah). */
+  const barisBaru = (): T => {
+    const b: any = { ...blank };
+    if ("_rowId" in b) b._rowId = typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 10);
+    return b as T;
+  };
+
   React.useEffect(() => {
     if (rows.length < actualMinRows) {
       setRows((prev) => {
@@ -757,7 +765,7 @@ export default function TableEditor<T extends AnyRow>(props: {
         const deficit = actualMinRows - prev.length;
         const newRows = Array(deficit)
           .fill(null)
-          .map(() => ({ ...blank }));
+          .map(() => barisBaru());
         return [...prev, ...newRows];
       });
     }
@@ -769,7 +777,7 @@ export default function TableEditor<T extends AnyRow>(props: {
       setExpandedRows([]);
       return;
     }
-    const resetRows = Array.from({ length: actualMinRows }, () => ({ ...blank }));
+    const resetRows = Array.from({ length: actualMinRows }, () => barisBaru());
     setRows(resetRows);
   };
 
@@ -842,7 +850,7 @@ export default function TableEditor<T extends AnyRow>(props: {
       setShowPayAlert(true);
       return;
     }
-    setRows((prev) => [...prev, { ...(blank as any) }]);
+    setRows((prev) => [...prev, barisBaru()]);
   };
 
   const onDeleteRow = (rowIndex: number) => {
@@ -852,7 +860,7 @@ export default function TableEditor<T extends AnyRow>(props: {
       const unlockedCount = prev.filter((row, idx) => !isRowLocked?.(row, idx)).length;
       if (unlockedCount <= (actualMinRows || 1)) {
         // Jika tinggal minimum baris manual, reset nilainya alih-alih menghapus semua
-        return prev.map((row, idx) => (idx === rowIndex ? ({ ...blank } as T) : row));
+        return prev.map((row, idx) => (idx === rowIndex ? barisBaru() : row));
       }
       return prev.filter((_, idx) => idx !== rowIndex);
     });
@@ -1089,7 +1097,7 @@ export default function TableEditor<T extends AnyRow>(props: {
     }
     const kosong = rows.findIndex((r, i) => !barisTerisi(r, i));
     if (kosong >= 0) return bukaBarisKartu(kosong);
-    setRows((prev) => [...prev, { ...(blank as any) }]);
+    setRows((prev) => [...prev, barisBaru()]);
     bukaBarisKartu(rows.length);
   };
 
@@ -1886,7 +1894,7 @@ export default function TableEditor<T extends AnyRow>(props: {
               setResetConfirm(null);
               if (!current) return;
               if (current.type === "row") {
-                updateRow(current.index, { ...blank } as any);
+                updateRow(current.index, barisBaru() as any);
               } else {
                 onClear?.();
                 handleReset();
