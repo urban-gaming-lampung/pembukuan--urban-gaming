@@ -1039,7 +1039,9 @@ export default function TableEditor<T extends AnyRow>(props: {
       else if (kind === "number") info.push(/^\d+([.,]\d+)?$/.test(v) ? (label.includes("qty") ? `${v}×` : label.includes("jam") ? `${v} jam` : v) : v);
       else judul.push(v);
     });
-    return { judul: judul.join(" · "), info: info.join(" · "), tanda };
+    // Tampilan huruf kalimat ala iOS ("12 JAM" → "12 jam", "Isi Sendiri" → "Isi sendiri"); data tetap
+    const rapikan = (t: string) => t.replace(/\b(\d+)\s*(JAM|HARI|MENIT)\b/g, (_, n, u) => `${n} ${u.toLowerCase()}`).replace(/^Isi Sendiri$/, "Isi sendiri");
+    return { judul: judul.join(" · "), info: info.map(rapikan).join(" · "), tanda };
   };
 
   /** Lebar field di editor kartu: jam / angka / harga setengah baris bila ada pasangannya. */

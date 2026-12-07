@@ -79,19 +79,13 @@ export default function RincianPengeluaran({
   ) : undefined;
 
   const ongkirCardSummary = hasOngkir && isMobileTable ? (
-    <div className={`p-3.5 sm:p-4 rounded-tile flex flex-col gap-2 ${AKSEN_TILE.purple.bg}`}>
-      <div className={`text-caption font-bold tracking-wider uppercase ${AKSEN_TILE.purple.iconText}`}>
-        Rangkuman Ongkir Pegawai
-      </div>
-      <div className={`divide-y ${AKSEN_ONGKIR.pemisah}`}>
+    <div className={`rounded-tile px-3.5 py-3 sm:px-4 ${AKSEN_TILE.purple.bg}`}>
+      <div className={`text-footnote font-semibold ${AKSEN_TILE.purple.iconText}`}>Rangkuman ongkir pegawai</div>
+      <div className={`mt-1.5 divide-y ${AKSEN_ONGKIR.pemisah}`}>
         {Object.entries(ongkirGroup).map(([name, totalOngkir]) => (
-          <div key={name} className="flex justify-between items-center py-2 first:pt-0 last:pb-0">
-            <span className={`text-caption font-semibold uppercase ${AKSEN_TILE.purple.iconText}`}>
-              Total Ongkir ({name})
-            </span>
-            <span className={`font-mono tabular-nums font-bold text-subhead ${AKSEN_TILE.purple.iconText}`}>
-              {rupiah(totalOngkir)}
-            </span>
+          <div key={name} className="flex items-center justify-between gap-3 py-1.5">
+            <span className="min-w-0 truncate text-subhead text-label">Ongkir {name}</span>
+            <span className={`shrink-0 text-subhead font-semibold tabular-nums ${AKSEN_TILE.purple.iconText}`}>{rupiah(totalOngkir)}</span>
           </div>
         ))}
       </div>

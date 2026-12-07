@@ -1269,6 +1269,11 @@ export default function useAppController() {
   // Riwayat berubah (mis. pembukuan tanggal form ini baru disimpan dari HP lain) -> cek tanggal form
   useEffect(() => {
     historyRef.current = history;
+    // Form basi: pembukuan tanggal form ini sudah tersimpan (dari HP ini / HP lain, mis. tab yang
+    // tertidur semalaman) tapi rinciannya masih tertinggal -> kosongkan supaya tidak "nyangkut".
+    if (!editingRef.current && adaInputManualRef.current && history.some((h) => h.tanggal === tanggalFormRef.current)) {
+      kosongkanRincianRef.current();
+    }
     gantiTanggalOtomatis();
   }, [history, gantiTanggalOtomatis]);
 
@@ -1318,10 +1323,54 @@ export default function useAppController() {
     }
   }, [currentFormSignature]);
 
+  /** Kosongkan rincian & catatan form (dipakai saat pembukuan tanggal form ini sudah disimpan dari HP lain). */
+  const kosongkanRincianRef = useRef<() => void>(() => {});
+  kosongkanRincianRef.current = () => {
+    setCatatan("");
+    setRowsHarian(Array.from({ length: 5 }, () => ({ ...blankHarian })));
+    setRowsJajanan(Array.from({ length: 5 }, () => ({ ...blankJajanan })));
+    setRowsJasaAks(Array.from({ length: 5 }, () => ({ ...blankJasaAks })));
+    setRowsSewa(Array.from({ length: 5 }, () => newBlankSewa()));
+    setRowsSetoran([{ ket: "", harga: "", bayar: "" }]);
+    setRowsPengeluaran([{ ket: "", harga: "", bayar: "", buktiTransfer: "" }]);
+    isJustSavedOrLoaded.current = true;
+  };
+  const tanggalFormRef = useRef(tanggal);
+  tanggalFormRef.current = tanggal;
+
+  // Baris sewa yang _rowId-nya sudah ada di pembukuan tersimpan = sisa form lama yang "nyangkut"
+  // (mis. draft HP lain yang tertidur). Semua baris sisa → kosongkan form; sebagian → buang barisnya saja.
+  useEffect(() => {
+    if (editingId) return;
+    const tersimpan = new Set<string>();
+    history.forEach((h: any) => (h.rowsSewa || []).forEach((r: any) => r?._rowId && tersimpan.add(r._rowId)));
+    if (!tersimpan.size) return;
+    const terisi = rowsSewa.filter((r: any) => r._rowId && (r.ket || r.jenisPS || toInt(r.harga) > 0));
+    const sisa = terisi.filter((r: any) => tersimpan.has(r._rowId));
+    if (!sisa.length) return;
+    if (sisa.length === terisi.length) {
+      kosongkanRincianRef.current();
+      return;
+    }
+    setRowsSewa((prev) => {
+      const res = prev.filter((r: any) => !(r._rowId && tersimpan.has(r._rowId)));
+      while (res.length < 5) res.push(newBlankSewa());
+      return res;
+    });
+  }, [history, rowsSewa, editingId]);
+
+  // Draft dari tanggal yang lebih lama dari form ini = sisa HP lain yang basi → abaikan
+
   const applyRemoteDraft = useCallback((data: any) => {
+    // HP lain baru menyimpan pembukuan: kosongkan form ini bila masih memegang tanggal yang sama
+    if (data._disimpan) {
+      if (!editingId && data._disimpan === tanggalFormRef.current) kosongkanRincianRef.current();
+      return;
+    }
     if (data.tanggal && historyRef.current.some(h => h.tanggal === data.tanggal)) {
       return;
     }
+    if (!editingId && data.tanggal && data.tanggal < tanggalFormRef.current) return;
 
     if (editingId) {
       if (data.tanggal !== undefined) setTanggal(data.tanggal);
@@ -1734,7 +1783,8 @@ export default function useAppController() {
       setTanggal(toLocalYmd(realNow));
       setHari(namaHari(realNow));
 
-      setDoc(doc(db, "data", "draft"), {}).catch(console.error);
+      // Penanda "tanggal ini sudah disimpan" — HP lain yang masih memegang form tanggal ini ikut dikosongkan
+      setDoc(doc(db, "data", "draft"), { _disimpan: tanggal, _waktu: Date.now() }).catch(console.error);
       setDoc(doc(db, "data", "ruko_status"), { rukoBuka: "", rukoBukaDate: "", rukoTutup: "", rukoTutupDate: "", tanggal: "" }, { merge: false }).catch(console.error);
       if (user?.email) {
         setDoc(doc(db, "data", `shift_${user.email.toLowerCase().trim()}`), { shift: "", tanggal: "" }, { merge: false }).catch(console.error);
