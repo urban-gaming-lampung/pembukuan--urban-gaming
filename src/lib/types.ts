@@ -37,6 +37,8 @@ export interface RowSewa {
   bayar: Payment;
   _customDurasi?: string;
   diantarOleh?: string;
+  /** Penjemput unit (beda shift) — bagian ongkir pegawai dibagi rata dengan pengantar */
+  dijemputOleh?: string;
   _rowId?: string;
 }
 

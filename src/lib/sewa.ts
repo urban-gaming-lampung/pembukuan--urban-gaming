@@ -138,6 +138,34 @@ export function ongkirPengantarTersimpan(r: Baris | null | undefined): number | 
   return Math.round((toInt(r._ongkir) * (r._ongkirPegawaiPersen ?? PERSEN_PENGANTAR_BAWAAN)) / 100);
 }
 
+const normEmail = (s: unknown) => String(s || "").toLowerCase().trim();
+
+export type PenerimaOngkir = { email: string; nominal: number; peran: "antar" | "jemput" | "antar-jemput" };
+/**
+ * Penerima bagian pegawai dari ongkir baris sewa (sesudah potongan toko): pengantar & penjemput.
+ * Beda orang → dibagi rata (antar = setengah dibulatkan, sisanya penjemput). Tanpa penjemput /
+ * penjemput = pengantar → penuh ke pengantar (sama seperti sebelumnya).
+ */
+export function penerimaOngkir(r: any, nominal: number): PenerimaOngkir[] {
+  const antar = normEmail(r?.diantarOleh);
+  const jemput = normEmail(r?.dijemputOleh);
+  if (!antar) return jemput ? [{ email: jemput, nominal, peran: "jemput" }] : [];
+  if (!jemput || jemput === antar) return [{ email: antar, nominal, peran: "antar-jemput" }];
+  const a = Math.round(nominal / 2);
+  return [
+    { email: antar, nominal: a, peran: "antar" },
+    { email: jemput, nominal: nominal - a, peran: "jemput" },
+  ];
+}
+
+/** Bagian ongkir baris sewa TERSIMPAN milik satu pegawai (sistem lama: ongkir penuh ke pengantar). null = bukan penerima. */
+export function bagianOngkirTersimpan(r: any, email: string): number | null {
+  if (r?.isOngkir !== "YA" || toInt(r?._ongkir) <= 0) return null;
+  const total = r._isNewOngkirSystem ? ongkirPengantarTersimpan(r) ?? 0 : toInt(r._ongkir);
+  const p = penerimaOngkir(r._isNewOngkirSystem ? r : { diantarOleh: r.diantarOleh }, total).find((x) => x.email === normEmail(email));
+  return p ? p.nominal : null;
+}
+
 /** Persen bagian pengantar untuk baris di form: persen yang sudah tersimpan, atau pengaturan saat ini. */
 const persenPengantar = (r: Baris, persenSekarang: number) =>
   r._isNewOngkirSystem && typeof r._ongkirPegawaiPersen === "number" ? r._ongkirPegawaiPersen : persenSekarang;

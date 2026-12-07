@@ -29,7 +29,7 @@ import { toLocalYmd } from "../lib/dateLocal";
 import { rpShort, rupiah, toInt } from "../lib/format";
 import { gajiBersih, gajiPokokBerlaku, statusGaji, urutBulan } from "../lib/gajiBuku";
 import { dihitungPenjualan, tanggalPenjualan, type PosSale } from "../lib/posSales";
-import { ongkirPengantarTersimpan } from "../lib/sewa";
+import { bagianOngkirTersimpan, ongkirPengantarTersimpan } from "../lib/sewa";
 import type { HistoryItem } from "../lib/types";
 import { KartuIkuKaryawan, CincinSkor } from "./KesejahteraanGaji";
 import {
@@ -280,13 +280,10 @@ const AnalitikPegawai: React.FC<Props> = ({ userEmail, history, absenConfig, ong
       const bt = normalizeBulanTahun(getAbsenCycleInfo(h.tanggal, cutoffDay).bulanTahun);
       if (Array.isArray(h.rowsSewa)) {
         h.rowsSewa.forEach((r: any) => {
-          if (r?.isOngkir === "YA" && r._ongkir && String(r.diantarOleh || "").toLowerCase().trim() === emailTrimmed) {
-            const nominalAsli = toInt(r._ongkir);
-            if (nominalAsli > 0) {
-              const bagian = r._isNewOngkirSystem ? (ongkirPengantarTersimpan(r) ?? 0) : nominalAsli;
-              ongkirNominalMap.set(bt, (ongkirNominalMap.get(bt) || 0) + bagian);
-              ongkirCountMap.set(bt, (ongkirCountMap.get(bt) || 0) + 1);
-            }
+          const bagian = bagianOngkirTersimpan(r, emailTrimmed);
+          if (bagian !== null) {
+            ongkirNominalMap.set(bt, (ongkirNominalMap.get(bt) || 0) + bagian);
+            ongkirCountMap.set(bt, (ongkirCountMap.get(bt) || 0) + 1);
           }
         });
       }

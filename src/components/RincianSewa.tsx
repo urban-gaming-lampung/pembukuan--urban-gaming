@@ -100,7 +100,7 @@ const RincianSewa: React.FC<{
     <>
     <TableEditor<RowSewa>
       title="Pemasukan sewa PS"
-      columns={["No.", "Jenis Sewa", "Lama Sewa", "Jam Sewa", "Nama Penyewa", "No. WA Penyewa", "Sudah Bayar?", "Harga (Rp)", "Apakah di antar?", "Siapa Yang antar?", "Cash", "Transfer"]}
+      columns={["No.", "Jenis Sewa", "Lama Sewa", "Jam Sewa", "Nama Penyewa", "No. WA Penyewa", "Sudah Bayar?", "Harga (Rp)", "Apakah di antar?", "Diantar oleh", "Dijemput oleh", "Cash", "Transfer"]}
       rows={rows}
       setRows={setRows}
       blank={blank}
@@ -455,7 +455,7 @@ const RincianSewa: React.FC<{
                   disabled={isHanyaOngkir}
                   onClick={() => {
                     if (isHanyaOngkir) return;
-                    const patch: any = { isOngkir: "TIDAK", _ongkir: "", _bayarOngkir: "" };
+                    const patch: any = { isOngkir: "TIDAK", _ongkir: "", _bayarOngkir: "", dijemputOleh: "" };
                     patch.harga = hargaKolomSewa({ ...(row as any), ...patch }, sewaTable, dasarDariHarga(row));
                     patch._addedBy = (row as any)._addedBy || userEmail;
                     updateRow(rowIndex, patch);
@@ -565,6 +565,34 @@ const RincianSewa: React.FC<{
                 <option key={i} value={u.id} className="bg-surface text-label">{u.id.split("@")[0]}</option>
               ))}
             </AutoFitSelect>
+          );
+        }
+
+        // ✅ Dijemput oleh (opsional) — beda dari pengantar: bagian ongkir pegawai dibagi rata
+        if (keyName === "dijemputOleh") {
+          const antar = String((row as any).diantarOleh || "");
+          const tanpaOngkir = (row as any).isOngkir !== "YA" || !antar;
+          const jemput = String((row as any).dijemputOleh || "");
+          return (
+            <div className="min-w-0">
+              <AutoFitSelect
+                isMobile={isMobile}
+                aria-label="Dijemput oleh"
+                data-fieldid={`table-sewa-${rowIndex}-dijemputOleh`}
+                className={tanpaOngkir ? "bg-fill text-label-3 cursor-not-allowed opacity-60" : ""}
+                value={jemput}
+                disabled={tanpaOngkir}
+                onChange={(e) => updateRow(rowIndex, { dijemputOleh: e.target.value === antar ? "" : e.target.value } as any)}
+              >
+                <option value="" className="bg-surface text-label">{antar ? `Sama (${antar.split("@")[0]})` : "Sama dengan pengantar"}</option>
+                {allUsers.filter((u) => u.id !== antar).map((u, i) => (
+                  <option key={i} value={u.id} className="bg-surface text-label">{u.id.split("@")[0]}</option>
+                ))}
+              </AutoFitSelect>
+              {!tanpaOngkir && jemput && (
+                <div className="mt-1 text-caption text-label-2">Ongkir pegawai dibagi 2: antar {antar.split("@")[0]} · jemput {jemput.split("@")[0]}</div>
+              )}
+            </div>
           );
         }
 

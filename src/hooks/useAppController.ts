@@ -23,7 +23,7 @@ import { pulihkanKategoriStokHilangDariRiwayat, pulihkanStokJualanDariRiwayat } 
 import { isBarisNota, sinkronNotaKePembukuan, useNotaHariKerja } from "../lib/posPembukuan";
 import { CatatanPengingat, hitungDendaTelat, wajibWaPenyewa } from "../lib/pengingatSewa";
 import { waValid } from "../lib/wa";
-import { cariBarisSewa, daftarSewaBerjalan, dpBookingBaris, hargaDasarSewa, ONGKIR_BAGI_HASIL_SEJAK, ongkirBaris, ongkirPengantar, perluKonfirmasiKembali, siapkanOngkirSimpan, tagihanBelumBayar, waBaris } from "../lib/sewa";
+import { cariBarisSewa, daftarSewaBerjalan, dpBookingBaris, hargaDasarSewa, ONGKIR_BAGI_HASIL_SEJAK, ongkirBaris, ongkirPengantar, penerimaOngkir, perluKonfirmasiKembali, siapkanOngkirSimpan, tagihanBelumBayar, waBaris } from "../lib/sewa";
 import { bayarCash, bayarTransfer, catatLogPembukuan, periodRange, saringPeriode, totalBaris } from "../lib/keuangan";
 import { pad, rupiah, toInt } from "../lib/format";
 import { PdfExporterHandle } from "../components/PdfExporter";
@@ -1104,7 +1104,7 @@ export default function useAppController() {
   const blankHarian: RowHarian = { jenisPS: "", jamMasuk: "", jumlahJam: "", harga: "", bayar: "" };
   const blankJajanan: RowJajanan = { jenisJajanan: "", qtyJam: "", harga: "", bayar: "" };
   const blankJasaAks: RowJasaAks = { tipe: "", ket: "", harga: "", bayar: "" };
-  const blankSewa: RowSewa & { _customBase?: string | number } = { jenisPS: "", lamaSewa: "", jamMasukSewa: "", ket: "", waPenyewa: "", isPaid: "", harga: "", isOngkir: "", _ongkir: "", _bayarOngkir: "", bayar: "", _customDurasi: "", _customBase: "", diantarOleh: "" };
+  const blankSewa: RowSewa & { _customBase?: string | number } = { jenisPS: "", lamaSewa: "", jamMasukSewa: "", ket: "", waPenyewa: "", isPaid: "", harga: "", isOngkir: "", _ongkir: "", _bayarOngkir: "", bayar: "", _customDurasi: "", _customBase: "", diantarOleh: "", dijemputOleh: "" };
 
   const genRowId = () =>
     (typeof crypto !== 'undefined' && crypto.randomUUID)
@@ -1192,22 +1192,24 @@ export default function useAppController() {
      rowsSewa.forEach((r) => {
        // Pelunasan sewa dari hari lain: ongkir pengantarnya sudah dicatat di pembukuan hari sewa
        if ((r as any)._ongkirSudahDicatat) return;
-       if (ongkirBaris(r) > 0 && (r as any).diantarOleh) {
+       if (ongkirBaris(r) > 0 && ((r as any).diantarOleh || (r as any).dijemputOleh)) {
          const ongkirCustomer = ongkirBaris(r);
          const rowId = (r as any)._rowId || `legacy_${(r as any).ket}_${(r as any).jamMasukSewa}`;
          const pegawaiNominal = ongkirPengantar(r, ongkirConfig.pegawaiPersen);
-
-         const namaPengantar = ((r as any).diantarOleh || "").split("@")[0] || "Admin";
          const fmtOngkir = ongkirCustomer.toLocaleString("id-ID");
 
-         ongkirEntries.push({
-           key: `_autoOngkir_${rowId}`,
-           ket: `Ongkir (${namaPengantar}) ${fmtOngkir}`,
-           harga: pegawaiNominal,
-           bayar: (r as any)._bayarOngkir || "",
-           _namaPengantar: namaPengantar,
-           // Ongkir & sewa sama-sama Transfer -> bukti TF penyewa di Rincian Sewa dipakai juga untuk baris ongkir
-           buktiSewa: bayarTransfer((r as any).bayar) && (r as any).buktiTransfer ? String((r as any).buktiTransfer) : "",
+         // Antar & jemput beda orang -> bagian pegawai dibagi rata jadi 2 baris (total pengeluaran tetap sama)
+         penerimaOngkir(r, pegawaiNominal).forEach((p) => {
+           const nama = p.email.split("@")[0] || "Admin";
+           ongkirEntries.push({
+             key: p.peran === "jemput" ? `_autoOngkir_${rowId}_jemput` : `_autoOngkir_${rowId}`,
+             ket: p.peran === "antar-jemput" ? `Ongkir (${nama}) ${fmtOngkir}` : `Ongkir ${p.peran} (${nama}) ½ dari ${fmtOngkir}`,
+             harga: p.nominal,
+             bayar: (r as any)._bayarOngkir || "",
+             _namaPengantar: nama,
+             // Ongkir & sewa sama-sama Transfer -> bukti TF penyewa di Rincian Sewa dipakai juga untuk baris ongkir
+             buktiSewa: bayarTransfer((r as any).bayar) && (r as any).buktiTransfer ? String((r as any).buktiTransfer) : "",
+           });
          });
        }
      });
@@ -1465,6 +1467,8 @@ export default function useAppController() {
       // Lewat batas kembali: tawarkan catat denda, kecuali admin menyatakan unit kembali tepat waktu
       // (pernyataan itu dicatat di baris sewa atas nama admin, supaya owner bisa menelusuri).
       let tanda: Record<string, any> = { _verifiedReturn: true };
+      // Penjemput unit (dipilih di konfirmasi "Sudah kembali") -> bagian ongkir pegawai dibagi dengan pengantar
+      if (item && typeof item === "object" && typeof item._dijemputOleh === "string") tanda.dijemputOleh = item._dijemputOleh;
       if (item && typeof item === "object" && Number(item.endMs) > 0) {
           const d = hitungDendaTelat(item.jenis, Number(item.endMs), Date.now());
           if (d.menit > 0 && item._tanpaDenda) {
@@ -2209,6 +2213,7 @@ export default function useAppController() {
             _ongkir: "",
             _bayarOngkir: "",
             diantarOleh: raw.diantarOleh || "",
+            dijemputOleh: (typeof (paymentVerifyPrompt as any)?._dijemputOleh === "string" ? (paymentVerifyPrompt as any)._dijemputOleh : raw.dijemputOleh) || "",
             bayar: ""
         };
         return newRows;
@@ -2249,6 +2254,7 @@ export default function useAppController() {
             _ongkir: raw._ongkir !== undefined ? raw._ongkir : "",
             _bayarOngkir: raw._bayarOngkir || "",
             diantarOleh: raw.diantarOleh || "",
+            dijemputOleh: (typeof (paymentVerifyPrompt as any)?._dijemputOleh === "string" ? (paymentVerifyPrompt as any)._dijemputOleh : raw.dijemputOleh) || "",
             bayar: "",
             // Sewa dari hari lain: bagian ongkir pengantar sudah tercatat di pembukuan hari sewa
             ...(raw._historyId ? { _ongkirSudahDicatat: true } : {}),

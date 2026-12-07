@@ -8,7 +8,7 @@
  * - Hanya status: tidak mengubah setoran, Analitik, maupun gaji (ongkir dibayar owner sesudah setor).
  */
 import { toInt } from "./format";
-import { ongkirPengantarTersimpan } from "./sewa";
+import { ongkirPengantarTersimpan, penerimaOngkir } from "./sewa";
 import { getAbsenCycleInfo, normalizeBulanTahun } from "./absenPeriod";
 
 /** Tanggal mulai status bayar dicatat. Ongkir sebelum tanggal ini dianggap sudah beres. */
@@ -68,7 +68,11 @@ export function kumpulkanOngkir(
     if (opts.sampai && tanggal > opts.sampai) continue;
     if (Array.isArray(h.rowsSewa)) {
       for (const r of h.rowsSewa) {
-        if (r?.isOngkir === "YA" && r._ongkir && r.diantarOleh) tambah(String(r.diantarOleh).toLowerCase().trim(), tanggal, nominal(r), r);
+        if (r?.isOngkir === "YA" && r._ongkir && (r.diantarOleh || r.dijemputOleh)) {
+          // Sistem baru: dibagi pengantar & penjemput; sistem lama: penuh ke pengantar
+          const daftar = r._isNewOngkirSystem ? penerimaOngkir(r, nominal(r)) : penerimaOngkir({ diantarOleh: r.diantarOleh }, nominal(r));
+          daftar.forEach((p) => tambah(p.email, tanggal, p.nominal, r));
+        }
       }
     }
     if (Array.isArray(h.rowsHarian)) {

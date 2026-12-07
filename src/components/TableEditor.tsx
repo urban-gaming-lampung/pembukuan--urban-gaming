@@ -1030,10 +1030,12 @@ export default function TableEditor<T extends AnyRow>(props: {
       }
       if (kl === "isongkir") {
         const pengantar = String(row.diantarOleh || "").split("@")[0];
+        const penjemput = String(row.dijemputOleh || "").split("@")[0];
         if (v === "YA") tanda.push({ teks: pengantar ? `Antar ${pengantar}` : "Antar", nada: "tint" });
+        if (v === "YA" && penjemput && penjemput !== pengantar) tanda.push({ teks: `Jemput ${penjemput}`, nada: "tint" });
         return;
       }
-      if (kl === "diantaroleh" || kl.startsWith("wa") || label.includes("wa ")) return;
+      if (kl === "diantaroleh" || kl === "dijemputoleh" || kl.startsWith("wa") || label.includes("wa ")) return;
       const kind = fieldKind(k);
       if (kind === "time") info.push(v);
       else if (kind === "number") info.push(/^\d+([.,]\d+)?$/.test(v) ? (label.includes("qty") ? `${v}×` : label.includes("jam") ? `${v} jam` : v) : v);

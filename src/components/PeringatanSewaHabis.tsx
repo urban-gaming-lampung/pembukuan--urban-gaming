@@ -50,6 +50,8 @@ const PeringatanSewaHabis: React.FC<{
 }> = ({ items, userEmail, jeda, onVerify, onPengingat, paksaUid, onSelesaiPaksa }) => {
   const [tunda, setTunda] = useState<Record<string, number>>(() => bacaTunda());
   const [now, setNow] = useState(Date.now());
+  // Siapa yang menjemput unit (bila diantar orang lain) — menentukan pembagian ongkir pegawai
+  const [jemput, setJemput] = useState<{ uid: string; pilih: "antar" | "saya" | "penyewa" } | null>(null);
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 15000);
     return () => clearInterval(t);
@@ -73,8 +75,45 @@ const PeringatanSewaHabis: React.FC<{
 
   if (typeof document === "undefined") return null;
 
-  const sumber = sumberSewa(u);
-  const jawab = (item: ReturnType<typeof sumberSewa>) => { onSelesaiPaksa?.(); onVerify(item); };
+  const raw: any = u._rawRow || {};
+  const emailSaya = String(userEmail || "").toLowerCase().trim();
+  const pengantar = String(raw.diantarOleh || "").toLowerCase().trim();
+  const tanyaJemput = raw.isOngkir === "YA" && !!pengantar && !!emailSaya && pengantar !== emailSaya && !raw.dijemputOleh;
+  const pilihan = jemput?.uid === u.uid ? jemput.pilih : null;
+  const belumPilih = tanyaJemput && !pilihan;
+  const sumberDasar = sumberSewa(u);
+  const sumber = (tanyaJemput && pilihan
+    ? { ...sumberDasar, _dijemputOleh: pilihan === "saya" ? emailSaya : "" }
+    : sumberDasar) as ReturnType<typeof sumberSewa>;
+  const jawab = (item: ReturnType<typeof sumberSewa>) => { setJemput(null); onSelesaiPaksa?.(); onVerify(item); };
+  const namaPengantar = pengantar.split("@")[0];
+  const pilihJemput = tanyaJemput ? (
+    <div className="mb-3 w-full text-left">
+      <div className="mb-1.5 text-footnote font-medium text-label-2">Siapa yang menjemput unit?</div>
+      <div className="grid grid-cols-3 gap-1 rounded-control bg-fill p-1" role="radiogroup" aria-label="Penjemput unit">
+        {([
+          { k: "antar", l: namaPengantar || "Pengantar", s: "yang antar" },
+          { k: "saya", l: "Saya", s: sapaan },
+          { k: "penyewa", l: "Penyewa", s: "datang sendiri" },
+        ] as const).map((o) => (
+          <button
+            key={o.k}
+            type="button"
+            role="radio"
+            aria-checked={pilihan === o.k}
+            onClick={() => setJemput({ uid: u.uid, pilih: o.k })}
+            className={`min-w-0 rounded-[9px] px-1.5 py-1.5 text-center transition-colors ${pilihan === o.k ? "bg-surface shadow-card text-label" : "text-label-2"}`}
+          >
+            <div className="truncate text-footnote font-semibold capitalize">{o.l}</div>
+            <div className="truncate text-caption2 text-label-3">{o.s}</div>
+          </button>
+        ))}
+      </div>
+      <p className="mt-1.5 text-caption2 leading-snug text-label-3">
+        {pilihan === "saya" ? "Ongkir pegawai dibagi 2 dengan pengantar." : "Ongkir pegawai tetap penuh ke pengantar."}
+      </p>
+    </div>
+  ) : null;
   const d = u.endMs ? hitungDendaTelat(u.jenis, u.endMs, now) : null;
   const telat = !!d && d.menit > 0;
   const unit = (
@@ -129,6 +168,7 @@ const PeringatanSewaHabis: React.FC<{
               <div className="text-headline font-bold tabular-nums text-negative shrink-0">{d!.nominal > 0 ? rupiah(d!.nominal) : "-"}</div>
             </div>
           )}
+          {pilihJemput}
           <p className="text-callout font-semibold text-label leading-snug">
             {telat ? `Apakah unit ini benar kembali terlambat, ${sapaan}?` : `Unitnya sudah kembali, ${sapaan}?`}
           </p>
@@ -136,10 +176,10 @@ const PeringatanSewaHabis: React.FC<{
         <div className="flex flex-col gap-2.5">
           {telat ? (
             <>
-              <Button variant="filled" size="lg" block onClick={() => jawab(sumber)}>
+              <Button variant="filled" size="lg" block disabled={belumPilih} onClick={() => jawab(sumber)}>
                 Ya, kembali terlambat
               </Button>
-              <Button variant="gray" size="lg" block onClick={() => jawab({ ...sumber, _tanpaDenda: true } as any)}>
+              <Button variant="gray" size="lg" block disabled={belumPilih} onClick={() => jawab({ ...sumber, _tanpaDenda: true } as any)}>
                 Tidak, kembali tepat waktu
               </Button>
               {tombolBelum}
@@ -149,8 +189,8 @@ const PeringatanSewaHabis: React.FC<{
             </>
           ) : (
             <>
-              <Button variant="filled" size="lg" block onClick={() => jawab(sumber)}>
-                Sudah kembali
+              <Button variant="filled" size="lg" block disabled={belumPilih} onClick={() => jawab(sumber)}>
+                {belumPilih ? "Pilih penjemput dulu" : "Sudah kembali"}
               </Button>
               {tombolBelum}
             </>

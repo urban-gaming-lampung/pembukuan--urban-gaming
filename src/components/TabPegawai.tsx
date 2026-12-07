@@ -14,7 +14,7 @@ import { isUrbanUserDocId } from "../lib/urbanUsers";
 import { tanggalHariKerja, toLocalYmd } from "../lib/dateLocal";
 import { rpShort, rupiah, toInt, formatRibuanInput } from "../lib/format";
 import { Amount, Button, Card, ContextMenu, DataTable, DateField, EmptyState, Eyebrow, Footnote, IconBadge, kartu, konfirmasi, LineItem, LineList, ListGroup, ListRow, Notice, notify, Pill, PickerRow, PopUpButton, SectionHeader, Sheet, SubTabs, TextField, TileValue, ToolbarSlot, UserAvatar, useDesktopMac, InspectorIsi, useInspector, type KolomData, type MenuEntry, PilihField } from "../ui";
-import { ongkirPengantarTersimpan } from "../lib/sewa";
+import { ongkirPengantarTersimpan, penerimaOngkir } from "../lib/sewa";
 import { buatCekLewatGaji, kumpulkanOngkir, ringkasOngkir } from "../lib/ongkirBayar";
 import { OngkirPegawaiSheet, StatusOngkir, pembayaranBerlaku, usePembayaranOngkir } from "./OngkirBayar";
 
@@ -512,31 +512,23 @@ export default function TabPegawai({ history = [], isOwner = false }: { history?
 
        if (Array.isArray(h.rowsSewa)) {
            h.rowsSewa.forEach((r: any) => {
-               if (r.isOngkir === "YA" && r._ongkir && r.diantarOleh) {
-                   const email = r.diantarOleh.toLowerCase().trim();
-                   if (isPegawaiNonaktif(email) || !mergedMap.has(email)) return;
-
-                   const empCutoff = getEmployeeCutoff(email);
-                   const cycle = getAbsenCycleInfo(h.tanggal, empCutoff);
-                   const bulanTahun = cycle.bulanTahun;
-                   const key = `${email}_${bulanTahun}`;
+               if (r.isOngkir === "YA" && r._ongkir && (r.diantarOleh || r.dijemputOleh)) {
                    const nominalAsli = toInt(r._ongkir);
-
-                   if (r._isNewOngkirSystem) {
-                       const pegawaiNominal = ongkirPengantarTersimpan(r) ?? 0;
-
-                       // Tampilan total ongkir di UI
-                       ongkirMap.set(key, (ongkirMap.get(key) || 0) + pegawaiNominal);
-
-                       // Jika toggle aktif, tambahkan ke yang wajib dibayar
-                        const isMasukGaji = typeof ongkirConfig?.masukGaji === "boolean" ? ongkirConfig.masukGaji : Boolean(r._ongkirMasukGaji);
-                       if (isMasukGaji) {
-                           ongkirMasukGajiMap.set(key, (ongkirMasukGajiMap.get(key) || 0) + pegawaiNominal);
+                   // Sistem baru: bagian pegawai dibagi pengantar & penjemput; sistem lama: penuh ke pengantar (tampil saja)
+                   const daftar = r._isNewOngkirSystem
+                       ? penerimaOngkir(r, ongkirPengantarTersimpan(r) ?? 0)
+                       : penerimaOngkir({ diantarOleh: r.diantarOleh }, nominalAsli);
+                   daftar.forEach(({ email, nominal }) => {
+                       if (isPegawaiNonaktif(email) || !mergedMap.has(email)) return;
+                       const empCutoff = getEmployeeCutoff(email);
+                       const cycle = getAbsenCycleInfo(h.tanggal, empCutoff);
+                       const key = `${email}_${cycle.bulanTahun}`;
+                       ongkirMap.set(key, (ongkirMap.get(key) || 0) + nominal);
+                       if (r._isNewOngkirSystem) {
+                           const isMasukGaji = typeof ongkirConfig?.masukGaji === "boolean" ? ongkirConfig.masukGaji : Boolean(r._ongkirMasukGaji);
+                           if (isMasukGaji) ongkirMasukGajiMap.set(key, (ongkirMasukGajiMap.get(key) || 0) + nominal);
                        }
-                   } else {
-                       // Sistem lama: hanya tampil di history, TIDAK MASUK Gaji Yang Harus Dibayar
-                       ongkirMap.set(key, (ongkirMap.get(key) || 0) + nominalAsli);
-                   }
+                   });
                }
            });
        }

@@ -55,7 +55,7 @@ import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
 import KonfirmasiAkun from "./KonfirmasiAkun";
 import { getAbsenCycleInfo, normalizeBulanTahun, normalizeDateStr } from "../lib/absenPeriod";
 import { toLocalYmd } from "../lib/dateLocal";
-import { ongkirPengantarTersimpan } from "../lib/sewa";
+import { bagianOngkirTersimpan, ongkirPengantarTersimpan } from "../lib/sewa";
 import { toInt, rupiah, formatRibuanInput } from "../lib/format";
 import {
   AKSEN_TILE,
@@ -703,18 +703,9 @@ const Pengaturan: React.FC<Props> = ({
 
           if (Array.isArray(h.rowsSewa)) {
             h.rowsSewa.forEach((r: any) => {
-              if (r.isOngkir === "YA" && r._ongkir && r.diantarOleh && r.diantarOleh.toLowerCase() === emailTrimmed) {
-                const key = bulanTahun;
-                const nominalAsli = toInt(r._ongkir);
-                if (nominalAsli > 0) {
-                    if (r._isNewOngkirSystem) {
-                        const pegawaiNominal = ongkirPengantarTersimpan(r) ?? 0;
-                        ongkirMap.set(key, (ongkirMap.get(key) || 0) + pegawaiNominal);
-                    } else {
-                        ongkirMap.set(key, (ongkirMap.get(key) || 0) + nominalAsli);
-                    }
-                }
-              }
+              // Bagian saya dari ongkir (pengantar / penjemput — dibagi rata bila beda orang)
+              const bagian = bagianOngkirTersimpan(r, emailTrimmed);
+              if (bagian !== null) ongkirMap.set(bulanTahun, (ongkirMap.get(bulanTahun) || 0) + bagian);
             });
           }
 
