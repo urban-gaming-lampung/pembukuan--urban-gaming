@@ -1895,7 +1895,7 @@ export default function TabPegawai({ history = [], isOwner = false }: { history?
       {/* POPUP FOTO BUKTI */}
       {photoPopup && typeof document !== "undefined" && createPortal(
         <div className="fixed inset-0 z-[400] flex items-center justify-center p-4 font-sans">
-          <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={() => setPhotoPopup(null)} />
+          <div className="absolute inset-0 bg-black/75" onClick={() => setPhotoPopup(null)} />
           <div className="relative w-full max-w-sm apple-sheet rounded-sheet border border-white/50 dark:border-white/[0.12] overflow-hidden shadow-float ring-1 ring-edge animate-in zoom-in-95 duration-200 flex flex-col max-h-[85vh]">
             <button
               type="button"

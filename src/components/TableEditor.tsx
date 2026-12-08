@@ -1546,7 +1546,7 @@ export default function TableEditor<T extends AnyRow>(props: {
                       const isCollapsedEmpty = !expanded && !hasData;
 
                       const cardClass = `flex flex-col rounded-tile ring-1 overflow-hidden transition duration-200 ${
-                        payInvalid ? "ring-negative/50 bg-negative/[0.06] backdrop-blur-xl" :
+                        payInvalid ? "ring-negative/50 bg-negative/[0.08]" :
                         locked ? `${AKSEN_TILE.purple.bg} ring-edge` :
                         isCollapsedEmpty ? "apple-tile ring-edge opacity-80" :
                         "apple-tile ring-edge"

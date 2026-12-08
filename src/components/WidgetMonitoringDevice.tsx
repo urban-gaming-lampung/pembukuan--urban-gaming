@@ -2032,7 +2032,7 @@ const WidgetMonitoringDevice: React.FC<WidgetMonitoringDeviceProps> = ({ isOwner
       {/* PDF Loader Modal */}
       {isGeneratingPdf && createPortal(
         <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4" role="dialog" aria-modal="true">
-          <div className={`absolute inset-0 bg-black/50 backdrop-blur-sm ${MOTION.backdrop}`} />
+          <div className={`absolute inset-0 bg-black/45 ${MOTION.backdrop}`} />
           <div className={`relative z-10 flex w-full max-w-sm flex-col items-center rounded-sheet apple-sheet border border-white/50 dark:border-white/[0.12] p-6 text-center shadow-float ring-1 ring-edge sm:p-8 ${MOTION.dialog}`}>
             {/* PDF Icon */}
             <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-tile bg-tint/10 text-tint">

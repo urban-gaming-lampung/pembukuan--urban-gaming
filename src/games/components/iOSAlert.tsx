@@ -30,14 +30,14 @@ export default function IOSAlert({
 
   return (
     <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4">
-      {/* Backdrop: dim 40% + blur */}
+      {/* Backdrop: scrim redup ringan tanpa blur ganda */}
       <div
-        className="absolute inset-0 bg-black/40 backdrop-blur-[8px] transition-opacity duration-300 animate-in fade-in"
+        className="absolute inset-0 bg-black/50 transition-opacity duration-300 animate-in fade-in"
         onClick={onCancel}
       />
 
       {/* Alert Dialog Box */}
-      <div className="relative w-full max-w-[270px] bg-white/90 dark:bg-[#1E1E1E]/90 backdrop-blur-2xl rounded-2xl flex flex-col overflow-hidden text-center shadow-2xl border border-zinc-200/20 dark:border-zinc-800/30 animate-in zoom-in-95 duration-200">
+      <div className="relative w-full max-w-[270px] bg-white/95 dark:bg-[#1E1E1E]/95 rounded-2xl flex flex-col overflow-hidden text-center shadow-2xl border border-zinc-200/20 dark:border-zinc-800/30 animate-in zoom-in-95 duration-200">
         <button
           type="button"
           onClick={onCancel}

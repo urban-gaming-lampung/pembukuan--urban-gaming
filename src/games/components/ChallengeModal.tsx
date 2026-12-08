@@ -178,9 +178,9 @@ export default function ChallengeModal({ isOpen, onClose }: ChallengeModalProps)
 
   return (
     <div className="fixed inset-0 z-[999] flex items-end md:items-center justify-center font-sans p-0 md:p-4" style={{ paddingBottom: 0 }}>
-      {/* Backdrop with dim & blur */}
+      {/* Backdrop redup ringan tanpa GPU blur ganda agar sistem di belakang tetap tampak live & zoom mulus */}
       <div
-        className="absolute inset-0 bg-black/60 backdrop-blur-md transition-opacity duration-300 animate-in fade-in"
+        className="absolute inset-0 bg-black/65 transition-opacity duration-300 animate-in fade-in"
         onClick={handleBackdropClick}
       />
 
@@ -188,7 +188,7 @@ export default function ChallengeModal({ isOpen, onClose }: ChallengeModalProps)
       <div
         ref={modalRef}
         tabIndex={-1}
-        className={`relative z-10 flex w-full max-w-[470px] flex-col rounded-none md:rounded-[24px] border-t md:border border-zinc-200/80 bg-white/95 dark:bg-[#1C1C1E]/95 dark:border-zinc-800/80 shadow-2xl backdrop-blur-2xl transition-all duration-300 transform translate-y-0 overflow-hidden animate-in slide-in-from-bottom duration-300 focus:outline-none pb-safe ${
+        className={`relative z-10 flex w-full max-w-[470px] flex-col rounded-none md:rounded-[24px] border-t md:border border-zinc-200/80 bg-white dark:bg-[#1C1C1E] dark:border-zinc-800/80 shadow-2xl transition-all duration-300 transform translate-y-0 overflow-hidden animate-in slide-in-from-bottom duration-300 focus:outline-none pb-safe ${
           activeGame === 'striker' && modalState !== 'MENU'
             ? 'h-[90vh] max-h-[90vh] md:h-[90vh] md:max-h-[90vh]'
             : 'h-[100dvh] max-h-[100dvh] md:h-[95vh] md:max-h-[95vh]'

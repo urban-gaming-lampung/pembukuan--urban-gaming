@@ -393,7 +393,7 @@ const PdfExporter = forwardRef<PdfExporterHandle, Props>(function PdfExporter(
         typeof document !== "undefined" &&
         createPortal(
           <div className="fixed inset-0 z-[9999] flex items-center justify-center p-6" role="dialog" aria-modal="true">
-            <div className={`absolute inset-0 bg-black/45 dark:bg-black/75 backdrop-blur-[8px] ${MOTION.backdrop}`} />
+            <div className={`absolute inset-0 bg-black/45 dark:bg-black/70 ${MOTION.backdrop}`} />
             <div
               className={`relative z-10 w-full max-w-[300px] apple-sheet rounded-sheet p-6 shadow-float border border-white/65 dark:border-white/[0.14] ring-1 ring-black/10 dark:ring-white/10 flex flex-col items-center text-center gap-3 ${MOTION.dialog}`}
             >

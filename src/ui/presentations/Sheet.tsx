@@ -88,37 +88,80 @@ export const Sheet: React.FC<{
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
 
-  // iOS 27: tarik gagang / kepala lembar ke bawah untuk menutup (HP & tablet)
-  const [tarik, setTarikMentah] = useState(0);
+  // iOS 27: tarik gagang / kepala lembar ke bawah untuk menutup (HP & tablet) — manipulasi DOM langsung di rAF tanpa re-render per-piksel
+  const backdropRef = useRef<HTMLDivElement>(null);
   const awal = useRef<{ y: number; t: number } | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
-  const setTarik = (v: number) => {
-    setTarikMentah(v);
-    if (!mundur) setProgresTarik(v > 0 ? v / Math.max(240, panelRef.current?.offsetHeight || 600) : 0);
-  };
+  const panelHeightRef = useRef(600);
+  const tarikRef = useRef(0);
+  const rafTarikRef = useRef<number | null>(null);
   const [tarikTutup, setTarikTutup] = useState(0);
+
+  const resetDomTarik = () => {
+    if (rafTarikRef.current !== null) {
+      cancelAnimationFrame(rafTarikRef.current);
+      rafTarikRef.current = null;
+    }
+    tarikRef.current = 0;
+    if (panelRef.current) {
+      panelRef.current.style.transition = "";
+      panelRef.current.style.willChange = "";
+      if (!mundur) panelRef.current.style.transform = "";
+    }
+    if (backdropRef.current) backdropRef.current.style.opacity = "";
+  };
+
   useEffect(() => {
     if (open) {
-      setTarikMentah(0);
+      resetDomTarik();
       setTarikTutup(0);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  useEffect(() => {
+    return () => {
+      if (rafTarikRef.current !== null) cancelAnimationFrame(rafTarikRef.current);
+    };
+  }, []);
+
+  const jadwalkanTarik = (v: number) => {
+    tarikRef.current = v;
+    if (rafTarikRef.current !== null) return;
+    rafTarikRef.current = requestAnimationFrame(() => {
+      rafTarikRef.current = null;
+      const y = tarikRef.current;
+      if (panelRef.current) {
+        panelRef.current.style.transition = "none";
+        panelRef.current.style.willChange = "transform";
+        panelRef.current.style.transform = y ? `translate3d(0, ${y}px, 0)` : "";
+      }
+      if (backdropRef.current) {
+        backdropRef.current.style.opacity = y ? String(Math.max(0, 1 - y / 400)) : "";
+      }
+      if (!mundur) setProgresTarik(y > 0 ? y / panelHeightRef.current : 0);
+    });
+  };
+
   const selesaiTarik = (dy: number, v: number) => {
+    resetDomTarik();
     if (dy > 120 || (dy > 40 && v > 0.6)) {
       setTarikTutup(dy);
-      setTarikMentah(0);
       onClose();
-    } else setTarik(0);
+    } else if (!mundur) {
+      setProgresTarik(0);
+    }
   };
   const mulaiTarik = (e: React.PointerEvent) => {
     if (e.pointerType === "mouse" || (e.target as HTMLElement).closest("button,a,input,select,textarea")) return;
     awal.current = { y: e.clientY, t: performance.now() };
+    panelHeightRef.current = Math.max(240, panelRef.current?.offsetHeight || 600);
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
   };
   const geserTarik = (e: React.PointerEvent) => {
     if (!awal.current) return;
     const dy = e.clientY - awal.current.y;
-    setTarik(dy > 0 ? dy : dy / 6);
+    jadwalkanTarik(dy > 0 ? dy : dy / 6);
   };
   const lepasTarik = (e: React.PointerEvent) => {
     if (!awal.current) return;
@@ -134,7 +177,12 @@ export const Sheet: React.FC<{
     ? {}
     : {
         onTouchStart: (e: React.TouchEvent<HTMLDivElement>) => {
-          sentuh.current = e.currentTarget.scrollTop <= 0 ? { y: e.touches[0].clientY, t: performance.now(), aktif: false } : null;
+          if (e.currentTarget.scrollTop <= 0) {
+            panelHeightRef.current = Math.max(240, panelRef.current?.offsetHeight || 600);
+            sentuh.current = { y: e.touches[0].clientY, t: performance.now(), aktif: false };
+          } else {
+            sentuh.current = null;
+          }
         },
         onTouchMove: (e: React.TouchEvent<HTMLDivElement>) => {
           const s0 = sentuh.current;
@@ -145,7 +193,7 @@ export const Sheet: React.FC<{
             return;
           }
           if (dy > 6) s0.aktif = true;
-          if (s0.aktif) setTarik(Math.max(0, dy));
+          if (s0.aktif) jadwalkanTarik(Math.max(0, dy));
         },
         onTouchEnd: (e: React.TouchEvent<HTMLDivElement>) => {
           const s0 = sentuh.current;
@@ -195,11 +243,11 @@ export const Sheet: React.FC<{
       aria-modal={keluar ? undefined : "true"}
     >
       <div
+        ref={backdropRef}
         className={cx(
           "absolute inset-0 bg-black/30 dark:bg-black/45 sm:bg-black/35 sm:dark:bg-black/60 desk:bg-black/20 dark:desk:bg-black/45",
           keluar ? "ios-anim-backdrop-keluar" : MOTION.backdrop
         )}
-        style={tarik ? { opacity: Math.max(0, 1 - tarik / 400) } : undefined}
         onClick={onClose}
         aria-hidden
       />
@@ -219,11 +267,9 @@ export const Sheet: React.FC<{
         style={
           keluar
             ? ({ ["--tarik-awal" as any]: `${tarikTutup}px` } as React.CSSProperties)
-            : tarik
-              ? { transform: `translateY(${tarik}px)`, transition: "none" }
-              : mundur
-                ? { transform: "scale(0.94) translateY(-6px)", transformOrigin: "50% 0", filter: "brightness(0.82)" }
-                : undefined
+            : mundur
+              ? { transform: "scale(0.94) translateY(-6px)", transformOrigin: "50% 0", filter: "brightness(0.82)" }
+              : undefined
         }
       >
         <div className="flex touch-none justify-center pt-2.5 pb-1 sm:hidden" aria-hidden {...tarikProps}>

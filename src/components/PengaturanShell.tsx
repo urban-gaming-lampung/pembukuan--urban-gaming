@@ -62,19 +62,27 @@ function useCari<K extends string>(grup: ItemMenu<K>[][], q: string) {
 function ShellHp<K extends string>({ grup, tab, setTab, judul, isi, akunKey, akun, onClose, mulaiDiDetail, keluar }: Props<K>) {
   const [detail, setDetail] = useState(!!mulaiDiDetail);
   const [q, setQ] = useState("");
-  const [gulir, setGulir] = useState(0);
-  const [tarikY, setTarikYMentah] = useState(0);
+  const [headerAktif, setHeaderAktif] = useState(false);
   const [tarikTutup, setTarikTutup] = useState(0);
   const [masukSelesai, setMasukSelesai] = useState(false);
   const lembarRef = useRef<HTMLDivElement>(null);
-  const setTarikY = (v: number) => {
-    setTarikYMentah(v);
-    setProgresTarik(v > 0 ? v / Math.max(240, lembarRef.current?.offsetHeight || 700) : 0);
-  };
-  const [geserX, setGeserX] = useState(0);
+  const rootPaneRef = useRef<HTMLDivElement>(null);
+  const detailPaneRef = useRef<HTMLDivElement>(null);
+  const sheetHeightRef = useRef(700);
+  const tarikYRef = useRef(0);
+  const geserXRef = useRef(0);
+  const rafTarikRef = useRef<number | null>(null);
+  const rafGeserRef = useRef<number | null>(null);
   const awalY = useRef<number | null>(null);
   const awalX = useRef<{ x: number; w: number } | null>(null);
   const daftar = useCari(grup, q);
+
+  useEffect(() => {
+    return () => {
+      if (rafTarikRef.current !== null) cancelAnimationFrame(rafTarikRef.current);
+      if (rafGeserRef.current !== null) cancelAnimationFrame(rafGeserRef.current);
+    };
+  }, []);
 
   const buka = (m: ItemMenu<K>) => {
     if (m.aksi) return m.aksi();
@@ -82,48 +90,96 @@ function ShellHp<K extends string>({ grup, tab, setTab, judul, isi, akunKey, aku
     setDetail(true);
   };
 
-  // Tarik lembar ke bawah dari gagang / bilah atas → tutup
+  // Tarik lembar ke bawah dari gagang / bilah atas → tutup (manipulasi DOM langsung di rAF tanpa re-render per-piksel)
   const mulaiTarik = (e: React.PointerEvent) => {
     if (e.pointerType === "mouse" || (e.target as HTMLElement).closest("button")) return;
     awalY.current = e.clientY;
+    tarikYRef.current = 0;
+    sheetHeightRef.current = Math.max(240, lembarRef.current?.offsetHeight || 700);
+    if (lembarRef.current) {
+      lembarRef.current.style.transition = "none";
+      lembarRef.current.style.willChange = "transform";
+    }
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
   };
   const tarik = (e: React.PointerEvent) => {
     if (awalY.current === null) return;
-    const dy = e.clientY - awalY.current;
-    setTarikY(dy > 0 ? dy : 0);
+    const dy = Math.max(0, e.clientY - awalY.current);
+    tarikYRef.current = dy;
+    if (rafTarikRef.current !== null) return;
+    rafTarikRef.current = requestAnimationFrame(() => {
+      rafTarikRef.current = null;
+      const v = tarikYRef.current;
+      if (lembarRef.current) lembarRef.current.style.transform = v ? `translate3d(0, ${v}px, 0)` : "";
+      setProgresTarik(v > 0 ? v / sheetHeightRef.current : 0);
+    });
   };
   const lepasTarik = () => {
     if (awalY.current === null) return;
     awalY.current = null;
-    if (tarikY > 120) {
-      setTarikTutup(tarikY);
-      setTarikYMentah(0);
+    if (rafTarikRef.current !== null) {
+      cancelAnimationFrame(rafTarikRef.current);
+      rafTarikRef.current = null;
+    }
+    const dy = tarikYRef.current;
+    tarikYRef.current = 0;
+    if (lembarRef.current) {
+      lembarRef.current.style.transition = "";
+      lembarRef.current.style.willChange = "";
+    }
+    if (dy > 120) {
+      setTarikTutup(dy);
+      if (lembarRef.current) lembarRef.current.style.transform = "";
       onClose();
-    } else setTarikY(0);
+    } else {
+      if (lembarRef.current) lembarRef.current.style.transform = "";
+      setProgresTarik(0);
+    }
   };
 
-  // Geser dari tepi kiri halaman detail → kembali
+  // Geser dari tepi kiri halaman detail → kembali (rAF langsung tanpa setState per-piksel)
   const mulaiGeser = (e: React.PointerEvent) => {
     if (e.pointerType === "mouse") return;
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     if (e.clientX - r.left > 24) return;
     awalX.current = { x: e.clientX, w: r.width };
+    geserXRef.current = 0;
+    if (rootPaneRef.current) rootPaneRef.current.style.transition = "none";
+    if (detailPaneRef.current) detailPaneRef.current.style.transition = "none";
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
   };
   const geser = (e: React.PointerEvent) => {
     if (!awalX.current) return;
-    setGeserX(Math.max(0, e.clientX - awalX.current.x));
+    geserXRef.current = Math.max(0, e.clientX - awalX.current.x);
+    if (rafGeserRef.current !== null) return;
+    rafGeserRef.current = requestAnimationFrame(() => {
+      rafGeserRef.current = null;
+      const gx = geserXRef.current;
+      if (detailPaneRef.current) detailPaneRef.current.style.transform = `translate3d(${gx}px, 0, 0)`;
+      if (rootPaneRef.current) rootPaneRef.current.style.transform = `translate3d(${-30 + gx / 4}%, 0, 0)`;
+    });
   };
   const lepasGeser = () => {
     if (!awalX.current) return;
     const lebar = awalX.current.w;
     awalX.current = null;
-    if (geserX > lebar / 3) setDetail(false);
-    setGeserX(0);
+    if (rafGeserRef.current !== null) {
+      cancelAnimationFrame(rafGeserRef.current);
+      rafGeserRef.current = null;
+    }
+    const gx = geserXRef.current;
+    geserXRef.current = 0;
+    if (rootPaneRef.current) rootPaneRef.current.style.transition = "";
+    if (detailPaneRef.current) detailPaneRef.current.style.transition = "";
+    if (gx > lebar / 3) {
+      setDetail(false);
+    } else {
+      if (detailPaneRef.current) detailPaneRef.current.style.transform = "translate3d(0, 0, 0)";
+      if (rootPaneRef.current) rootPaneRef.current.style.transform = "translate3d(-30%, 0, 0)";
+    }
   };
 
-  const animasi = geserX || tarikY ? "" : "transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]";
+  const animasi = "transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]";
 
   return (
     <div
@@ -135,16 +191,17 @@ function ShellHp<K extends string>({ grup, tab, setTab, judul, isi, akunKey, aku
       onAnimationEnd={(e) => {
         if (e.target === e.currentTarget && !keluar) setMasukSelesai(true);
       }}
-      style={keluar ? ({ ["--tarik-awal" as any]: `${tarikTutup}px` } as React.CSSProperties) : { transform: tarikY ? `translateY(${tarikY}px)` : undefined }}
+      style={keluar ? ({ ["--tarik-awal" as any]: `${tarikTutup}px` } as React.CSSProperties) : undefined}
     >
       {/* Halaman akar */}
       <div
+        ref={rootPaneRef}
         className={cx("absolute inset-0 flex flex-col", animasi)}
-        style={{ transform: detail ? `translateX(${geserX ? -30 + (geserX / 4) : -30}%)` : "translateX(0)" }}
+        style={{ transform: detail ? "translate3d(-30%, 0, 0)" : "translate3d(0, 0, 0)" }}
         aria-hidden={detail}
       >
         <header
-          className={cx("relative shrink-0 touch-none border-b px-4 pb-2 pt-2 transition-colors", gulir > 40 ? "apple-bar border-sep" : "border-transparent")}
+          className={cx("relative shrink-0 touch-none border-b px-4 pb-2 pt-2 transition-colors", headerAktif ? "apple-bar border-sep" : "border-transparent")}
           onPointerDown={mulaiTarik}
           onPointerMove={tarik}
           onPointerUp={lepasTarik}
@@ -153,13 +210,19 @@ function ShellHp<K extends string>({ grup, tab, setTab, judul, isi, akunKey, aku
           <div className="mx-auto mb-1.5 h-[5px] w-9 rounded-full bg-label-3/50" aria-hidden />
           <div className="grid h-8 grid-cols-[1fr_auto_1fr] items-center">
             <span />
-            <h2 className={cx("text-headline text-label transition-opacity", gulir > 40 ? "opacity-100" : "opacity-0")}>Pengaturan</h2>
+            <h2 className={cx("text-headline text-label transition-opacity", headerAktif ? "opacity-100" : "opacity-0")}>Pengaturan</h2>
             <button type="button" onClick={onClose} className="justify-self-end text-callout font-semibold text-tint active:opacity-60">
               Selesai
             </button>
           </div>
         </header>
-        <div className="flex-1 overflow-y-auto overscroll-contain px-4 pb-[max(24px,env(safe-area-inset-bottom))]" onScroll={(e) => setGulir((e.target as HTMLElement).scrollTop)}>
+        <div
+          className="flex-1 overflow-y-auto overscroll-contain px-4 pb-[max(24px,env(safe-area-inset-bottom))]"
+          onScroll={(e) => {
+            const aktif = (e.currentTarget as HTMLElement).scrollTop > 40;
+            setHeaderAktif((prev) => (prev === aktif ? prev : aktif));
+          }}
+        >
           <h1 className="px-1 pb-2 pt-1 text-title1 text-label">Pengaturan</h1>
           <SearchField value={q} onChange={setQ} placeholder="Cari pengaturan" className="mb-4" />
           {!q && (
@@ -196,8 +259,9 @@ function ShellHp<K extends string>({ grup, tab, setTab, judul, isi, akunKey, aku
 
       {/* Halaman detail (didorong dari kanan) */}
       <div
+        ref={detailPaneRef}
         className={cx("absolute inset-0 flex flex-col apple-sheet-grouped shadow-[-8px_0_24px_rgba(0,0,0,0.18)]", animasi)}
-        style={{ transform: detail ? `translateX(${geserX}px)` : "translateX(100%)" }}
+        style={{ transform: detail ? "translate3d(0, 0, 0)" : "translate3d(100%, 0, 0)" }}
         aria-hidden={!detail}
         onPointerDown={mulaiGeser}
         onPointerMove={geser}
@@ -305,7 +369,7 @@ function ShellMac<K extends string>({ grup, tab, setTab, judul, isi, akunKey, ak
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  });
+  }, [semua, tab, riwayat]);
 
   const baris = (aktif: boolean) =>
     cx(

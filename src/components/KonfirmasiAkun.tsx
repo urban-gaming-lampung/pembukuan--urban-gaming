@@ -62,7 +62,7 @@ export default function KonfirmasiAkun({
 
   return createPortal(
     <div className="fixed inset-0 z-[999] flex items-center justify-center p-6 font-sans" role="dialog" aria-modal="true">
-      <div className={`absolute inset-0 bg-black/40 dark:bg-black/70 backdrop-blur-[8px] ${MOTION.backdrop}`} onClick={() => !busy && onBatal()} />
+      <div className={`absolute inset-0 bg-black/40 dark:bg-black/65 ${MOTION.backdrop}`} onClick={() => !busy && onBatal()} />
       <form
         onSubmit={kirim}
         className={`relative w-full max-w-[320px] overflow-hidden rounded-sheet apple-sheet p-3.5 shadow-float border border-white/65 dark:border-white/[0.14] ring-1 ring-black/10 dark:ring-white/10 ${MOTION.dialog}`}

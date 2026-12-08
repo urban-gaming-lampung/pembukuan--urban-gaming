@@ -955,7 +955,7 @@ const POSModal = React.memo(function POSModal({ open, onClose, isSuperAdminOrOwn
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); handleEditClick(p); }}
-              className="hit-44 absolute right-1.5 top-1.5 z-10 flex h-7 w-7 items-center justify-center rounded-full bg-surface/85 text-label-2 shadow-card ring-1 ring-edge backdrop-blur-md transition hover:text-label active:scale-90 desk:h-6 desk:w-6"
+              className="hit-44 absolute right-1.5 top-1.5 z-10 flex h-7 w-7 items-center justify-center rounded-full bg-surface/95 text-label-2 shadow-card ring-1 ring-edge transition hover:text-label active:scale-90 desk:h-6 desk:w-6"
               title="Edit produk"
               aria-label={`Edit ${p.name}`}
             >

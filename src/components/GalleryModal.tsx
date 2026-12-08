@@ -481,7 +481,7 @@ export default function GalleryModal({
           <span className="text-caption2">{item.mediaType === "video" ? "Video" : "Gagal memuat"}</span>
         </div>
         {item.mediaType === "video" && (
-          <span className="absolute bottom-1.5 left-1.5 flex h-5 items-center gap-0.5 rounded-full bg-black/55 px-1.5 text-caption2 font-semibold text-white backdrop-blur-md">
+          <span className="absolute bottom-1.5 left-1.5 flex h-5 items-center gap-0.5 rounded-full bg-black/70 px-1.5 text-caption2 font-semibold text-white">
             <Play className="h-2.5 w-2.5 fill-white" />
           </span>
         )}
@@ -758,7 +758,7 @@ export default function GalleryModal({
   /* ═════════ HP & tablet (iOS Photos) ═════════ */
   return createPortal(
     <div className="fixed inset-0 z-[100] flex items-center justify-center font-sans md:p-4 lg:p-6" role="dialog" aria-modal="true" aria-label="Galeri">
-      <div className={cx("absolute inset-0 bg-black/45 backdrop-blur-md dark:bg-black/75", MOTION.backdrop)} onClick={onClose} aria-hidden />
+      <div className={cx("absolute inset-0 bg-black/45 dark:bg-black/70", MOTION.backdrop)} onClick={onClose} aria-hidden />
       <div className={cx("relative z-10 flex h-full w-full flex-col overflow-hidden apple-canvas shadow-float md:h-[min(92vh,880px)] md:max-w-5xl md:rounded-[34px] md:ring-1 md:ring-edge", MOTION.sheet)}>
         <header className="relative z-20 box-content flex h-[52px] shrink-0 items-center justify-between border-b border-sep px-2 pt-[env(safe-area-inset-top)] apple-bar">
           <Button variant="plain" size="md" onClick={onClose} className="text-tint">Tutup</Button>

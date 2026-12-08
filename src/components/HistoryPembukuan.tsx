@@ -115,7 +115,7 @@ const HistoryPembukuan = React.memo(function HistoryPembukuan({ items, onEdit, o
   const thStyle = "apple-bar px-2.5 py-2.5 desk:py-1.5 desk:px-2 text-caption2 uppercase tracking-[0.05em] font-semibold text-label-2 border-b border-sep text-left sticky top-0 z-10 whitespace-nowrap";
   const thAksiStyle = `${thStyle} sticky right-0 z-[20] border-l border-sep text-center`;
   const tdStyle = "px-2.5 py-2.5 desk:py-1 desk:px-2 text-footnote font-medium text-label border-b border-sep align-middle whitespace-nowrap tabular-nums";
-  const tdAksiStyle = "px-2.5 py-2.5 desk:py-1 desk:px-2 text-center sticky right-0 bg-surface/90 backdrop-blur-md group-hover:bg-fill transition-colors duration-150 border-b border-l border-sep align-middle z-[5]";
+  const tdAksiStyle = "px-2.5 py-2.5 desk:py-1 desk:px-2 text-center sticky right-0 bg-surface/95 group-hover:bg-fill transition-colors duration-150 border-b border-l border-sep align-middle z-[5]";
   const trHover = "hover:bg-fill/45 transition-colors duration-150 group";
 
   // --- HANDLERS FOR POPUPS ---
@@ -396,7 +396,7 @@ const HistoryPembukuan = React.memo(function HistoryPembukuan({ items, onEdit, o
       {activeAction && typeof document !== "undefined" && createPortal(
         <div className="fixed inset-0 z-[1000] flex items-end sm:items-center justify-center p-4 sm:p-6 font-sans">
           <div
-            className="absolute inset-0 bg-black/50 backdrop-blur-[4px] transition duration-300"
+            className="absolute inset-0 bg-black/45 transition-opacity duration-200"
             onClick={() => setActiveAction(null)}
           />
 

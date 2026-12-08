@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect, useRef } from "react";
+import React, { Suspense, lazy, useMemo, useState, useEffect, useRef } from "react";
 import { buatCekLewatGaji } from "../lib/ongkirBayar";
 import { OngkirSayaCard } from "./OngkirBayar";
 import { getAplikasiWa, isAndroid, setAplikasiWa, type AplikasiWa } from "../lib/wa";
@@ -6,8 +6,8 @@ import { gajiBersih } from "../lib/gajiBuku";
 import { KartuIkuKaryawan } from "./KesejahteraanGaji";
 import { KelolaNotifikasiPegawai, useNotifikasiHp } from "./common/NotifikasiHp";
 import { createPortal } from "react-dom";
-import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from "recharts";
 import { collection, addDoc, deleteDoc, onSnapshot, query, doc, updateDoc, where } from "firebase/firestore";
+const PengaturanGajiChart = lazy(() => import("./PengaturanGajiChart"));
 import { db } from "../lib/firebase";
 import {
   Settings,
@@ -61,7 +61,6 @@ import {
   AKSEN_TILE,
   AlertDialog,
   Button,
-  ChartTip,
   EmptyState,
   Footnote,
   IconBadge,
@@ -74,6 +73,7 @@ import {
   Pill,
   SectionHeader,
   SelectField,
+  Spinner,
   PickerRow,
   Stepper,
   PopUpButton,
@@ -595,12 +595,11 @@ const Pengaturan: React.FC<Props> = ({
   const [editingAsistenId, setEditingAsistenId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (isOwner) {
-      const q = query(collection(db, "owner_assistants"));
-      const unsub = onSnapshot(q, (snap) => setAssistants(snap.docs.map(d => ({ id: d.id, ...d.data() }))));
-      return () => unsub();
-    }
-  }, [isOwner]);
+    if (!(open && isOwner)) return;
+    const q = query(collection(db, "owner_assistants"));
+    const unsub = onSnapshot(q, (snap) => setAssistants(snap.docs.map(d => ({ id: d.id, ...d.data() }))));
+    return () => unsub();
+  }, [open, isOwner]);
 
   const handleAddAsisten = async () => {
     if (!formAsisten.nama_pengeluaran.trim()) return;
@@ -1193,50 +1192,16 @@ const Pengaturan: React.FC<Props> = ({
 
                 return (
                   <div className="flex flex-col items-center">
-                    {/* Pie Chart (Total All Months) */}
-                    <div className="w-full max-w-[280px] h-[220px] mx-auto relative mb-6">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <PieChart>
-                          <Pie
-                            data={[
-                              { name: "Pokok", value: totalPokok, color: "#34C759" },
-                              { name: "Tambahan", value: totalBonus, color: "#0088FF" },
-                              { name: "Total Ongkir", value: totalOngkir, color: "#CB30E0" },
-                              { name: "Pengurangan", value: totalPotongan, color: "#FF383C" }
-                            ].filter((d) => d.value > 0)}
-                            innerRadius={60} outerRadius={85} paddingAngle={4}
-                            dataKey="value" stroke="none"
-                          >
-                            {[
-                              { name: "Pokok", value: totalPokok, color: "#34C759" },
-                              { name: "Tambahan", value: totalBonus, color: "#0088FF" },
-                              { name: "Total Ongkir", value: totalOngkir, color: "#CB30E0" },
-                              { name: "Pengurangan", value: totalPotongan, color: "#FF383C" }
-                            ].filter((d) => d.value > 0).map((e, i) => <Cell key={i} fill={e.color} />)}
-                          </Pie>
-                          <Tooltip
-                            content={({ active, payload }: any) =>
-                              active && payload?.length ? (
-                                <ChartTip
-                                  title={payload[0].name}
-                                  rows={[
-                                    {
-                                      color: payload[0].payload?.color,
-                                      label: "Nominal",
-                                      value: rupiah(Number(payload[0].value || 0)),
-                                    },
-                                  ]}
-                                />
-                              ) : null
-                            }
-                          />
-                        </PieChart>
-                      </ResponsiveContainer>
-                      <div className="absolute inset-0 flex items-center justify-center pointer-events-none flex-col mt-1">
-                        <span className="text-caption2 text-label-2 font-bold uppercase tracking-widest text-center">Total<br />Sepanjang Waktu</span>
-                        <span className="text-headline font-bold tabular-nums text-positive">{rupiah(totalDiterima)}</span>
-                      </div>
-                    </div>
+                    {/* Pie Chart (Total All Months — dimuat lazy agar Pengaturan tidak menarik chunk recharts 398 KB) */}
+                    <Suspense fallback={<div className="w-full max-w-[280px] h-[220px] mx-auto mb-6 flex items-center justify-center"><Spinner size="sm" /></div>}>
+                      <PengaturanGajiChart
+                        totalPokok={totalPokok}
+                        totalBonus={totalBonus}
+                        totalOngkir={totalOngkir}
+                        totalPotongan={totalPotongan}
+                        totalDiterima={totalDiterima}
+                      />
+                    </Suspense>
 
                     {/* List Monthly Salary Records */}
                     <div className="w-full space-y-2.5 pt-4 border-t border-sep">
@@ -1370,7 +1335,7 @@ const Pengaturan: React.FC<Props> = ({
                   onClick={() => runOrAlert(() => onThemeChange?.("light"))}
                 >
                   <div className="w-20 h-[130px] rounded-card bg-gradient-to-br from-[#3CD3FE] to-[#0088FF] p-1 shadow-card border border-edge">
-                    <div className="w-full h-full rounded-tile bg-white/45 flex flex-col p-2 gap-2 backdrop-blur-md">
+                    <div className="w-full h-full rounded-tile bg-white/55 flex flex-col p-2 gap-2">
                       <div className="w-full h-4 bg-white shadow-sm rounded-md border border-black/5" />
                       <div className="w-full h-6 bg-white/80 shadow-sm rounded-md flex items-center justify-center text-[10px] font-bold text-tint border border-black/5">09.41</div>
                     </div>
@@ -1389,7 +1354,7 @@ const Pengaturan: React.FC<Props> = ({
                   onClick={() => runOrAlert(() => onThemeChange?.("dark"))}
                 >
                   <div className="w-20 h-[130px] rounded-card bg-gradient-to-br from-[#0091FF] via-[#1C3B8B] to-[#090D1F] p-1 shadow-card border border-edge">
-                    <div className="w-full h-full rounded-tile bg-black/45 flex flex-col p-2 gap-2 backdrop-blur-md border border-white/10">
+                    <div className="w-full h-full rounded-tile bg-black/55 flex flex-col p-2 gap-2 border border-white/10">
                       <div className="w-full h-4 bg-white/20 shadow-sm rounded-md" />
                       <div className="w-full h-6 bg-white/15 shadow-sm rounded-md flex items-center justify-center text-[10px] font-bold text-white/90">09.41</div>
                     </div>
@@ -2337,4 +2302,4 @@ const PilihanAplikasiWa = () => {
   );
 };
 
-export default Pengaturan;
+export default React.memo(Pengaturan);

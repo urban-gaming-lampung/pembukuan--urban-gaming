@@ -230,6 +230,10 @@ export default function App() {
   useEffect(() => {
     if (openPOS) setPosMounted(true);
   }, [openPOS]);
+  const [settingsMounted, setSettingsMounted] = useState(false);
+  useEffect(() => {
+    if (openSettings) setSettingsMounted(true);
+  }, [openSettings]);
   // Pre-warm modul jsPDF & snapshot analitik saat data wajib sudah terisi agar ketuk Export PDF langsung membuka Web Share API tanpa jeda
   useEffect(() => {
     if (activeTab === "USAHA RENTAL" && mandatoryFilled) {
@@ -243,10 +247,16 @@ export default function App() {
   );
   // Saran isi cepat No. WA penyewa dari riwayat sewa (nama penyewa -> WA terakhir)
   const waPenyewaTerakhir = useMemo(() => petaWaPenyewa(history), [history]);
-  // Referensi prop stabil agar React.memo pada tabel rincian & POSModal tidak gugur tiap ketikan
+  // Referensi prop stabil agar React.memo pada tabel rincian, POSModal & Pengaturan tidak gugur tiap ketikan
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const blankSewaStable = useMemo(() => newBlankSewa(), []);
   const closePOS = useCallback(() => setOpenPOS(false), [setOpenPOS]);
+  const closeSettings = useCallback(() => setOpenSettings(false), [setOpenSettings]);
+  const openEditHarian = useCallback(() => setOpenEditRincian("harian"), [setOpenEditRincian]);
+  const openEditJajanan = useCallback(() => setOpenEditRincian("jajanan"), [setOpenEditRincian]);
+  const openEditJasaAks = useCallback(() => setOpenEditRincian("jasaAks"), [setOpenEditRincian]);
+  const openEditSewa = useCallback(() => setOpenEditRincian("sewa"), [setOpenEditRincian]);
+  const triggerRestoreClick = useCallback(() => restoreInputRef.current?.click(), [restoreInputRef]);
   const deferredHistory = useDeferredValue(filteredHistory);
 
   // ===== NAVIGASI SATU LAPIS (lihat src/lib/navigasi.ts) =====
@@ -722,10 +732,10 @@ export default function App() {
 
           <input ref={restoreInputRef} type="file" accept="application/json" className="hidden" onChange={(e) => onPickRestoreFile(e.target.files?.[0] ?? null)} />
           
-          {openSettings && (
+          {settingsMounted && (
             <Suspense fallback={null}>
               <Pengaturan
-                open={openSettings} onClose={() => setOpenSettings(false)}
+                open={openSettings} onClose={closeSettings}
                 isOwner={isSuperAdminOrOwner}
                 hargaHarian={hargaHarian} hargaJajanan={hargaJajanan} hargaJasaAks={hargaJasaAks} hargaSewa={hargaSewa}
                 ongkirConfig={ongkirConfig} setOngkirConfig={handleUpdateOngkirConfig}
@@ -733,14 +743,14 @@ export default function App() {
                 themeMode={themeMode} onThemeChange={handleUpdateThemeMode}
                 tableMode={tableMode} onTableModeChange={handleUpdateTableMode}
                 kualitasGambar={kualitasGambar} onKualitasGambarChange={handleUpdateKualitasGambar}
-                onBackupData={doBackup} onRestoreData={() => restoreInputRef.current?.click()} 
+                onBackupData={doBackup} onRestoreData={triggerRestoreClick}
                 onBackupDrive={handleBackupDrive} onRestoreDrive={handleRestoreDrive}
                 onExportCSV={exportCSV} onResetSetting={resetSetting}
                 onLogout={handleLogout}
-                onOpenEditHarian={() => setOpenEditRincian("harian")}
-                onOpenEditJajanan={() => setOpenEditRincian("jajanan")}
-                onOpenEditJasaAks={() => setOpenEditRincian("jasaAks")}
-                onOpenEditSewa={() => setOpenEditRincian("sewa")}
+                onOpenEditHarian={openEditHarian}
+                onOpenEditJajanan={openEditJajanan}
+                onOpenEditJasaAks={openEditJasaAks}
+                onOpenEditSewa={openEditSewa}
                 rincianVisibility={rincianVisibility}
                 onRincianVisibilityChange={handleUpdateRincianVisibility}
                 userEmail={user?.email}
@@ -748,7 +758,7 @@ export default function App() {
                 onProfilePicChange={handleProfilePicChange}
                 customBgDark={customBgDark || undefined}
                 customBgDarkLand={customBgDarkLand || undefined}
-                onBgDarkChange={(url, ori) => handleBgDarkChange(url, ori)}
+                onBgDarkChange={handleBgDarkChange}
                 userProfileColor={userProfileColor}
                 onProfileColorChange={handleUpdateProfileColor}
                 history={history}

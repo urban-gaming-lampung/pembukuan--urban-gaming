@@ -446,7 +446,7 @@ export default function MediaFormSheet({
                       </div>
                     )}
                     {mediaType === "video" && (
-                      <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded-full bg-black/70 text-white text-[9px] font-semibold backdrop-blur-md">
+                      <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded-full bg-black/75 text-white text-[9px] font-semibold">
                         VIDEO
                       </span>
                     )}

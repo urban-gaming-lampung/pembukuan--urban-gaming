@@ -74,7 +74,7 @@ export const AlertDialog: React.FC<{
   return createPortal(
     <div className={cx("fixed inset-0 flex items-center justify-center p-6", zClassName)} role="alertdialog" aria-modal="true">
       <div
-        className={cx("absolute inset-0 bg-black/35 dark:bg-black/70 backdrop-blur-[6px]", MOTION.backdrop)}
+        className={cx("absolute inset-0 bg-black/35 dark:bg-black/65", MOTION.backdrop)}
         onClick={dismissible ? onClose : undefined}
         aria-hidden
       />

@@ -169,9 +169,9 @@ export default function MediaPreviewModal({
       aria-modal="true"
       aria-label={`Pratinjau Story ${item.title}`}
     >
-      {/* Backdrop Apple iOS 27 */}
+      {/* Backdrop Apple iOS 27 — scrim redup ringan tanpa GPU blur layar penuh agar zoom & pratinjau mulus */}
       <div
-        className={cx("absolute inset-0 bg-black/65 dark:bg-black/80 backdrop-blur-xl", MOTION.backdrop)}
+        className={cx("absolute inset-0 bg-black/75 dark:bg-black/85", MOTION.backdrop)}
         onClick={onClose}
         aria-hidden
       />

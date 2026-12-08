@@ -62,7 +62,7 @@ export const ImagePreviewModal: React.FC<{
       aria-modal="true"
     >
       <div
-        className={cx("absolute inset-0 bg-black/55 dark:bg-black/80 backdrop-blur-[10px]", MOTION.backdrop)}
+        className={cx("absolute inset-0 bg-black/55 dark:bg-black/75", MOTION.backdrop)}
         onClick={onClose}
         aria-hidden
       />
