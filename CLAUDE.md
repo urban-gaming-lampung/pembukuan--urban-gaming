@@ -16,6 +16,23 @@ Aplikasi pembukuan rental PS & usaha jualan URBAN Gaming (Vite + React + TypeScr
 - Stok & penjualan POS: `src/lib/stokJualan.ts`, `src/lib/posSales.ts`, `src/lib/barangJualan.ts`.
 - Tukar tambah: `src/lib/tukarTambah.ts`. Uang yang berpindah di nota = `bayarNota(s)` (= `total` − `nilaiTukar`, bisa minus = URBAN bayar ke pembeli); `total` tetap omzet; nilai tukar dihitung sebagai belanja stok pada tanggal nota (bukan `owner_expenses`).
 
+## Performa & Modern Web Guidance (v4.6.6)
+Panduan web modern tersedia di `.agents/skills/modern-web-guidance/SKILL.md` (`npx -y modern-web-guidance@latest search/retrieve`). Setiap pola web modern **wajib** diselaraskan dengan `src/ui/DESIGN.md` dan lulus `node scripts/cek-desain.mjs` (dilarang `<select>` mentah, warna hex/ukuran px arbitrer, `transition-all`, atau `font-black`).
+
+### Aturan performa yang sudah aktif (jangan di-regresi)
+- **Isolasi render & prop stabil:** `RincianHarian`, `RincianJajanan`, `RincianJasaAksesoris`, `RincianSewa`, `RincianPengeluaran`, `RincianSetoran`, `HistoryPembukuan`, `RingkasanPembukuan`, `RekapPemasukan`, `Filter`, `LiveCursors`, dan `POSModal` dibungkus `React.memo`. Jangan kirim prop objek/callback inline baru di `App.tsx` (pakai `blankHarian`/`blankJajanan`/`blankJasaAks`/`blankSewaStable`, `closePOS`, `editHistoryItem`, `deleteHistoryItem` stabil; `HistoryPembukuan` memakai `useDeferredValue(filteredHistory)`).
+- **Realtime Firestore & timer:**
+  - `src/hooks/usePresence.ts`: pisahkan lifecycle mount/unmount (`deleteDoc`) dari pindah tab (`setDoc(..., { merge: true })`), jeda heartbeat 30 dtk saat `document.hidden`, dan abaikan perubahan `lastActive` agar tidak memicu re-render `App`.
+  - `src/hooks/useAppController.ts`: jangan masukkan `posBaselineLoaded` ke dependency `onSnapshot` `products`/`games`/`app_version` (pakai `posBaselineLoadedRef`); timer 15 dtk `unverifiedRentals` hanya memanggil `setState` jika daftar unit benar-benar berubah; `useGameConfig(Boolean(user))` hanya aktif setelah login.
+  - `src/components/POSModal.tsx`: 3 listener `onSnapshot` (`products`, `games`, `_promos_`) aktif hanya saat `open === true`, sementara cache katalog & keranjang tetap tersimpan di state saat ditutup.
+  - `src/components/LiveCursors.tsx`: pakai `ResizeObserver` + diff koordinat + GPU `translate3d` (jangan kembalikan polling 100 ms atau transisi `top`/`left`).
+- **Proteksi `undefined` Firestore (WAJIB DIPERTAHANKAN):** `src/lib/firebase.ts` memakai `getFirestore(app)` tanpa `ignoreUndefinedProperties: true`. Jangan mengganti `JSON.parse(JSON.stringify(...))` pada payload tulis Firestore (`useAppController.ts`, `bookingSewa.ts`, `posPembukuan.ts`, `posSales.ts`) dengan `structuredClone()`, karena `structuredClone` mempertahankan key `undefined` yang membuat `setDoc`/`tx.set`/`tx.update` gagal. `structuredClone` hanya untuk clone state UI lokal (mis. `EditRincian.tsx`).
+- **Code-splitting & Web Share API:** Sub-tab `PageOwner.tsx` (`TabPegawai`, `HalamanRekrutmen`, `AnalitikUsaha`, `AnalitikRental`, `AnalitikKeseluruhan`, `InputTransaksi`) serta `AdminNotes`, `GeminiReportGenerator`, `DendaTelatSheet`, dan `pdfReportBuilder.ts` dimuat secara lazy. `pdfReportBuilder` tetap di-prewarm bareng `jsPDF` di `PdfExporter.preload()` agar Web Share API tetap 0 ms dalam *user gesture*.
+- **CSS, tema & GPU mobile:**
+  - `index.html`: `<meta name="color-scheme">` + inline script anti-FOUC (`urban_theme_mode`, disinkronkan di `useAppController.ts`); font pixel `Press Start 2P` dimuat on-demand di `ChallengeModal.tsx`.
+  - `src/index.css`: mobile `<640px` mematikan `backdrop-filter` `.apple-sheet`/`.apple-sheet-grouped` di iOS & Android (`html[data-android]`), desktop memakai `scrollbar-gutter: stable`, modal/dialog memakai `overscroll-behavior: contain`, dan daftar panjang di bawah *fold* memakai `.cv-auto-card`/`.cv-auto-row` (`content-visibility: auto` + `contain-intrinsic-size` + fallback `@supports`).
+- **Aset, loop & input:** Thumbnail servis di `src/lib/servisThumbnails.ts` memakai `.webp` (49 KB total); tambah `loading="lazy" decoding="async"` untuk `<img>` di bawah *fold* (kecuali template cetak `html2canvas` di `WidgetMonitoringDevice.tsx` yang wajib eager); pakai `scheduler.yield()` + fallback pada loop berat `html2canvas`; pertahankan lookup `Set` O(N) di `TabPegawai.tsx` dan guard IME (`!e.nativeEvent.isComposing && e.keyCode !== 229`) pada handler `Enter`.
+
 ## Alur rilis
 Setiap perubahan kode: `npx tsc --noEmit -p .` → `npm run build` (menaikkan `src/version.json`) → commit → push ke `main`.
 Perubahan data produksi Firestore hanya dengan persetujuan pemilik.
