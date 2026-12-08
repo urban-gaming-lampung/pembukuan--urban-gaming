@@ -675,4 +675,4 @@ const RincianSewa: React.FC<{
   );
 };
 
-export default RincianSewa;
+export default React.memo(RincianSewa);

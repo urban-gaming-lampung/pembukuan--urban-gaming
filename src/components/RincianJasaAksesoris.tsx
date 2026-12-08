@@ -339,4 +339,4 @@ const RincianJasaAksesoris: React.FC<{
   );
 };
 
-export default RincianJasaAksesoris;
+export default React.memo(RincianJasaAksesoris);

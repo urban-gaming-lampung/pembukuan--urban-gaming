@@ -90,4 +90,4 @@ const RekapPemasukan: React.FC<RekapPemasukanProps> = ({
   );
 };
 
-export default RekapPemasukan;
+export default React.memo(RekapPemasukan);

@@ -1,18 +1,13 @@
-import React, { useMemo, useState, useEffect } from "react";
+import React, { Suspense, lazy, useMemo, useState, useEffect } from "react";
 import { AlertCircle, Activity, ChevronRight, ClipboardEdit, History, Terminal } from "lucide-react";
 import { doc, setDoc, onSnapshot, query, collection, updateDoc, orderBy } from "firebase/firestore";
 import { db } from "../lib/firebase";
 import { HistoryItem, RowSewa } from "../lib/types";
 import { rupiah, formatDateShort, toInt } from "../lib/format";
-import { Amount, Button, Card, ChartTip, EmptyState, Eyebrow, konfirmasi, MOTION, Notice, notify, Pill, Sheet, SubTabs, ToolbarSlot, useDesktopMac, useInspector } from "../ui";
-import TabPegawai from "./TabPegawai";
-import HalamanRekrutmen from "./HalamanRekrutmen";
-import AnalitikUsaha from "./AnalitikUsaha";
-import InputTransaksi from "./InputTransaksi";
+import { Amount, Button, Card, ChartTip, EmptyState, Eyebrow, konfirmasi, MOTION, Notice, notify, Pill, Sheet, Spinner, SubTabs, ToolbarSlot, useDesktopMac, useInspector } from "../ui";
 import Filter from "./Filter";
 import { DaftarLog, DaftarRequest } from "./RequestLog";
-import AnalitikKeseluruhan from "./AnalitikKeseluruhan";
-import AnalitikRental, { type RekomendasiRental } from "./AnalitikRental";
+import type { RekomendasiRental } from "./AnalitikRental";
 import { bisnisOf, catatLogPembukuan, JenisTransaksi, pemasukanRental, pengeluaranAdminRental, periodRange, ringkasPembukuan, saringPeriode, useTransaksiOwner } from "../lib/keuangan";
 import { fmtWaktu, isLamaPilihSendiri, labelLamaBooking, mulaiBooking, simpanBooking, ubahBooking } from "../lib/bookingSewa";
 import { formatWa } from "../lib/wa";
@@ -21,6 +16,19 @@ import { dpBookingBaris, isDpBooking, isPelunasanSewa, jenisUnit, ongkirBaris, t
 import { sinkronNotaKePembukuan } from "../lib/posPembukuan";
 import { ResponsiveContainer, Tooltip, Cell, PieChart, Pie } from "recharts";
 import { toLocalYmd } from "../lib/dateLocal";
+
+const TabPegawai = lazy(() => import("./TabPegawai"));
+const HalamanRekrutmen = lazy(() => import("./HalamanRekrutmen"));
+const AnalitikUsaha = lazy(() => import("./AnalitikUsaha"));
+const InputTransaksi = lazy(() => import("./InputTransaksi"));
+const AnalitikKeseluruhan = lazy(() => import("./AnalitikKeseluruhan"));
+const AnalitikRental = lazy(() => import("./AnalitikRental"));
+
+const OWNER_TAB_FALLBACK = (
+  <div className="flex items-center justify-center py-14">
+    <Spinner size="md" />
+  </div>
+);
 
 /** Bagian halaman owner yang ditampilkan (dipilih dari tab bar › Analitik / Lainnya). */
 export type BagianOwner = "ANALITIK" | "TRANSAKSI" | "PEGAWAI" | "REKRUTMEN" | "REQUEST" | "LOG";
@@ -1056,18 +1064,20 @@ const PageOwner: React.FC<PageOwnerProps> = ({
     <div className={`space-y-4 sm:space-y-6 ${MOTION.panel}`}>
       {/* Lainnya › Transaksi: pengeluaran & pemasukan owner */}
       {bagian === "TRANSAKSI" && (
-        <InputTransaksi
-          jenis={transaksiSubTab}
-          onJenisChange={setTransaksiSubTab}
-          items={transaksiSubTab === "PENGELUARAN" ? ownerExpenses : ownerIncomes}
-          itemsPeriode={transaksiSubTab === "PENGELUARAN" ? filteredOwnerExpenses : filteredOwnerIncomes}
-          periode={
-            <Filter
-              mode={filterMode} setMode={setFilterMode} month={filterMonth} setMonth={setFilterMonth}
-              rangeStart={rangeStart} setRangeStart={setRangeStart} rangeEnd={rangeEnd} setRangeEnd={setRangeEnd}
-            />
-          }
-        />
+        <Suspense fallback={OWNER_TAB_FALLBACK}>
+          <InputTransaksi
+            jenis={transaksiSubTab}
+            onJenisChange={setTransaksiSubTab}
+            items={transaksiSubTab === "PENGELUARAN" ? ownerExpenses : ownerIncomes}
+            itemsPeriode={transaksiSubTab === "PENGELUARAN" ? filteredOwnerExpenses : filteredOwnerIncomes}
+            periode={
+              <Filter
+                mode={filterMode} setMode={setFilterMode} month={filterMonth} setMonth={setFilterMonth}
+                rangeStart={rangeStart} setRangeStart={setRangeStart} rangeEnd={rangeEnd} setRangeEnd={setRangeEnd}
+              />
+            }
+          />
+        </Suspense>
       )}
 
       {bagian === "ANALITIK" && (
@@ -1075,58 +1085,62 @@ const PageOwner: React.FC<PageOwnerProps> = ({
           {/* Desktop: segmented di toolbar (Periode menyusul di sebelahnya) */}
           {mac ? <ToolbarSlot><div className="order-1">{segmenAnalitik}</div></ToolbarSlot> : segmenAnalitik}
 
-          {analitikSubTab === "KESELURUHAN" ? (
-            <AnalitikKeseluruhan
-              mode={filterMode} setMode={setFilterMode} month={filterMonth} setMonth={setFilterMonth}
-              rangeStart={rangeStart} setRangeStart={setRangeStart} rangeEnd={rangeEnd} setRangeEnd={setRangeEnd}
-              filteredHistory={filteredHistory}
-              pengeluaran={filteredOwnerExpenses}
-              pemasukan={filteredOwnerIncomes}
-            />
-          ) : analitikSubTab === "USAHA" ? (
-            <AnalitikUsaha
-              mode={filterMode} setMode={setFilterMode} month={filterMonth} setMonth={setFilterMonth}
-              rangeStart={rangeStart} setRangeStart={setRangeStart} rangeEnd={rangeEnd} setRangeEnd={setRangeEnd}
-              pengeluaran={pengeluaranOwnerUsaha}
-              pemasukan={pemasukanOwnerUsaha}
-            />
-          ) : (
-            <>
-              <AnalitikRental
+          <Suspense fallback={OWNER_TAB_FALLBACK}>
+            {analitikSubTab === "KESELURUHAN" ? (
+              <AnalitikKeseluruhan
                 mode={filterMode} setMode={setFilterMode} month={filterMonth} setMonth={setFilterMonth}
                 rangeStart={rangeStart} setRangeStart={setRangeStart} rangeEnd={rangeEnd} setRangeEnd={setRangeEnd}
                 filteredHistory={filteredHistory}
-                masuk={totalPemasukanBulanIni}
-                keluar={totalPengeluaranBulanIni}
-                keluarAdmin={keluarAdminRental}
-                keluarOwner={keluarOwnerRental}
-                pemasukanKategori={incomeChartData}
-                pengeluaranKategori={expenseChartData}
-                tunai={totalCashFiltered}
-                transfer={totalTransferFiltered}
-                utilisasi={occupancyData}
-                unitLaris={topUnitsData}
-                jamRamai={peakHoursData}
-                rekomendasi={aiInsights}
-                onBukaPemasukan={(k) => { setSelectedIncomeCategory(k || null); setShowIncomeModal(true); }}
-                onBukaPengeluaran={(k) => { setSelectedCategory(k || null); setShowAnalitikModal(true); }}
+                pengeluaran={filteredOwnerExpenses}
+                pemasukan={filteredOwnerIncomes}
               />
+            ) : analitikSubTab === "USAHA" ? (
+              <AnalitikUsaha
+                mode={filterMode} setMode={setFilterMode} month={filterMonth} setMonth={setFilterMonth}
+                rangeStart={rangeStart} setRangeStart={setRangeStart} rangeEnd={rangeEnd} setRangeEnd={setRangeEnd}
+                pengeluaran={pengeluaranOwnerUsaha}
+                pemasukan={pemasukanOwnerUsaha}
+              />
+            ) : (
+              <>
+                <AnalitikRental
+                  mode={filterMode} setMode={setFilterMode} month={filterMonth} setMonth={setFilterMonth}
+                  rangeStart={rangeStart} setRangeStart={setRangeStart} rangeEnd={rangeEnd} setRangeEnd={setRangeEnd}
+                  filteredHistory={filteredHistory}
+                  masuk={totalPemasukanBulanIni}
+                  keluar={totalPengeluaranBulanIni}
+                  keluarAdmin={keluarAdminRental}
+                  keluarOwner={keluarOwnerRental}
+                  pemasukanKategori={incomeChartData}
+                  pengeluaranKategori={expenseChartData}
+                  tunai={totalCashFiltered}
+                  transfer={totalTransferFiltered}
+                  utilisasi={occupancyData}
+                  unitLaris={topUnitsData}
+                  jamRamai={peakHoursData}
+                  rekomendasi={aiInsights}
+                  onBukaPemasukan={(k) => { setSelectedIncomeCategory(k || null); setShowIncomeModal(true); }}
+                  onBukaPengeluaran={(k) => { setSelectedCategory(k || null); setShowAnalitikModal(true); }}
+                />
 
-              {/* Riwayat pembukuan ada di Pembukuan › Riwayat (tidak digandakan di Analitik) */}
-              <div className="flex justify-center">
-                <Button variant="gray" size="md" icon={<History />} onClick={() => window.dispatchEvent(new CustomEvent("urban:buka-riwayat-pembukuan"))}>
-                  Buka riwayat pembukuan
-                </Button>
-              </div>
-            </>
-          )}
+                {/* Riwayat pembukuan ada di Pembukuan › Riwayat (tidak digandakan di Analitik) */}
+                <div className="flex justify-center">
+                  <Button variant="gray" size="md" icon={<History />} onClick={() => window.dispatchEvent(new CustomEvent("urban:buka-riwayat-pembukuan"))}>
+                    Buka riwayat pembukuan
+                  </Button>
+                </div>
+              </>
+            )}
+          </Suspense>
         </div>
       )}
 
       {/* Lainnya › Rekrutmen */}
       {bagian === "REKRUTMEN" && (
         <div className="space-y-4 sm:space-y-6">
-          <HalamanRekrutmen onBukaPegawai={onBukaPegawai} />
+          <Suspense fallback={OWNER_TAB_FALLBACK}>
+            <HalamanRekrutmen onBukaPegawai={onBukaPegawai} />
+          </Suspense>
         </div>
       )}
 
@@ -1135,7 +1149,9 @@ const PageOwner: React.FC<PageOwnerProps> = ({
         <div className="space-y-4 sm:space-y-6">
           {bagian === "PEGAWAI" ? (
             <div className="animate-in fade-in duration-200">
-              <TabPegawai history={history} isOwner={true} />
+              <Suspense fallback={OWNER_TAB_FALLBACK}>
+                <TabPegawai history={history} isOwner={true} />
+              </Suspense>
             </div>
           ) : bagian === "LOG" ? (
             <DaftarLog logs={logs} loading={loadingLogs} />

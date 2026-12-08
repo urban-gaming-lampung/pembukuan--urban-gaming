@@ -712,19 +712,55 @@ html[data-lapisan-tarik] #urban-app { transition: none !important; }
 
 @keyframes iosSidebarMasuk { from { transform: translateX(-100%); } to { transform: translateX(0); } }
 
-/* iOS HP: lembar padat tanpa blur (blur di atas lapisan yang bergerak = berat); animasi hanya transform/opacity */
+/* iOS & Android HP: lembar padat tanpa blur (blur di atas lapisan yang bergerak = berat); animasi hanya transform/opacity */
 @media (max-width: 639px) {
   html[data-platform="ios"] .apple-sheet,
-  html[data-platform="ios"] .apple-sheet-grouped {
+  html[data-platform="ios"] .apple-sheet-grouped,
+  html[data-android] .apple-sheet,
+  html[data-android] .apple-sheet-grouped {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
     contain: layout paint;
   }
-  html[data-platform="ios"].dark .apple-sheet { background-color: rgb(28, 28, 30); }
-  html[data-platform="ios"].dark .apple-sheet-grouped { background-color: rgb(18, 18, 20); }
-  html[data-platform="ios"]:not(.dark) .apple-sheet { background-color: rgb(255, 255, 255); }
-  html[data-platform="ios"]:not(.dark) .apple-sheet-grouped { background-color: rgb(242, 242, 247); }
+  html[data-platform="ios"].dark .apple-sheet,
+  html[data-android].dark .apple-sheet { background-color: rgb(28, 28, 30); }
+  html[data-platform="ios"].dark .apple-sheet-grouped,
+  html[data-android].dark .apple-sheet-grouped { background-color: rgb(18, 18, 20); }
+  html[data-platform="ios"]:not(.dark) .apple-sheet,
+  html[data-android]:not(.dark) .apple-sheet { background-color: rgb(255, 255, 255); }
+  html[data-platform="ios"]:not(.dark) .apple-sheet-grouped,
+  html[data-android]:not(.dark) .apple-sheet-grouped { background-color: rgb(242, 242, 247); }
 }
+
+/* Desktop: jaga lebar gutter scrollbar stabil agar modal scroll-lock tidak menggeser layout horizontal */
+@media (min-width: 768px) and (hover: hover) {
+  html {
+    scrollbar-gutter: stable;
+  }
+}
+
+/* Modern Web Guidance: tunda render & isolasi reflow untuk item/kartu panjang di bawah fold */
+.cv-auto-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 280px;
+}
+.cv-auto-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 64px;
+}
+@supports not (content-visibility: auto) {
+  .cv-auto-card,
+  .cv-auto-row {
+    contain: layout style paint;
+  }
+}
+
+/* Mencegah scroll chaining pada modal & dialog peringatan */
+[role="alertdialog"],
+[role="dialog"] {
+  overscroll-behavior: contain;
+}
+
 /* Tab bar & header melayang di lapisan GPU sendiri: tidak berkedip saat lapisan dilepas */
 .urban-lapis-gpu { transform: translate3d(0, 0, 0); backface-visibility: hidden; }
 /* Halaman baru masuk halus (hanya opacity — tidak mengganggu elemen fixed) */

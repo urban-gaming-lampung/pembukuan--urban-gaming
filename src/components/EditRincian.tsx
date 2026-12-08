@@ -41,7 +41,9 @@ const EditRincian: React.FC<EditRincianProps> = ({
   // Sync data & Reset state
   useEffect(() => {
     if (isOpen) {
-      baselineRef.current = JSON.parse(JSON.stringify(initialData));
+      baselineRef.current = typeof structuredClone === "function"
+        ? structuredClone(initialData)
+        : JSON.parse(JSON.stringify(initialData));
       setItems(baselineRef.current);
       setSearch("");
       setSaveErr("");

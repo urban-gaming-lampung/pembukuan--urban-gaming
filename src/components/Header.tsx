@@ -403,7 +403,7 @@ export default function Header({
                   }`}
                 >
                   {userProfilePic ? (
-                    <img src={userProfilePic} alt="Profile" className="w-full h-full object-cover" />
+                    <img src={userProfilePic} alt="Profile" className="w-full h-full object-cover" decoding="async" />
                   ) : (
                     <User className={scrolled ? "w-4 h-4 text-label-2" : "w-6 h-6 text-label-2"} />
                   )}

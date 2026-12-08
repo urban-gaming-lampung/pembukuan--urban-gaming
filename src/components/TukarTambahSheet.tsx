@@ -40,7 +40,7 @@ export const KartuTukarTambah: React.FC<{
       <div className="mt-2 divide-y divide-sep">
         {daftar.map((t) => (
           <button key={t.key} type="button" onClick={() => onUbah(t.key)} className="w-full min-h-[44px] flex items-center gap-3 py-2.5 first:pt-0.5 text-left active:opacity-60">
-            <img src={t.fotoBarang} alt="" className="w-11 h-11 rounded-control object-cover bg-fill shrink-0" />
+            <img src={t.fotoBarang} alt="" className="w-11 h-11 rounded-control object-cover bg-fill shrink-0" loading="lazy" decoding="async" />
             <div className="min-w-0 flex-1">
               <div className="text-subhead font-semibold text-label leading-snug truncate">{t.nama}</div>
               <div className="text-caption text-label-2 font-mono truncate">SN {t.sn}</div>
@@ -83,7 +83,7 @@ const FotoTile: React.FC<{ label: string; value: string; onChange: (url: string)
       className={`relative aspect-[4/3] rounded-tile overflow-hidden flex flex-col items-center justify-center gap-1 active:opacity-70 bg-fill ${value ? "" : "border-[1.5px] border-dashed border-sep"}`}>
       {value ? (
         <>
-          <img src={value} alt={label} className="absolute inset-0 w-full h-full object-cover" />
+          <img src={value} alt={label} className="absolute inset-0 w-full h-full object-cover" loading="lazy" decoding="async" />
           <span className="absolute left-1.5 bottom-1.5 rounded-full bg-black/60 px-2 py-0.5 text-caption2 font-semibold text-white">{label} · Ganti</span>
         </>
       ) : busy ? (

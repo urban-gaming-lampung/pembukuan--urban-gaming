@@ -1,10 +1,10 @@
-import downgradePs3Img from "../assets/servis/downgrade-ps3.jpg";
-import downgradePs4Img from "../assets/servis/downgrade-ps4.jpg";
-import henPs3Img from "../assets/servis/hen-ps3.jpg";
-import henPs4Img from "../assets/servis/hen-ps4.png";
-import servisUmumImg from "../assets/servis/servis-umum.png";
-import stikPs3Img from "../assets/servis/servis-stik-ps3.png";
-import stikPs4Img from "../assets/servis/servis-stik-ps4.png";
+import downgradePs3Img from "../assets/servis/downgrade-ps3.webp";
+import downgradePs4Img from "../assets/servis/downgrade-ps4.webp";
+import henPs3Img from "../assets/servis/hen-ps3.webp";
+import henPs4Img from "../assets/servis/hen-ps4.webp";
+import servisUmumImg from "../assets/servis/servis-umum.webp";
+import stikPs3Img from "../assets/servis/servis-stik-ps3.webp";
+import stikPs4Img from "../assets/servis/servis-stik-ps4.webp";
 
 /**
  * Menentukan URL thumbnail produk kasir (SSOT).

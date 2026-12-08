@@ -252,6 +252,8 @@ export const NotaPosSheet: React.FC<Props> = ({ open, saleId, noNota, initialSal
                             src={b.url}
                             alt={b.label}
                             className="h-12 w-12 shrink-0 rounded-field object-cover ring-1 ring-edge"
+                            loading="lazy"
+                            decoding="async"
                           />
                           <div className="min-w-0">
                             <div className="truncate text-subhead font-semibold text-label">{b.label}</div>

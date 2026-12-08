@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { memo, useEffect } from "react";
 import { rpShort, rupiah } from "../lib/format";
 import { Amount, Eyebrow, LineItem, LineList, MARK, usePlatform } from "../ui";
 
@@ -84,4 +84,4 @@ export function RingkasanPembukuan(p: {
   );
 }
 
-export default RingkasanPembukuan;
+export default memo(RingkasanPembukuan);

@@ -202,7 +202,7 @@ const DialogTanya: React.FC<{ d: ItemDialog }> = ({ d }) => {
         placeholder={d.placeholder}
         onChange={(e) => setNilai(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && !kosong) {
+          if (e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229 && !kosong) {
             e.preventDefault();
             d.selesai(nilai);
           }

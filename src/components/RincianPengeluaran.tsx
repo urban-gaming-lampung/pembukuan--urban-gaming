@@ -16,7 +16,7 @@ interface Props {
 
 const BLANK_PENGELUARAN = { ket: "", harga: "", bayar: "", buktiTransfer: "" };
 
-export default function RincianPengeluaran({
+const RincianPengeluaran = React.memo(function RincianPengeluaran({
   rows,
   setRows,
   isMobileTable,
@@ -141,4 +141,6 @@ export default function RincianPengeluaran({
       slotBawahTable={ongkirCardSummary}
     />
   );
-}
+});
+
+export default RincianPengeluaran;

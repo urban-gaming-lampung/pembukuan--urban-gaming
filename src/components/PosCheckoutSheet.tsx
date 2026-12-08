@@ -1182,7 +1182,7 @@ const PosCheckoutSheet: React.FC<Props> = ({
                                 value={draftHarga}
                                 onChange={(e) => setDraftHarga(ribuan(e.target.value))}
                                 onKeyDown={(e) => {
-                                  if (e.key === "Enter") simpanHarga(l);
+                                  if (e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229) simpanHarga(l);
                                   if (e.key === "Escape") setEditHarga(null);
                                 }}
                                 className="flex-1 min-w-0 bg-transparent text-[16px] sm:text-subhead font-semibold tabular-nums text-label focus:outline-none"

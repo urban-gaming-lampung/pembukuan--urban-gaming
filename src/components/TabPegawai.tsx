@@ -644,6 +644,14 @@ export default function TabPegawai({ history = [], isOwner = false }: { history?
     const penaltyMap = new Map(); // key: `email_MM/YY`, value: count of missed checkouts * penalty
     const todayNorm = normalizeDateStr(toLocalYmd());
 
+    // Pre-indeks absensi pulang O(N) untuk menghindari nested logAbsensi.find O(N^2)
+    const pulangSet = new Set<string>();
+    logAbsensi.forEach((o) => {
+      if (o.jenisAbsen === "Pulang" && o.email && o.tanggal) {
+        pulangSet.add(`${o.email.toLowerCase().trim()}|${normalizeDateStr(o.tanggal)}`);
+      }
+    });
+
     logAbsensi.forEach(l => {
         if (l.jenisAbsen === "Masuk" && l.email && l.tanggal) {
              const em = l.email.toLowerCase().trim();
@@ -653,7 +661,7 @@ export default function TabPegawai({ history = [], isOwner = false }: { history?
              // Jangan kenakan denda tidak absen pulang jika tanggalnya adalah hari ini (shift masih berjalan)
              if (normLogTgl >= todayNorm) return;
 
-             const sameDayPulang = logAbsensi.find(o => o.email?.toLowerCase().trim() === em && normalizeDateStr(o.tanggal) === normLogTgl && o.jenisAbsen === "Pulang");
+             const sameDayPulang = pulangSet.has(`${em}|${normLogTgl}`);
              if (!sameDayPulang) {
                  const empCutoff = getEmployeeCutoff(em);
                  const cycle = getAbsenCycleInfo(l.tanggal, empCutoff);
@@ -1899,7 +1907,7 @@ export default function TabPegawai({ history = [], isOwner = false }: { history?
             </button>
             {typeof photoPopup === "string" ? (
               <>
-                <img src={photoPopup} alt="Bukti Absen" className="w-full object-contain" style={{ maxHeight: '70vh' }} />
+                <img src={photoPopup} alt="Bukti Absen" className="w-full object-contain" style={{ maxHeight: '70vh' }} loading="lazy" decoding="async" />
                 <div className="p-4 text-center bg-surface-2 border-t border-sep shrink-0">
                   <p className="text-subhead font-semibold text-label">Foto Bukti Kehadiran</p>
                   <p className="text-caption text-label-2 mt-0.5">Disimpan secara real-time saat absen</p>
@@ -1919,7 +1927,7 @@ export default function TabPegawai({ history = [], isOwner = false }: { history?
                         <span className="text-caption2 text-label-3 tabular-nums">#{idx + 1}</span>
                       </div>
                       <div className="rounded-field overflow-hidden aspect-[4/3] bg-black">
-                        <img src={it.url} alt={it.label} className="w-full h-full object-cover" />
+                        <img src={it.url} alt={it.label} className="w-full h-full object-cover" loading="lazy" decoding="async" />
                       </div>
                     </div>
                   ))}
@@ -2496,7 +2504,7 @@ const PegawaiCard = ({ pegawai, onSave, onTutupBuku, onUbahGajiPokok, isOwner = 
                                       <div className="mt-2 flex items-center gap-4">
                                          {r.buktiTransfer ? (
                                             <div className="relative group w-fit">
-                                              <img src={r.buktiTransfer} alt="Bukti Transfer" className="h-16 w-16 object-cover rounded-field ring-1 ring-edge shadow-sm" />
+                                              <img src={r.buktiTransfer} alt="Bukti Transfer" className="h-16 w-16 object-cover rounded-field ring-1 ring-edge shadow-sm" loading="lazy" decoding="async" />
                                               <button 
                                                 type="button"
                                                 onClick={() => handleUpdateRecord(r.id, { buktiTransfer: "" })} 

@@ -339,7 +339,7 @@ const SettingSliderRow = ({
             onChange={(e) => setTeks(e.target.value)}
             onBlur={selesaiKetik}
             onKeyDown={(e) => {
-              if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+              if (e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229) (e.target as HTMLInputElement).blur();
               if (e.key === "Escape") { e.stopPropagation(); setTeks(null); }
             }}
             className={`${satuan === "rp" ? "w-[68px]" : "w-9"} bg-transparent text-right text-[16px] outline-none desk:text-body`}
@@ -1058,7 +1058,7 @@ const Pengaturan: React.FC<Props> = ({
                   }}
                 >
                   {userProfilePic ? (
-                    <img src={userProfilePic} alt="Foto profil" className="w-full h-full object-cover" />
+                    <img src={userProfilePic} alt="Foto profil" className="w-full h-full object-cover" loading="lazy" decoding="async" />
                   ) : (
                     <span className="font-bold text-white text-title2 uppercase tracking-wider select-none">
                       {(userEmail?.split("@")[0] || "U").substring(0, 2).toUpperCase()}
@@ -1339,7 +1339,7 @@ const Pengaturan: React.FC<Props> = ({
                                       className="rounded-field overflow-hidden border border-sep shadow-card hover:opacity-90 active:scale-[0.98] transition"
                                       aria-label="Perbesar bukti transfer"
                                     >
-                                      <img src={r.buktiTransfer} alt="Bukti Transfer" className="max-w-[200px] block" />
+                                      <img src={r.buktiTransfer} alt="Bukti Transfer" className="max-w-[200px] block" loading="lazy" decoding="async" />
                                     </button>
                                   </div>
                                 )}

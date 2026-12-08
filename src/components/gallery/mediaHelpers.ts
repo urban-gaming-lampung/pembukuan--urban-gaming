@@ -442,11 +442,20 @@ async function fetchMediaBlob(item: MediaItem): Promise<Blob | null> {
     console.warn("Firebase getBlob failed, falling back to fetch:", err);
   }
 
-  // Method 2: Standard fetch fallback
+  // Method 2: Standard fetch fallback (pakai AbortSignal.timeout modern dengan fallback untuk iOS < 16)
   try {
-    const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), 20000);
-    const response = await fetch(item.mediaUrl, { signal: ctrl.signal }).finally(() => clearTimeout(t));
+    let signal: AbortSignal;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
+      signal = AbortSignal.timeout(20000);
+    } else {
+      const ctrl = new AbortController();
+      timer = setTimeout(() => ctrl.abort(), 20000);
+      signal = ctrl.signal;
+    }
+    const response = await fetch(item.mediaUrl, { signal }).finally(() => {
+      if (timer !== undefined) clearTimeout(timer);
+    });
     if (response.ok) {
       const blob = await response.blob();
       mediaBlobCache.set(item.mediaUrl, blob);

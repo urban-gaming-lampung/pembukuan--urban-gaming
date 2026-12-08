@@ -209,6 +209,11 @@ const WidgetMonitoringDevice: React.FC<WidgetMonitoringDeviceProps> = ({ isOwner
     [devices, pdfTargetIds]
   );
 
+  const sortedDevicesAll = useMemo(
+    () => [...devices].sort((a, b) => a.type.localeCompare(b.type) || a.number - b.number),
+    [devices]
+  );
+
   // Buang pilihan yang unitnya sudah dihapus
   useEffect(() => {
     setSelectedStickerIds((prev) => {
@@ -739,10 +744,20 @@ const WidgetMonitoringDevice: React.FC<WidgetMonitoringDeviceProps> = ({ isOwner
       });
 
       const scale = 3.2; // Optimized 3.2x scale (600 DPI print quality, perfect balance between crispness and performance)
-      
+
+      const yieldToMain = async () => {
+        const s = (window as any).scheduler;
+        if (s && typeof s.yield === "function") {
+          await s.yield();
+        } else {
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        }
+      };
+
       for (let pageIdx = 0; pageIdx < targetPages.length; pageIdx++) {
         setPdfLoadingText(`Merender halaman ${pageIdx + 1} dari ${targetPages.length}...`);
-        
+        await yieldToMain();
+
         const pageEl = document.getElementById(`pdf-page-${pageIdx}`);
         if (!pageEl) {
           console.error(`Elemen halaman pdf-page-${pageIdx} tidak ditemukan!`);
@@ -755,6 +770,8 @@ const WidgetMonitoringDevice: React.FC<WidgetMonitoringDeviceProps> = ({ isOwner
           backgroundColor: "#ffffff",
           logging: false
         });
+
+        await yieldToMain();
 
         // Use JPEG with 92% compression quality instead of PNG to drastically reduce PDF file size and rendering load
         const imgData = canvas.toDataURL("image/jpeg", 0.92);
@@ -1397,10 +1414,8 @@ const WidgetMonitoringDevice: React.FC<WidgetMonitoringDeviceProps> = ({ isOwner
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-sep">
-                          {[...devices]
-                            .sort((a, b) => a.type.localeCompare(b.type) || a.number - b.number)
-                            .map((dev) => (
-                              <tr key={dev.id} className="transition-colors hover:bg-fill/40">
+                          {sortedDevicesAll.map((dev, idx) => (
+                              <tr key={dev.id} className={idx >= 8 ? "transition-colors hover:bg-fill/40 cv-auto-row" : "transition-colors hover:bg-fill/40"}>
                                 <td className="py-3.5 pl-5 pr-2">
                                   <input
                                     type="checkbox"
@@ -1470,10 +1485,8 @@ const WidgetMonitoringDevice: React.FC<WidgetMonitoringDeviceProps> = ({ isOwner
 
                     {/* Mobile Card-Based History (visible on mobile/tablet below md) */}
                     <div className="grid grid-cols-1 gap-3 md:hidden">
-                      {[...devices]
-                        .sort((a, b) => a.type.localeCompare(b.type) || a.number - b.number)
-                        .map((dev) => (
-                          <div key={dev.id} className="flex flex-col gap-3 rounded-tile apple-tile p-4 ring-1 ring-edge">
+                      {sortedDevicesAll.map((dev, idx) => (
+                          <div key={dev.id} className={`flex flex-col gap-3 rounded-tile apple-tile p-4 ring-1 ring-edge${idx >= 6 ? " cv-auto-row" : ""}`}>
                             <div className="flex items-start justify-between gap-2">
                               <div className="flex items-center gap-2.5">
                                 <input

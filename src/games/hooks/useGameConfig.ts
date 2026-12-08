@@ -9,12 +9,17 @@ import { GameConfig } from '../types';
  * 
  * @returns An object containing the game configuration, loading state, and error.
  */
-export function useGameConfig() {
+export function useGameConfig(enabled = true) {
   const [config, setConfig] = useState<GameConfig | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [loading, setLoading] = useState<boolean>(enabled);
   const [error, setError] = useState<Error | null>(null);
 
   useEffect(() => {
+    if (!enabled) {
+      setConfig(null);
+      setLoading(false);
+      return;
+    }
     const docRef = doc(db, 'data', 'game_config');
 
     const unsubscribe = onSnapshot(
@@ -35,7 +40,7 @@ export function useGameConfig() {
     );
 
     return () => unsubscribe();
-  }, []);
+  }, [enabled]);
 
   return { config, loading, error };
 }

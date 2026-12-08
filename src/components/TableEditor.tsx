@@ -531,7 +531,7 @@ export const UploadTransferProof: React.FC<UploadTransferProofProps> = ({ value,
           aria-label="Lihat bukti transfer"
           className="relative h-9 w-9 rounded-full desk:h-5 desk:w-5 overflow-hidden ring-2 ring-tint active:scale-95 transition cursor-pointer shrink-0 group"
         >
-          <img src={value} alt="Bukti" className="h-full w-full object-cover" />
+          <img src={value} alt="Bukti" className="h-full w-full object-cover" loading="lazy" decoding="async" />
           <span className="absolute inset-0 bg-black/10 group-hover:bg-black/30 flex items-center justify-center transition-colors">
             <Eye size={12} className="text-white opacity-0 group-hover:opacity-100 transition-opacity" />
           </span>

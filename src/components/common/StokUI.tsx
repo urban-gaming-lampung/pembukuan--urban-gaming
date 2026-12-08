@@ -144,7 +144,7 @@ export const StepperStok: React.FC<{
           onChange={(e) => setTeks(e.target.value)}
           onBlur={selesai}
           onKeyDown={(e) => {
-            if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+            if (e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229) (e.target as HTMLInputElement).blur();
             if (e.key === "Escape") setEdit(false);
           }}
           className="w-12 h-11 desk:h-6 desk:w-10 desk:rounded-md desk:text-callout rounded-field text-center text-headline font-bold bg-surface ring-2 ring-tint focus:outline-none text-label tabular-nums"

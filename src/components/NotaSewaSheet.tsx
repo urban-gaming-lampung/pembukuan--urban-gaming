@@ -94,7 +94,7 @@ const NotaSewaSheet: React.FC<{
             value={wa}
             onChange={(e) => setWa(e.target.value)}
             onBlur={simpanWa}
-            onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229) (e.target as HTMLInputElement).blur(); }}
             inputMode="tel"
             autoComplete="off"
             placeholder="Opsional · untuk kirim nota lewat WA"

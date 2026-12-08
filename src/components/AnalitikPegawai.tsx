@@ -1026,6 +1026,8 @@ const AnalitikPegawai: React.FC<Props> = ({ userEmail, history, absenConfig, ong
                       src={active.record.buktiTransfer}
                       alt="Bukti transfer gaji"
                       className="h-12 w-12 rounded-field object-cover bg-fill shrink-0"
+                      loading="lazy"
+                      decoding="async"
                     />
                     <div className="min-w-0 flex-1">
                       <div className="text-subhead font-semibold text-label">Bukti transfer gaji</div>

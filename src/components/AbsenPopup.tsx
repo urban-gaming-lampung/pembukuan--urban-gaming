@@ -438,7 +438,7 @@ const AbsenPopup: React.FC<AbsenPopupProps> = ({ jenisAbsen, isOpen, onClose, on
 
               {foto ? (
                 <div className="relative w-full aspect-[4/3] rounded-field overflow-hidden border-2 border-positive/60 shadow-card">
-                  <img src={foto} alt={`Foto ${item.label}`} className="w-full h-full object-cover" />
+                  <img src={foto} alt={`Foto ${item.label}`} className="w-full h-full object-cover" loading="lazy" decoding="async" />
                   <button
                     type="button"
                     onClick={() => {

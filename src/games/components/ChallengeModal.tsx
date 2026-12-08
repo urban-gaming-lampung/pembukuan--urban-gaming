@@ -57,6 +57,17 @@ export default function ChallengeModal({ isOpen, onClose }: ChallengeModalProps)
   const [alertOpen, setAlertOpen] = useState(false);
   const [selectedGame, setSelectedGame] = useState<GameType | null>(null);
 
+  // Muat font pixel Press Start 2P secara on-demand hanya saat ChallengeModal dibuka (hemat beban font global)
+  useEffect(() => {
+    if (!isOpen || typeof document === "undefined") return;
+    if (document.getElementById("urban-pixel-font")) return;
+    const link = document.createElement("link");
+    link.id = "urban-pixel-font";
+    link.rel = "stylesheet";
+    link.href = "https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap";
+    document.head.appendChild(link);
+  }, [isOpen]);
+
   useEffect(() => {
     if (firestoreConfig) {
       setLocalAttempts(String(firestoreConfig.maxAttempts ?? 10));

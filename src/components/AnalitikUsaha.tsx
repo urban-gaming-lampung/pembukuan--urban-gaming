@@ -863,7 +863,7 @@ const NotaDetailSheet: React.FC<{ sale: PosSale | null; live: PosSale | null; on
               onClick={() => setZoomBukti(true)}
               className="flex w-full items-center gap-3 rounded-card apple-card ring-1 ring-edge shadow-card p-3 text-left transition active:opacity-80"
             >
-              <img src={live.buktiTransfer} alt="Bukti transfer" className="w-14 h-14 rounded-field object-cover bg-fill shrink-0" />
+              <img src={live.buktiTransfer} alt="Bukti transfer" className="w-14 h-14 rounded-field object-cover bg-fill shrink-0" loading="lazy" decoding="async" />
               <div className="flex-1 min-w-0">
                 <div className="text-subhead font-semibold text-label">Bukti transfer</div>
                 <div className="text-caption text-label-2">Ketuk untuk lihat ukuran penuh</div>

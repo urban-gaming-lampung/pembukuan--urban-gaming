@@ -53,7 +53,7 @@ export default function Login({ deactivatedError }: { deactivatedError?: string 
         {/* Logo URBAN (ikon aplikasi) */}
         <div className="mb-5 flex justify-center desk:mb-4">
           <div className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-[22px] bg-black shadow-float ring-1 ring-white/10 desk:h-16 desk:w-16 desk:rounded-[16px]">
-            <img src={logoUrban} alt="URBAN Gaming Lampung" className="h-[78%] w-[78%] object-contain" />
+            <img src={logoUrban} alt="URBAN Gaming Lampung" className="h-[78%] w-[78%] object-contain" decoding="async" {...({ fetchpriority: "high" } as any)} />
           </div>
         </div>
         <h1 className="text-center text-title2 font-bold tracking-tight text-label desk:text-title3">URBAN Gaming Lampung</h1>

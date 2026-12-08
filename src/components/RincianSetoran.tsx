@@ -19,7 +19,7 @@ interface Props {
 
 const BLANK_SETORAN = { ket: "", harga: "", bayar: "" };
 
-export default function RincianSetoran({
+const RincianSetoran = React.memo(function RincianSetoran({
   rows,
   setRows,
   currentDate,
@@ -154,4 +154,6 @@ export default function RincianSetoran({
       ]}
     />
   );
-}
+});
+
+export default RincianSetoran;

@@ -152,4 +152,4 @@ const RincianHarian: React.FC<{
   );
 };
 
-export default RincianHarian;
+export default React.memo(RincianHarian);

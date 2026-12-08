@@ -1,8 +1,8 @@
 import { NotifikasiWajib } from "./components/common/NotifikasiHp";
 import PembukuanTataLetak from "./components/PembukuanTataLetak";
 import RingkasanPembukuan from "./components/RingkasanPembukuan";
-import { useMemo, useState, useEffect, Suspense, lazy } from "react";
-import DendaTelatSheet from "./components/DendaTelatSheet";
+import { useCallback, useDeferredValue, useMemo, useState, useEffect, Suspense, lazy } from "react";
+const DendaTelatSheet = lazy(() => import("./components/DendaTelatSheet"));
 import Header from "./components/Header";
 import Input from "./components/Input";
 import RincianHarian from "./components/RincianHarian";
@@ -15,7 +15,7 @@ import RincianPengeluaran from "./components/RincianPengeluaran";
 import FilterComp from "./components/Filter";
 import HistoryPembukuan from "./components/HistoryPembukuan";
 import Footer from "./components/Footer";
-import GeminiReportGenerator from "./components/GeminiReportGenerator";
+const GeminiReportGenerator = lazy(() => import("./components/GeminiReportGenerator"));
 import Reminder from "./components/Reminder";
 import PdfExporter from "./components/PdfExporter";
 import { sewaItemHint } from "./lib/priceLists";
@@ -36,7 +36,7 @@ import LiveCursors from "./components/LiveCursors";
 import Login from "./components/Login";
 import versionData from "./version.json";
 import ChallengeButton from "./games/components/ChallengeButton";
-import AdminNotes from "./components/AdminNotes";
+const AdminNotes = lazy(() => import("./components/AdminNotes"));
 import {
   Activity,
   AlertCircle,
@@ -243,6 +243,11 @@ export default function App() {
   );
   // Saran isi cepat No. WA penyewa dari riwayat sewa (nama penyewa -> WA terakhir)
   const waPenyewaTerakhir = useMemo(() => petaWaPenyewa(history), [history]);
+  // Referensi prop stabil agar React.memo pada tabel rincian & POSModal tidak gugur tiap ketikan
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const blankSewaStable = useMemo(() => newBlankSewa(), []);
+  const closePOS = useCallback(() => setOpenPOS(false), [setOpenPOS]);
+  const deferredHistory = useDeferredValue(filteredHistory);
 
   // ===== NAVIGASI SATU LAPIS (lihat src/lib/navigasi.ts) =====
   const [halLainnya, setHalLainnya] = useState<HalamanLainnya | null>(null);
@@ -612,17 +617,19 @@ export default function App() {
               />
                 }
                 catatan={
-              <AdminNotes
-                isOwner={isSuperAdminOrOwner}
-                currentUserEmail={user?.email}
-                adminName={user?.email ? user.email.split("@")[0] : "Admin"}
-              />
+              <Suspense fallback={null}>
+                <AdminNotes
+                  isOwner={isSuperAdminOrOwner}
+                  currentUserEmail={user?.email}
+                  adminName={user?.email ? user.email.split("@")[0] : "Admin"}
+                />
+              </Suspense>
                 }
                 tabel={<>
-              {rincianVisibility.harian !== false && <RincianHarian rows={rowsHarian} setRows={setRowsHarian} blank={{ ...blankHarian }} hargaItems={hargaHarian} isMobileTable={isMobileTable} />}
-              {rincianVisibility.jajanan !== false && <RincianJajanan rows={rowsJajanan} setRows={setRowsJajanan} blank={{ ...blankJajanan }} hargaItems={hargaJajanan} isMobileTable={isMobileTable} />}
-              {rincianVisibility.jasaAks !== false && <RincianJasaAksesoris rows={rowsJasaAks} setRows={setRowsJasaAks} blank={{ ...blankJasaAks }} hargaItems={hargaJasaAks} isMobileTable={isMobileTable} barisNota={barisNotaJasa} notaBarang={notaBarangHari} salesNota={salesNotaHari} />}
-              {rincianVisibility.sewa !== false && <RincianSewa rows={rowsSewa} setRows={setRowsSewa} blank={newBlankSewa()} hargaItems={hargaSewa} userEmail={user?.email} isMobileTable={isMobileTable} tanggal={tanggal} waTerakhir={waPenyewaTerakhir} />}
+              {rincianVisibility.harian !== false && <RincianHarian rows={rowsHarian} setRows={setRowsHarian} blank={blankHarian} hargaItems={hargaHarian} isMobileTable={isMobileTable} />}
+              {rincianVisibility.jajanan !== false && <RincianJajanan rows={rowsJajanan} setRows={setRowsJajanan} blank={blankJajanan} hargaItems={hargaJajanan} isMobileTable={isMobileTable} />}
+              {rincianVisibility.jasaAks !== false && <RincianJasaAksesoris rows={rowsJasaAks} setRows={setRowsJasaAks} blank={blankJasaAks} hargaItems={hargaJasaAks} isMobileTable={isMobileTable} barisNota={barisNotaJasa} notaBarang={notaBarangHari} salesNota={salesNotaHari} />}
+              {rincianVisibility.sewa !== false && <RincianSewa rows={rowsSewa} setRows={setRowsSewa} blank={blankSewaStable} hargaItems={hargaSewa} userEmail={user?.email} isMobileTable={isMobileTable} tanggal={tanggal} waTerakhir={waPenyewaTerakhir} />}
                 </>}
                 keluar={
             <div className="space-y-5 sm:space-y-6">
@@ -676,19 +683,21 @@ export default function App() {
             
             <div id="section-history">
               <HistoryPembukuan
-                items={filteredHistory}
+                items={deferredHistory}
                 onEdit={editHistoryItem} onDelete={deleteHistoryItem}
                 isOwner={isSuperAdminOrOwner}
               />
             </div>
             
-            <GeminiReportGenerator
-              history={history}
-              currentDate={tanggal}
-              currentData={exportData}
-              stokData={appStokData.stokState}
-              masterCategories={appStokData.masterCategories}
-            />
+            <Suspense fallback={null}>
+              <GeminiReportGenerator
+                history={history}
+                currentDate={tanggal}
+                currentData={exportData}
+                stokData={appStokData.stokState}
+                masterCategories={appStokData.masterCategories}
+              />
+            </Suspense>
                 </>}
               />
             <Reminder />
@@ -751,7 +760,7 @@ export default function App() {
             <Suspense fallback={null}>
               <POSModal
                 open={openPOS}
-                onClose={() => setOpenPOS(false)}
+                onClose={closePOS}
                 isSuperAdminOrOwner={isSuperAdminOrOwner}
                 adminName={user?.email ? user.email.split('@')[0] : "Admin"}
                 catalogChanges={catalogChanges}
@@ -841,11 +850,15 @@ export default function App() {
           />
 
           <NotifikasiWajib wajib={!!user?.email && !isSuperAdminOrOwner && !pushDimatikanOwner} />
-          <DendaTelatSheet
-            data={paymentVerifyPrompt ? null : dendaPrompt}
-            onCatat={catatDendaTelat}
-            onTutup={() => setDendaPrompt(null)}
-          />
+          {!paymentVerifyPrompt && dendaPrompt && (
+            <Suspense fallback={null}>
+              <DendaTelatSheet
+                data={dendaPrompt}
+                onCatat={catatDendaTelat}
+                onTutup={() => setDendaPrompt(null)}
+              />
+            </Suspense>
+          )}
 
           <AlertDialog
             open={!!paymentVerifyPrompt}

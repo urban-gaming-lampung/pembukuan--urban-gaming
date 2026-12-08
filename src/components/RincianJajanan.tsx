@@ -145,4 +145,4 @@ const RincianJajanan: React.FC<{
   );
 };
 
-export default RincianJajanan;
+export default React.memo(RincianJajanan);

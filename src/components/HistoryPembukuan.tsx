@@ -20,7 +20,7 @@ type Props = {
 
 // --- MAIN COMPONENT ---
 
-export default function HistoryPembukuan({ items, onEdit, onDelete, isOwner = false }: Props) {
+const HistoryPembukuan = React.memo(function HistoryPembukuan({ items, onEdit, onDelete, isOwner = false }: Props) {
   // Pembukuan yang akan dihapus (menunggu konfirmasi password akun)
   const [hapusTarget, setHapusTarget] = useState<HistoryItem | null>(null);
   const [hapusCatatanTarget, setHapusCatatanTarget] = useState<HistoryItem | null>(null);
@@ -46,9 +46,7 @@ export default function HistoryPembukuan({ items, onEdit, onDelete, isOwner = fa
 
   // --- LOGIC CALCULATIONS ---
   const sortedItems = useMemo(() => {
-    return [...items].sort((a, b) => {
-      return new Date(a.tanggal).getTime() - new Date(b.tanggal).getTime();
-    });
+    return [...items].sort((a, b) => String(a.tanggal || "").localeCompare(String(b.tanggal || "")));
   }, [items]);
 
   const subtotal = useMemo(() => {
@@ -190,10 +188,10 @@ export default function HistoryPembukuan({ items, onEdit, onDelete, isOwner = fa
                     </td>
                   </tr>
                 ) : (
-                  sortedItems.map((h) => {
+                  sortedItems.map((h, idx) => {
                     const grand = totalPemasukanHarian(h);
                     return (
-                      <tr key={h.id} className={trHover}>
+                      <tr key={h.id} className={idx >= 8 ? `${trHover} cv-auto-row` : trHover}>
                         <td className={tdStyle}>{h.tanggal}</td>
                         <td className={`${tdStyle} capitalize`}>{h.hari}</td>
                         {kolH && <td className={tdStyle}>{rupiah(h.totalHarian)}</td>}
@@ -254,7 +252,7 @@ export default function HistoryPembukuan({ items, onEdit, onDelete, isOwner = fa
               const isWeekExpanded = expandedWeeks.includes(g.week);
 
               return (
-                <div key={`week-${g.week}`} className="rounded-tile p-3.5 sm:p-4 apple-tile transition">
+                <div key={`week-${g.week}`} className="rounded-tile p-3.5 sm:p-4 apple-tile transition cv-auto-card">
                   <button
                     type="button"
                     className={`w-full min-h-[44px] flex justify-between items-center text-left active:opacity-70 transition ${isWeekExpanded ? 'mb-3 pb-3 border-b border-sep' : ''}`}
@@ -509,7 +507,9 @@ export default function HistoryPembukuan({ items, onEdit, onDelete, isOwner = fa
       />
     </>
   );
-}
+});
+
+export default HistoryPembukuan;
 
 // --- SUB-COMPONENTS ---
 

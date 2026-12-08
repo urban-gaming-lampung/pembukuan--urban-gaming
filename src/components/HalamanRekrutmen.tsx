@@ -1449,7 +1449,7 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
                             onClick={() => setPreviewSelfieOpen(true)}
                             className="h-28 w-28 overflow-hidden rounded-tile ring-1 ring-edge hover:opacity-90 transition-opacity"
                           >
-                            <img src={selfieUrl} alt={`Selfie ${s.nama}`} className="h-full w-full object-cover" />
+                            <img src={selfieUrl} alt={`Selfie ${s.nama}`} className="h-full w-full object-cover" loading="lazy" decoding="async" />
                           </button>
                         ) : (
                           <div className={cx(tile, "h-28 w-28 flex items-center justify-center text-caption text-label-3 p-2 text-center")}>

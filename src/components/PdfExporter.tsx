@@ -10,7 +10,7 @@ import { totalPemasukanHarian } from "../lib/keuangan";
 import { buatLaporanHarian } from "../lib/laporan";
 import { buildStokReport } from "../lib/stokReport";
 import { ambilDataAnalitikBulanan, type DataAnalitikBulananRaw } from "../lib/analitikBulanan";
-import { buildLaporanPdf, type PdfExportData } from "../lib/pdfReportBuilder";
+import type { PdfExportData } from "../lib/pdfReportBuilder";
 import { AKSEN_TILE, Button, IconBadge, MOTION, Notice, Pill, Sheet, Spinner, notify, tile, cx } from "../ui";
 
 type ImageQuality = "Tinggi" | "Hemat";
@@ -48,9 +48,12 @@ type ReadyPdf = {
   grandTotal: number;
 };
 
-// Cache modul jsPDF & snapshot analitik bulanan di memori agar tap "Ya" langsung sinkron 0ms ke Web Share API.
+// Cache modul jsPDF, pdfReportBuilder & snapshot analitik bulanan di memori agar tap "Ya" langsung sinkron 0ms ke Web Share API.
+type BuildLaporanPdfFn = typeof import("../lib/pdfReportBuilder").buildLaporanPdf;
 let cachedJsPdfCtor: typeof JsPDF | null = null;
 let jsPdfLoading: Promise<typeof JsPDF> | null = null;
+let cachedBuildLaporanPdf: BuildLaporanPdfFn | null = null;
+let pdfBuilderLoading: Promise<BuildLaporanPdfFn> | null = null;
 
 const ANALITIK_CACHE_TTL_MS = 30_000;
 let cachedAnalitik: { key: string; ts: number; data: DataAnalitikBulananRaw } | null = null;
@@ -95,6 +98,22 @@ function preloadJsPdf(): Promise<typeof JsPDF> {
       });
   }
   return jsPdfLoading;
+}
+
+function preloadPdfBuilder(): Promise<BuildLaporanPdfFn> {
+  if (cachedBuildLaporanPdf) return Promise.resolve(cachedBuildLaporanPdf);
+  if (!pdfBuilderLoading) {
+    pdfBuilderLoading = import("../lib/pdfReportBuilder")
+      .then((m) => {
+        cachedBuildLaporanPdf = m.buildLaporanPdf;
+        return m.buildLaporanPdf;
+      })
+      .catch((e) => {
+        pdfBuilderLoading = null;
+        throw e;
+      });
+  }
+  return pdfBuilderLoading;
 }
 
 async function salinTeks(teks: string): Promise<boolean> {
@@ -259,20 +278,21 @@ const PdfExporter = forwardRef<PdfExporterHandle, Props>(function PdfExporter(
     const includeOwner = Boolean(isSuperAdminOrOwner);
     const analitikKey = `${data.tanggal}|${includeOwner ? 1 : 0}`;
     const hitAnalitik = getCachedAnalitik(analitikKey);
-    const perluLoad = !cachedJsPdfCtor || !hitAnalitik;
+    const perluLoad = !cachedJsPdfCtor || !cachedBuildLaporanPdf || !hitAnalitik;
     onStartExport?.();
     if (perluLoad) setIsGenerating(true);
 
     try {
       // Bila sudah di-preload saat pop-up cek stok terbuka, ini langsung sinkron tanpa menunggu jaringan!
-      const [JsPDFCtor, analitikRaw] = perluLoad
+      const [JsPDFCtor, buildPdfFn, analitikRaw] = perluLoad
         ? await Promise.all([
             cachedJsPdfCtor ? Promise.resolve(cachedJsPdfCtor) : preloadJsPdf(),
+            cachedBuildLaporanPdf ? Promise.resolve(cachedBuildLaporanPdf) : preloadPdfBuilder(),
             hitAnalitik ? Promise.resolve(hitAnalitik) : preloadAnalitikBulanan(data.tanggal, includeOwner),
           ])
-        : [cachedJsPdfCtor!, hitAnalitik!];
+        : [cachedJsPdfCtor!, cachedBuildLaporanPdf!, hitAnalitik!];
 
-      const built = buildLaporanPdf(JsPDFCtor, {
+      const built = buildPdfFn(JsPDFCtor, {
         data,
         stokData,
         masterCategories,
@@ -359,6 +379,7 @@ const PdfExporter = forwardRef<PdfExporterHandle, Props>(function PdfExporter(
       share: shareOrOpenSheet,
       preload: () => {
         preloadJsPdf().catch(() => {});
+        preloadPdfBuilder().catch(() => {});
         preloadAnalitikBulanan(data.tanggal, Boolean(isSuperAdminOrOwner)).catch(() => {});
       },
     }),

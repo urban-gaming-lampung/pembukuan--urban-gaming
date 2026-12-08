@@ -129,7 +129,7 @@ function getSubCategory(p: Product): "Unit PS" | "Stik" | "Hardisk" | "Aksesoris
 
 const getGameDisplayName = (name: string) => (name || "").replace(/^\s*\//, "").trim();
 
-export default function POSModal({ open, onClose, isSuperAdminOrOwner, adminName, catalogChanges = {} }: POSModalProps) {
+const POSModal = React.memo(function POSModal({ open, onClose, isSuperAdminOrOwner, adminName, catalogChanges = {} }: POSModalProps) {
   const [activeSub, setActiveSub] = useState<"JUALAN" | "RENTAL" | "SERVIS" | "ISI GAME">("JUALAN");
   const [activeJualanSub, setActiveJualanSub] = useState<"Unit PS" | "Stik" | "Hardisk" | "Aksesoris" | "BD">("Unit PS");
   const [activeKondisi, setActiveKondisi] = useState<Kondisi>("BARU");
@@ -229,8 +229,9 @@ export default function POSModal({ open, onClose, isSuperAdminOrOwner, adminName
   // Lock body scroll on main POS modal (nested sheets handle their own locks)
   useBodyScrollLock(open);
 
-  // Real-time Firestore sync for products
+  // Real-time Firestore sync for products (aktif hanya saat POS terbuka; cache state tetap tersimpan saat ditutup)
   useEffect(() => {
+    if (!open) return;
     const q = query(collection(db, "products"));
     const unsub = onSnapshot(q, (snap) => {
       const list: Product[] = [];
@@ -242,10 +243,11 @@ export default function POSModal({ open, onClose, isSuperAdminOrOwner, adminName
       console.error("Firestore onSnapshot error (products):", err);
     });
     return () => unsub();
-  }, []);
+  }, [open]);
 
   // Real-time Firestore sync for games (from secondary database list-game-digital)
   useEffect(() => {
+    if (!open) return;
     const q = query(collection(listGameDb, "games"));
     const unsub = onSnapshot(q, (snap) => {
       const list: Product[] = [];
@@ -269,12 +271,13 @@ export default function POSModal({ open, onClose, isSuperAdminOrOwner, adminName
       console.error("Firestore onSnapshot error (games):", err);
     });
     return () => unsub();
-  }, []);
+  }, [open]);
 
   const [promosConfig, setPromosConfig] = useState<PromosConfig>(DEFAULT_PROMOS_CONFIG);
 
   // Real-time Firestore sync for promos (Single Source of Truth from list-game-digital)
   useEffect(() => {
+    if (!open) return;
     const promoDocRef = doc(listGameDb, "games", "_promos_");
     const unsub = onSnapshot(
       promoDocRef,
@@ -297,7 +300,7 @@ export default function POSModal({ open, onClose, isSuperAdminOrOwner, adminName
       }
     );
     return () => unsub();
-  }, []);
+  }, [open]);
 
   // Total price & discount calculator (SSOT)
   const {
@@ -1499,7 +1502,7 @@ export default function POSModal({ open, onClose, isSuperAdminOrOwner, adminName
         }
       >
         <div className="w-full bg-white rounded-tile overflow-hidden ring-1 ring-edge shadow-card">
-          <img src={qrisImg} alt="QRIS" className="w-full h-auto object-contain block" />
+          <img src={qrisImg} alt="QRIS" className="w-full h-auto object-contain block" loading="lazy" decoding="async" />
         </div>
       </Sheet>
 
@@ -1569,4 +1572,6 @@ export default function POSModal({ open, onClose, isSuperAdminOrOwner, adminName
       />
     </>
   );
-}
+});
+
+export default POSModal;

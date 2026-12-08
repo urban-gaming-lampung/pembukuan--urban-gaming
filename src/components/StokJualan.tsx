@@ -174,7 +174,11 @@ const StokJualan: React.FC<{ isOwner?: boolean; onAturStok?: () => void }> = ({ 
       if (!di(kondisi) && di(lain)) setKondisi(lain);
     }
   };
-  const perluBeli = rows.filter((r) => r.status !== "aman");
+  const perluBeli = useMemo(() => rows.filter((r) => r.status !== "aman"), [rows]);
+  const perluBeliSorted = useMemo(
+    () => [...perluBeli].sort((x, y) => STATUS_RANK[y.status] - STATUS_RANK[x.status] || compareNatural(x.item, y.item)),
+    [perluBeli]
+  );
 
   const terlaris = useMemo(
     () =>
@@ -390,9 +394,7 @@ const StokJualan: React.FC<{ isOwner?: boolean; onAturStok?: () => void }> = ({ 
               <Eyebrow icon={<ShoppingCart />}>Perlu dibeli · {perluBeli.length}</Eyebrow>
               {perluBeli.length ? (
                 <ul className="divide-y divide-sep overflow-hidden rounded-tile bg-fill/40">
-                  {[...perluBeli]
-                    .sort((x, y) => STATUS_RANK[y.status] - STATUS_RANK[x.status] || compareNatural(x.item, y.item))
-                    .map((r) => (
+                  {perluBeliSorted.map((r) => (
                       <li key={kunciStok(r)}>
                         <button type="button" onClick={() => setSelected(r)} className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left hover:bg-fill/70">
                           <span className={`h-2 w-2 shrink-0 rounded-full ${DOT_STATUS[r.status]}`} aria-hidden />

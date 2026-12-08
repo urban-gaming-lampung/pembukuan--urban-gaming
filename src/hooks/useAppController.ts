@@ -83,10 +83,25 @@ export default function useAppController() {
   const appStokData = useStokData();
   const pdfRef = useRef<PdfExporterHandle>(null);
   const [hydrated, setHydrated] = useState(false);
-  const [dark, setDark] = useState(true);
-  const [themeMode, setThemeMode] = useState<"light"|"dark"|"auto">("dark");
+  const [themeMode, setThemeMode] = useState<"light"|"dark"|"auto">(() => {
+    try {
+      const stored = localStorage.getItem("urban_theme_mode");
+      if (stored === "light" || stored === "dark" || stored === "auto") return stored;
+    } catch { /* abaikan */ }
+    return "dark";
+  });
+  const [dark, setDark] = useState(() => {
+    try {
+      const m = localStorage.getItem("urban_theme_mode") || "dark";
+      if (m === "light") return false;
+      if (m === "auto") {
+        const h = new Date().getHours();
+        return h >= 18 || h < 6;
+      }
+    } catch { /* abaikan */ }
+    return true;
+  });
   const [showChallenge, setShowChallenge] = useState(false);
-  const { config: gameConfig } = useGameConfig();
   const [kualitasGambar, setKualitasGambar] = useState<ImageQuality>("Tinggi");
 
   // ===== MODE & EXPORT STATE =====
@@ -98,6 +113,7 @@ export default function useAppController() {
 
   // ===== AUTH STATE =====
   const [user, setUser] = useState<any>(null);
+  const { config: gameConfig } = useGameConfig(Boolean(user));
   const [authLoading, setAuthLoading] = useState(true);
   const [userRole, setUserRole] = useState<string>("admin");
   /** Super admin mematikan notifikasi HP untuk akun ini */
@@ -774,14 +790,17 @@ export default function useAppController() {
     };
   }, [user]);
 
+  const posBaselineLoadedRef = useRef(posBaselineLoaded);
+  posBaselineLoadedRef.current = posBaselineLoaded;
+
   useEffect(() => {
-    if (!user) return;
+    if (!user?.uid) return;
 
     let productsLoaded = false;
     let gamesLoaded = false;
 
     const triggerBaselineCheck = () => {
-      if (productsLoaded && gamesLoaded && posBaselineLoaded) {
+      if (productsLoaded && gamesLoaded && posBaselineLoadedRef.current) {
         checkCatalogBaselineAndLogUpdates(
           productsListRef.current,
           gamesListRef.current,
@@ -854,7 +873,7 @@ export default function useAppController() {
       unsubGames();
       unsubVersion();
     };
-  }, [user, posBaselineLoaded]);
+  }, [user?.uid]);
 
   useEffect(() => {
     if (productsListRef.current.length > 0 && gamesListRef.current.length > 0 && posBaselineLoaded) {
@@ -1101,10 +1120,10 @@ export default function useAppController() {
   };
 
   // ===== TABLE ROWS STATE =====
-  const blankHarian: RowHarian = { jenisPS: "", jamMasuk: "", jumlahJam: "", harga: "", bayar: "" };
-  const blankJajanan: RowJajanan = { jenisJajanan: "", qtyJam: "", harga: "", bayar: "" };
-  const blankJasaAks: RowJasaAks = { tipe: "", ket: "", harga: "", bayar: "" };
-  const blankSewa: RowSewa & { _customBase?: string | number } = { jenisPS: "", lamaSewa: "", jamMasukSewa: "", ket: "", waPenyewa: "", isPaid: "", harga: "", isOngkir: "", _ongkir: "", _bayarOngkir: "", bayar: "", _customDurasi: "", _customBase: "", diantarOleh: "", dijemputOleh: "" };
+  const blankHarian: RowHarian = useMemo(() => ({ jenisPS: "", jamMasuk: "", jumlahJam: "", harga: "", bayar: "" }), []);
+  const blankJajanan: RowJajanan = useMemo(() => ({ jenisJajanan: "", qtyJam: "", harga: "", bayar: "" }), []);
+  const blankJasaAks: RowJasaAks = useMemo(() => ({ tipe: "", ket: "", harga: "", bayar: "" }), []);
+  const blankSewa: RowSewa & { _customBase?: string | number } = useMemo(() => ({ jenisPS: "", lamaSewa: "", jamMasukSewa: "", ket: "", waPenyewa: "", isPaid: "", harga: "", isOngkir: "", _ongkir: "", _bayarOngkir: "", bayar: "", _customDurasi: "", _customBase: "", diantarOleh: "", dijemputOleh: "" }), []);
 
   const genRowId = () =>
     (typeof crypto !== 'undefined' && crypto.randomUUID)
@@ -1426,18 +1445,55 @@ export default function useAppController() {
   useFormDraft(currentFormSignature, applyRemoteDraft, activeTab, !!editingId, Boolean(user));
 
   // ===== PERINGATAN "WAKTU SEWA HABIS" (halaman Usaha Rental) =====
-  // Data unit dari sumber yang sama dengan Monitoring Status Unit (lib/sewa)
-  const [jamCek, setJamCek] = useState(() => Date.now());
+  // Data unit dari sumber yang sama dengan Monitoring Status Unit (lib/sewa).
+  // Diisolasi agar tick 15 dtk tidak memicu re-render App jika daftar unit jatuh tempo belum berubah.
+  const [unverifiedRentals, setUnverifiedRentals] = useState<ReturnType<typeof daftarSewaBerjalan>>([]);
   useEffect(() => {
-    if (!user || activeTab !== "USAHA RENTAL") return;
-    setJamCek(Date.now());
-    const t = setInterval(() => setJamCek(Date.now()), 15000);
-    return () => clearInterval(t);
-  }, [user, activeTab]);
-  const unverifiedRentals = useMemo(() => {
-    if (!user?.email || activeTab !== "USAHA RENTAL") return [];
-    return daftarSewaBerjalan({ history, rowsSewa, activeDate: tanggal, now: jamCek }).filter((u) => perluKonfirmasiKembali(u, user.email, jamCek));
-  }, [history, rowsSewa, tanggal, user?.email, activeTab, jamCek]);
+    if (!user?.email || activeTab !== "USAHA RENTAL") {
+      setUnverifiedRentals((prev) => (prev.length === 0 ? prev : []));
+      return;
+    }
+    const emailUser = user.email;
+    const evalRentals = () => {
+      const now = Date.now();
+      const next = daftarSewaBerjalan({ history, rowsSewa, activeDate: tanggal, now }).filter((u) =>
+        perluKonfirmasiKembali(u, emailUser, now)
+      );
+      setUnverifiedRentals((prev) => {
+        if (prev.length !== next.length) return next;
+        for (let i = 0; i < prev.length; i++) {
+          const a = prev[i];
+          const b = next[i];
+          if (
+            a.uid !== b.uid ||
+            a.namaPenyewa !== b.namaPenyewa ||
+            a.jenis !== b.jenis ||
+            a.endMs !== b.endMs ||
+            a.isDone !== b.isDone ||
+            a.isVerified !== b.isVerified ||
+            a.waPenyewa !== b.waPenyewa ||
+            a.isPaid !== b.isPaid ||
+            a.diingatkan.length !== b.diingatkan.length
+          ) {
+            return next;
+          }
+        }
+        return prev;
+      });
+    };
+    evalRentals();
+    const t = window.setInterval(() => {
+      if (!document.hidden) evalRentals();
+    }, 15000);
+    const onVis = () => {
+      if (!document.hidden) evalRentals();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      window.clearInterval(t);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, [history, rowsSewa, tanggal, user?.email, activeTab]);
 
   const [paymentVerifyPrompt, setPaymentVerifyPrompt] = useState<any>(null);
   /** Unit kembali lewat batas: tawarkan catat denda telat (baris Jenis PS "Denda" di Rincian Sewa). */
@@ -1890,7 +1946,8 @@ export default function useAppController() {
     }
   };
 
-  const editHistoryItem = (id: string) => {
+  const editHistoryItemRef = useRef<(id: string) => void>(() => {});
+  editHistoryItemRef.current = (id: string) => {
     const item = history.find((x) => x.id === id) as any;
     if (!item) return;
     setEditingId(id);
@@ -1926,8 +1983,10 @@ export default function useAppController() {
 
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
+  const editHistoryItem = useCallback((id: string) => editHistoryItemRef.current(id), []);
 
-  const deleteHistoryItem = async (id: string) => {
+  const deleteHistoryItemRef = useRef<(id: string) => Promise<void>>(async () => {});
+  deleteHistoryItemRef.current = async (id: string) => {
     const itemToDelete = history.find((h) => h.id === id);
     try {
       await deleteDoc(doc(db, "history_pembukuan", id));
@@ -1943,9 +2002,11 @@ export default function useAppController() {
       setTimeout(() => window.location.reload(), 500);
     }
   };
+  const deleteHistoryItem = useCallback((id: string) => deleteHistoryItemRef.current(id), []);
 
   // THEME EFFECT
   useEffect(() => {
+    try { localStorage.setItem("urban_theme_mode", themeMode); } catch { /* abaikan */ }
     if (themeMode === "light") {
       setDark(false);
     } else if (themeMode === "dark") {
@@ -1964,6 +2025,13 @@ export default function useAppController() {
   useEffect(() => {
     const root = document.documentElement;
     dark ? root.classList.add("dark") : root.classList.remove("dark");
+    let meta = document.querySelector('meta[name="color-scheme"]');
+    if (!meta) {
+      meta = document.createElement("meta");
+      meta.setAttribute("name", "color-scheme");
+      document.head.appendChild(meta);
+    }
+    meta.setAttribute("content", dark ? "dark" : "light");
   }, [dark]);
 
   // HYDRATION & FIREBASE REALTIME SYNC
