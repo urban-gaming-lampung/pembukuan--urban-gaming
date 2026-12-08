@@ -315,6 +315,13 @@ export { pengingatSewaOtomatis } from './pengingatSewa';
 export {
   rekrutmenCreateInvite,
   rekrutmenSeedBankSoal,
+  rekrutmenGetPublicVacancies,
+  rekrutmenSubmitApplication,
+  rekrutmenGetCvFile,
+  rekrutmenDeleteCvFile,
+  rekrutmenApproveToExam,
+  rekrutmenAllowReapply,
+  rekrutmenDeleteSession,
   rekrutmenVerifyToken,
   rekrutmenStartSession,
   rekrutmenSubmitAnswer,

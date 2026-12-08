@@ -29,7 +29,6 @@ import {
   Notice,
   Pill,
   SectionHeader,
-  SelectField,
   Spinner,
   StatTile,
   TextAreaField,
@@ -41,7 +40,6 @@ import {
 } from "../ui";
 import {
   POSISI_MAP,
-  profilFieldsForPosisi,
   type KebijakanStrike,
   type ModeTes,
   type PosisiRekrutmen,
@@ -55,11 +53,13 @@ import {
   apiSubmitAnswer,
   apiVerifyToken,
   clearSessionSecret,
+  consumeApplyResumeWa,
   getClientDeviceInfo,
   getOrCreateDeviceBindHash,
   loadSessionSecret,
   saveSessionSecret,
 } from "./examApi";
+import { ProfilFormFields, validateProfilFields } from "./ProfilFormFields";
 import { useAntiCheat, type AntiCheatEventPayload } from "./useAntiCheat";
 import WatermarkLayer from "./WatermarkLayer";
 
@@ -82,6 +82,7 @@ type SessionMeta = {
   posisi: PosisiRekrutmen;
   posisiLabel: string;
   mode: ModeTes;
+  profilPrefilled?: boolean;
   wajibSelfie: boolean;
   kebijakanStrike: KebijakanStrike;
   maxStrikes: number;
@@ -227,11 +228,34 @@ export default function ExamPortal({ token }: { token: string }) {
     setErrorCanVerifyResult(false);
     try {
       const saved = loadSessionSecret(token);
+      const prefillWa = consumeApplyResumeWa(token);
       const res = await apiVerifyToken({
         token,
+        waLast4: prefillWa || undefined,
         sessionSecret: saved?.secret,
         deviceBindHash,
       });
+
+      if (res.stage === "READY_PREFLIGHT") {
+        setWaLast4(res.waLast4);
+        setMeta({
+          sessionId: res.sessionId,
+          nama: res.nama,
+          waLast4: res.waLast4,
+          tokenMask: res.tokenMask,
+          posisi: res.posisi,
+          posisiLabel: res.posisiLabel,
+          mode: res.mode,
+          profilPrefilled: Boolean(res.profilPrefilled),
+          wajibSelfie: res.wajibSelfie,
+          kebijakanStrike: res.kebijakanStrike,
+          maxStrikes: res.maxStrikes,
+          expiresAt: res.expiresAt,
+          onsiteTarget: res.onsiteTarget,
+        });
+        setStage("KETENTUAN");
+        return;
+      }
 
       if (res.stage === "NEED_WA") {
         setMeta({
@@ -321,6 +345,7 @@ export default function ExamPortal({ token }: { token: string }) {
           posisi: res.posisi,
           posisiLabel: res.posisiLabel,
           mode: res.mode,
+          profilPrefilled: Boolean(res.profilPrefilled),
           wajibSelfie: res.wajibSelfie,
           kebijakanStrike: res.kebijakanStrike,
           maxStrikes: res.maxStrikes,
@@ -421,32 +446,14 @@ export default function ExamPortal({ token }: { token: string }) {
     );
   };
 
-  // ---------- Validasi Profil Posisi ----------
-  const profilFields = useMemo(
-    () => (meta ? profilFieldsForPosisi(meta.posisi) : []),
-    [meta]
-  );
-
+  // ---------- Validasi Profil Posisi (Reuse ProfilFormFields SSOT) ----------
   const handleLanjutDariProfil = (e: React.FormEvent) => {
     e.preventDefault();
-    for (const f of profilFields) {
-      if (!f.wajib) continue;
-      const val = String((profil as any)[f.key] || "").trim();
-      if (!val) {
-        setProfilError(`Bagian "${f.label}" wajib diisi dulu ya.`);
-        return;
-      }
-      if (f.tipe === "date") {
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(val)) {
-          setProfilError("Isi tanggal lahir sesuai KTP dengan benar ya.");
-          return;
-        }
-        const yr = Number(val.slice(0, 4));
-        if (yr < 1960 || yr > 2015) {
-          setProfilError("Isi tanggal lahir sesuai KTP dengan benar ya.");
-          return;
-        }
-      }
+    if (!meta) return;
+    const err = validateProfilFields(meta.posisi, profil);
+    if (err) {
+      setProfilError(err);
+      return;
     }
     setProfilError("");
     setStage("VERIFIKASI");
@@ -803,13 +810,14 @@ export default function ExamPortal({ token }: { token: string }) {
   if (stage === "KETENTUAN" && meta) {
     const pos = POSISI_MAP[meta.posisi];
     const maksPeringatan = Math.max(1, meta.maxStrikes - 1);
+    const skipProfil = meta.mode === "ONSITE" || Boolean(meta.profilPrefilled);
 
     return (
       <div className={containerCls}>
         <div className="w-full max-w-[560px] space-y-4 animate-in fade-in slide-in-from-bottom-3 duration-300">
           <div className="flex items-center justify-between gap-2 px-1">
             <div>
-              <Eyebrow>Langkah 1 dari {meta.mode === "ONSITE" ? "2" : "3"}</Eyebrow>
+              <Eyebrow>Langkah 1 dari {skipProfil ? "2" : "3"}</Eyebrow>
               <h1 className="text-title2 font-bold text-label mt-0.5">Ketentuan & Tata Cara</h1>
             </div>
             <Pill color="indigo">{pos.pendek}</Pill>
@@ -828,20 +836,25 @@ export default function ExamPortal({ token }: { token: string }) {
           <SectionHeader title="Alur pengerjaan" />
           <ListGroup>
             {[
-              ...(meta.mode === "REMOTE"
+              ...(!skipProfil
                 ? [
                     {
                       icon: <UserCheck />,
                       color: "blue" as const,
                       title: "1. Isi data kelayakan singkat",
-                      desc: "Domisili Bandar Lampung, kesiapan shift kerja, dan info dasar posisi yang dilamar.",
+                      desc: "Alamat tempat tinggal, kesiapan shift kerja, dan info dasar posisi yang dilamar.",
                     },
                   ]
                 : []),
               {
                 icon: <Camera />,
                 color: "teal" as const,
-                title: meta.mode === "ONSITE" ? "1. Foto selfie & cek lokasi toko" : "2. Ambil 1 foto selfie verifikasi",
+                title:
+                  meta.mode === "ONSITE"
+                    ? "1. Foto selfie & cek lokasi toko"
+                    : skipProfil
+                    ? "1. Ambil 1 foto selfie verifikasi"
+                    : "2. Ambil 1 foto selfie verifikasi",
                 desc:
                   meta.mode === "ONSITE"
                     ? "1x selfie wajah + pastikan GPS aktif di dalam area toko URBAN Gaming Lampung."
@@ -850,13 +863,21 @@ export default function ExamPortal({ token }: { token: string }) {
               {
                 icon: <Clock />,
                 color: "indigo" as const,
-                title: meta.mode === "ONSITE" ? "2. Kerjakan 10 soal cepat (±5 menit)" : "3. Kerjakan soal satu per satu (±20–25 menit)",
+                title:
+                  meta.mode === "ONSITE"
+                    ? "2. Kerjakan 10 soal cepat (±5 menit)"
+                    : skipProfil
+                    ? "2. Kerjakan soal satu per satu (±20–25 menit)"
+                    : "3. Kerjakan soal satu per satu (±20–25 menit)",
                 desc: "Kejujuran kerja, situasi jaga toko, ketelitian kasir, dan pengetahuan konsol & dunia game.",
               },
               {
                 icon: <CheckCircle2 />,
                 color: "green" as const,
-                title: meta.mode === "ONSITE" ? "3. Langsung lihat hasil akhir" : "4. Langsung lihat ringkasan hasil",
+                title:
+                  skipProfil
+                    ? "3. Langsung lihat ringkasan hasil"
+                    : "4. Langsung lihat ringkasan hasil",
                 desc: "Hasil langsung tampil di layar begitu selesai dan otomatis masuk ke tim URBAN Gaming.",
               },
             ].map((item, idx) => (
@@ -932,11 +953,15 @@ export default function ExamPortal({ token }: { token: string }) {
                 block
                 disabled={!agreedRules}
                 onClick={() => {
-                  setStage(meta.mode === "ONSITE" ? "VERIFIKASI" : "PROFIL");
+                  setStage(skipProfil ? "VERIFIKASI" : "PROFIL");
                   window.scrollTo({ top: 0, behavior: "smooth" });
                 }}
               >
-                {meta.mode === "ONSITE" ? "Lanjut ke Verifikasi Selfie & Lokasi" : "Lanjut Isi Data Kelayakan"}
+                {meta.mode === "ONSITE"
+                  ? "Lanjut ke Verifikasi Selfie & Lokasi"
+                  : skipProfil
+                  ? "Lanjut ke Foto Selfie Verifikasi"
+                  : "Lanjut Isi Data Kelayakan"}
               </Button>
             </div>
           </Card>
@@ -965,74 +990,13 @@ export default function ExamPortal({ token }: { token: string }) {
 
           <form onSubmit={handleLanjutDariProfil} className="space-y-4">
             <Card>
-              <div className="space-y-4">
-                {profilFields.map((f) => {
-                  const val = String((profil as any)[f.key] ?? "");
-                  if (f.tipe === "select") {
-                    return (
-                      <SelectField
-                        key={f.key}
-                        label={f.label}
-                        hint={f.hint}
-                        required={f.wajib}
-                        value={val}
-                        onChange={(e) => {
-                          setProfil((prev) => ({ ...prev, [f.key]: e.target.value }));
-                          setProfilError("");
-                        }}
-                      >
-                        <option value="">-- Pilih jawaban --</option>
-                        {(f.opsi || []).map((o) => (
-                          <option key={o.value} value={o.value}>
-                            {o.label}
-                          </option>
-                        ))}
-                      </SelectField>
-                    );
-                  }
-                  if (f.tipe === "date") {
-                    return (
-                      <TextField
-                        key={f.key}
-                        type="date"
-                        min="1960-01-01"
-                        max="2015-12-31"
-                        label={f.label}
-                        hint={f.hint}
-                        required={f.wajib}
-                        inputClassName="w-full min-h-[44px]"
-                        value={val}
-                        onChange={(e) => {
-                          setProfil((prev) => ({ ...prev, [f.key]: e.target.value }));
-                          setProfilError("");
-                        }}
-                      />
-                    );
-                  }
-                  return (
-                    <TextField
-                      key={f.key}
-                      label={f.label}
-                      hint={f.hint}
-                      required={f.wajib}
-                      placeholder={f.placeholder}
-                      value={val}
-                      onChange={(e) => {
-                        setProfil((prev) => ({ ...prev, [f.key]: e.target.value }));
-                        setProfilError("");
-                      }}
-                    />
-                  );
-                })}
-
-                <TextAreaField
-                  label="Catatan tambahan / pengalaman kerja singkat (opsional)"
-                  placeholder="Contoh: Pernah jaga konter HP 1 tahun, terbiasa pakai kasir HP, dan hobi main PS4/PS5."
-                  rows={3}
-                  value={profil.catatanTambahan || ""}
-                  onChange={(e) => setProfil((prev) => ({ ...prev, catatanTambahan: e.target.value }))}
-                />
-              </div>
+              <ProfilFormFields
+                posisi={meta.posisi}
+                profil={profil}
+                onChange={setProfil}
+                onFieldInteraction={() => setProfilError("")}
+                showCatatan={true}
+              />
 
               {profilError && (
                 <Notice tone="negative" className="mt-4">
@@ -1042,6 +1006,7 @@ export default function ExamPortal({ token }: { token: string }) {
 
               <div className="mt-5 flex gap-2.5">
                 <Button
+                  type="button"
                   variant="gray"
                   size="lg"
                   onClick={() => {
@@ -1191,7 +1156,7 @@ export default function ExamPortal({ token }: { token: string }) {
                 size="lg"
                 onClick={() => {
                   stopCamera();
-                  setStage(meta.mode === "ONSITE" ? "KETENTUAN" : "PROFIL");
+                  setStage(meta.mode === "ONSITE" || meta.profilPrefilled ? "KETENTUAN" : "PROFIL");
                 }}
               >
                 Kembali

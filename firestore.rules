@@ -312,6 +312,18 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    match /rekrutmen_nik_index/{nikHash} {
+      allow read, write: if false;
+    }
+
+    match /rekrutmen_wa_index/{waHash} {
+      allow read, write: if false;
+    }
+
+    match /rekrutmen_device_index/{deviceKey} {
+      allow read, write: if false;
+    }
+
     // ==========================================
     // Aturan Share Screenshots (ProsperoEden) — tidak diubah
     // ==========================================

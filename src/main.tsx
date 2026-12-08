@@ -9,6 +9,7 @@ pasangPlatform()
 
 const App = lazy(() => import('./App'))
 const ExamPortal = lazy(() => import('./rekrutmen/ExamPortal'))
+const ApplyPortal = lazy(() => import('./rekrutmen/ApplyPortal'))
 
 function readExamTokenFromUrl(): string | null {
   try {
@@ -23,7 +24,25 @@ function readExamTokenFromUrl(): string | null {
   return null
 }
 
+function readApplyRouteFromUrl(): { active: boolean; posisi: string | null } {
+  try {
+    const params = new URLSearchParams(window.location.search)
+    if (params.has('lamar') || params.has('daftar')) {
+      const raw = (params.get('lamar') ?? params.get('daftar') ?? '').trim()
+      return { active: true, posisi: raw || null }
+    }
+    const hashMatch = window.location.hash.match(/^#\/?(?:lamar|daftar)(?:\/([^/?#]+))?/i)
+    if (hashMatch) {
+      return { active: true, posisi: hashMatch[1] ? decodeURIComponent(hashMatch[1]).trim() : null }
+    }
+  } catch {
+    /* abaikan */
+  }
+  return { active: false, posisi: null }
+}
+
 const examToken = readExamTokenFromUrl()
+const applyRoute = examToken ? { active: false, posisi: null } : readApplyRouteFromUrl()
 
 const RootFallback = (
   <div className="min-h-screen flex items-center justify-center apple-canvas">
@@ -34,7 +53,13 @@ const RootFallback = (
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <Suspense fallback={RootFallback}>
-      {examToken ? <ExamPortal token={examToken} /> : <App />}
+      {examToken ? (
+        <ExamPortal token={examToken} />
+      ) : applyRoute.active ? (
+        <ApplyPortal initialPosisi={applyRoute.posisi} />
+      ) : (
+        <App />
+      )}
     </Suspense>
     <PemberitahuanHost />
   </React.StrictMode>,

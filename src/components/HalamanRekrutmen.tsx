@@ -16,13 +16,20 @@ import {
   AlertTriangle,
   Ban,
   BookOpen,
+  Briefcase,
   Camera,
+  CheckCircle2,
   Clock,
   Copy,
+  Download,
   Edit3,
+  ExternalLink,
+  Eye,
+  EyeOff,
   FilePen,
   FileText,
   Gamepad2,
+  Link2,
   MapPin,
   MessageCircle,
   Plus,
@@ -31,7 +38,9 @@ import {
   ShieldAlert,
   ShieldCheck,
   Sliders,
+  Sparkles,
   Trash2,
+  Unlock,
   UserCheck,
   UserPlus,
   Users,
@@ -45,6 +54,8 @@ import {
   MODUL_LABEL,
   POSISI_LIST,
   POSISI_MAP,
+  buildApplyUrl,
+  buildApplyWaTemplate,
   buildDecisionWaMessage,
   buildExamUrl,
   buildInviteWaMessage,
@@ -61,12 +72,14 @@ import {
   type KeputusanOwner,
   type KonfigRekrutmen,
   type ModeInterview,
+  type ModePascaTahap1,
   type ModeTes,
   type ModulSoal,
   type PosisiRekrutmen,
   type SesiRekrutmen,
   type TipeSoal,
 } from "../lib/rekrutmenTypes";
+import { formatUkuranBytes } from "../rekrutmen/cvCompress";
 import {
   Button,
   Card,
@@ -155,9 +168,11 @@ function isStaleInProgress(s: SesiRekrutmen): boolean {
 }
 
 function statusPillInfo(s: SesiRekrutmen): { label: string; tone: "positive" | "warning" | "negative" | "tint" | "neutral" } {
+  if (s.status === "SCREENING_REJECTED") return { label: "Gugur Tahap 1", tone: "negative" };
+  if (s.status === "SCREENING_PASSED") return { label: "Lolos Tahap 1", tone: "tint" };
   if (s.status === "PENDING") {
     if (Date.now() > s.expiresAt) return { label: "Kedaluwarsa", tone: "neutral" };
-    return { label: "Menunggu", tone: "neutral" };
+    return { label: s.source === "SELF_APPLY" ? "Siap Ujian" : "Menunggu", tone: s.source === "SELF_APPLY" ? "tint" : "neutral" };
   }
   if (s.status === "IN_PROGRESS") {
     if (isStaleInProgress(s)) {
@@ -193,16 +208,37 @@ function pillDaftar(s: SesiRekrutmen): { label: string; tone: NadaPill } {
   }
 }
 
-/** Gugur: ditolak owner, atau gugur di tes dan owner belum memutuskan lain. */
+/** Gugur: ditolak owner, gugur Tahap 1, atau gugur di tes dan owner belum memutuskan lain. */
 function isGugur(s: SesiRekrutmen): boolean {
   const dec = s.ownerDecision || "BELUM";
   if (dec === "DITOLAK") return true;
   if (dec !== "BELUM") return false;
-  return s.status === "TERMINATED" || s.status === "ABANDONED" || isStaleInProgress(s) || s.scores?.recommendation === "REJECT";
+  return (
+    s.status === "SCREENING_REJECTED" ||
+    s.status === "TERMINATED" ||
+    s.status === "ABANDONED" ||
+    isStaleInProgress(s) ||
+    s.scores?.recommendation === "REJECT"
+  );
 }
 
 function isAktif(s: SesiRekrutmen): boolean {
-  return (s.status === "PENDING" && Date.now() <= s.expiresAt) || (s.status === "IN_PROGRESS" && !isStaleInProgress(s));
+  return (
+    s.status === "SCREENING_PASSED" ||
+    (s.status === "PENDING" && Date.now() <= s.expiresAt) ||
+    (s.status === "IN_PROGRESS" && !isStaleInProgress(s))
+  );
+}
+
+/** Badge unggulan umur <= 25 tahun (dan memenuhi umur min 18 thn serta tidak gugur). */
+function isPrioritasUmur(s: SesiRekrutmen, konfig: KonfigRekrutmen): boolean {
+  if (isGugur(s)) return false;
+  if (s.screening?.prioritasUmur) return true;
+  const umur = hitungUmurTahun(s.profil?.tanggalLahir);
+  if (umur === null) return false;
+  const minU = typeof konfig.umurMin === "number" && konfig.umurMin > 0 ? konfig.umurMin : 18;
+  const prioMax = typeof konfig.umurPrioritasMaks === "number" && konfig.umurPrioritasMaks > 0 ? konfig.umurPrioritasMaks : 25;
+  return umur >= minU && umur <= prioMax;
 }
 
 const PILIHAN_MASA_BERLAKU = [2, 4, 6, 12, 24, 48, 72];
@@ -275,7 +311,11 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
   const [filterPeserta, setFilterPeserta] = useState<FilterPeserta>("SEMUA");
   const [cari, setCari] = useState("");
 
-  // Sheet Undang Pelamar
+  // Sheet Link Pendaftaran & Lowongan Aktif
+  const [linkLokerOpen, setLinkLokerOpen] = useState(false);
+  const [savingVacancyQuick, setSavingVacancyQuick] = useState(false);
+
+  // Sheet Undang Pelamar (Input Manual — tetap dipertahankan)
   const [inviteOpen, setInviteOpen] = useState(false);
   const [invNama, setInvNama] = useState("");
   const [invWa, setInvWa] = useState("");
@@ -306,6 +346,14 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
   const [selfieUrl, setSelfieUrl] = useState<string | null>(null);
   const [loadingSelfie, setLoadingSelfie] = useState(false);
   const [previewSelfieOpen, setPreviewSelfieOpen] = useState(false);
+  const [cvPreviewSrc, setCvPreviewSrc] = useState<string | null>(null);
+  const [cvPreviewTitle, setCvPreviewTitle] = useState("");
+  const [loadingCv, setLoadingCv] = useState(false);
+  const [deletingCv, setDeletingCv] = useState(false);
+  const [revealedNik, setRevealedNik] = useState<string | null>(null);
+  const [loadingNik, setLoadingNik] = useState(false);
+  const [approvingExam, setApprovingExam] = useState(false);
+  const [allowingReapply, setAllowingReapply] = useState(false);
   const [ownerNotesDraft, setOwnerNotesDraft] = useState("");
   const [ownerDecisionDraft, setOwnerDecisionDraft] = useState<KeputusanOwner>("BELUM");
   const [interviewModeDraft, setInterviewModeDraft] = useState<ModeInterview>(loadDefaultInterviewMode);
@@ -374,6 +422,7 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
   // Saat membuka detail peserta: ambil foto selfie (jika ada) & tandai sudah dibaca owner
   // Draf keputusan hanya di-reset saat ganti peserta (bukan tiap snapshot), supaya ketikan owner tidak hilang
   useEffect(() => {
+    setRevealedNik(null);
     if (!selectedSession) return;
     setOwnerNotesDraft(selectedSession.ownerNotes || "");
     setOwnerDecisionDraft(selectedSession.ownerDecision || "BELUM");
@@ -386,7 +435,9 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
     setKontrakJamDraft(selectedSession.jadwalKontrak?.jam || "");
 
     if (
-      (selectedSession.status === "COMPLETED" || selectedSession.status === "TERMINATED") &&
+      (selectedSession.status === "COMPLETED" ||
+        selectedSession.status === "TERMINATED" ||
+        selectedSession.status === "SCREENING_PASSED") &&
       selectedSession.ownerReviewed === false
     ) {
       updateDoc(doc(db, "rekrutmen_sessions", selectedSession.id), { ownerReviewed: true }).catch(() => null);
@@ -433,7 +484,7 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
       if (filterPeserta === "MENUNGGU" && !isAktif(s)) return false;
       if (filterPeserta === "GUGUR" && !isGugur(s)) return false;
       if (kw) {
-        const hay = `${s.nama} ${s.wa} ${POSISI_MAP[s.posisi]?.label || ""}`.toLowerCase();
+        const hay = `${s.nama} ${s.wa} ${s.nikMask || ""} ${s.profil?.kecamatan || ""} ${s.profil?.kelurahan || ""} ${POSISI_MAP[s.posisi]?.label || ""}`.toLowerCase();
         if (!hay.includes(kw)) return false;
       }
       return true;
@@ -524,9 +575,184 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
     }
   };
 
+  // ---------- Aksi Lowongan Terbuka, CV, NIK & Override Tahap 1 ----------
+  const posisiDibukaAktif = useMemo<PosisiRekrutmen[]>(() => {
+    const raw = Array.isArray(konfig.posisiDibuka) ? konfig.posisiDibuka : DEFAULT_KONFIG_REKRUTMEN.posisiDibuka || ["jaga_antar"];
+    return raw.filter((p): p is PosisiRekrutmen => p === "jaga_antar" || p === "jaga_live" || p === "jaga_servis");
+  }, [konfig.posisiDibuka]);
+
+  const handleQuickSaveVacancy = async (patch: Partial<KonfigRekrutmen>) => {
+    const next = { ...konfig, ...patch, updatedAt: Date.now() };
+    setKonfig(next);
+    setSavingVacancyQuick(true);
+    try {
+      await setDoc(doc(db, "rekrutmen_config", "default"), next, { merge: true });
+      notify("Pengaturan lowongan aktif diperbarui.", "positive");
+    } catch {
+      notify("Gagal menyimpan perubahan lowongan.", "negative");
+    } finally {
+      setSavingVacancyQuick(false);
+    }
+  };
+
+  const handleTogglePosisiDibuka = (key: PosisiRekrutmen, aktif: boolean, immediateSave = false) => {
+    const cur = posisiDibukaAktif;
+    const nextList = aktif ? Array.from(new Set([...cur, key])) : cur.filter((p) => p !== key);
+    if (immediateSave) {
+      handleQuickSaveVacancy({ posisiDibuka: nextList });
+    } else {
+      setKonfig((p) => ({ ...p, posisiDibuka: nextList }));
+    }
+  };
+
+  const handleOpenCv = async (s: SesiRekrutmen, forceDownload = false) => {
+    if (!s.hasCv) return;
+    setLoadingCv(true);
+    try {
+      const fns = getFunctions(auth.app, "asia-southeast1");
+      const call = httpsCallable<any, any>(fns, "rekrutmenGetCvFile");
+      const res = await call({ sessionId: s.id });
+      const d = res.data;
+      const contentType = String(d.contentType || "application/octet-stream");
+      const fileName = String(d.fileName || `CV-${s.nama}`);
+      const b64 = String(d.base64 || "");
+      const dataUrl = `data:${contentType};base64,${b64}`;
+
+      if (!forceDownload && contentType.startsWith("image/")) {
+        setCvPreviewTitle(`CV · ${s.nama} (${formatUkuranBytes(Number(d.sizeBytes) || 0)})`);
+        setCvPreviewSrc(dataUrl);
+        return;
+      }
+
+      // Konversi ke Blob URL untuk PDF atau unduhan langsung
+      const binStr = atob(b64);
+      const bytes = new Uint8Array(binStr.length);
+      for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+      const blob = new Blob([bytes], { type: contentType });
+      const blobUrl = URL.createObjectURL(blob);
+
+      if (forceDownload) {
+        const a = document.createElement("a");
+        a.href = blobUrl;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        window.setTimeout(() => URL.revokeObjectURL(blobUrl), 15000);
+      } else {
+        window.open(blobUrl, "_blank", "noopener");
+        window.setTimeout(() => URL.revokeObjectURL(blobUrl), 120000);
+      }
+    } catch (err: any) {
+      notify(err?.message || "Gagal memuat file CV pelamar.", "negative");
+    } finally {
+      setLoadingCv(false);
+    }
+  };
+
+  const handleDeleteCv = async (s: SesiRekrutmen) => {
+    if (
+      !(await konfirmasi(`File CV milik ${s.nama} akan dihapus dari server untuk menghemat ruang. Biodata & nilai tes tetap tersimpan.`, {
+        judul: "Hapus file CV saja?",
+        ya: "Hapus CV",
+        bahaya: true,
+      }))
+    ) {
+      return;
+    }
+    setDeletingCv(true);
+    try {
+      const fns = getFunctions(auth.app, "asia-southeast1");
+      const call = httpsCallable<any, any>(fns, "rekrutmenDeleteCvFile");
+      await call({ sessionId: s.id });
+      notify("File CV dihapus dari server.", "info");
+    } catch (err: any) {
+      notify(err?.message || "Gagal menghapus file CV.", "negative");
+    } finally {
+      setDeletingCv(false);
+    }
+  };
+
+  const handleRevealNik = async (s: SesiRekrutmen) => {
+    if (revealedNik) {
+      setRevealedNik(null);
+      return;
+    }
+    setLoadingNik(true);
+    try {
+      const snap = await getDoc(doc(db, "rekrutmen_sessions", s.id, "private", "identity"));
+      if (snap.exists() && snap.data()?.nik) {
+        setRevealedNik(String(snap.data()!.nik));
+      } else {
+        notify("Data NIK penuh tidak ditemukan untuk sesi ini.", "warning");
+      }
+    } catch {
+      notify("Gagal membaca data NIK.", "negative");
+    } finally {
+      setLoadingNik(false);
+    }
+  };
+
+  const handleApproveToExam = async (s: SesiRekrutmen) => {
+    const isOverride = s.status === "SCREENING_REJECTED";
+    if (
+      isOverride &&
+      !(await konfirmasi(
+        `${s.nama} sebelumnya tidak lolos filter Tahap 1. Terbitkan link ujian manual agar pelamar tetap bisa mengikuti tes?`,
+        { judul: "Loloskan manual ke ujian?", ya: "Buat Link Ujian" }
+      ))
+    ) {
+      return;
+    }
+    setApprovingExam(true);
+    try {
+      const fns = getFunctions(auth.app, "asia-southeast1");
+      const call = httpsCallable<any, any>(fns, "rekrutmenApproveToExam");
+      const res = await call({ sessionId: s.id, masaBerlakuJam: konfig.masaBerlakuJam || 24 });
+      const d = res.data;
+      setLastCreated({
+        nama: s.nama,
+        wa: s.wa,
+        posisi: s.posisi,
+        mode: "REMOTE",
+        token: d.token,
+        expiresAt: d.expiresAt,
+        wajibSelfie: Boolean(d.wajibSelfie),
+      });
+      setInviteOpen(true);
+      notify(`Link ujian untuk ${s.nama} berhasil diterbitkan.`, "positive");
+    } catch (err: any) {
+      notify(err?.message || "Gagal menerbitkan link ujian.", "negative");
+    } finally {
+      setApprovingExam(false);
+    }
+  };
+
+  const handleAllowReapply = async (s: SesiRekrutmen) => {
+    if (
+      !(await konfirmasi(
+        `Kunci NIK & nomor WA milik ${s.nama} akan dibuka sehingga pelamar bisa mendaftar ulang lewat link lowongan.`,
+        { judul: "Izinkan daftar ulang?", ya: "Izinkan Daftar Ulang" }
+      ))
+    ) {
+      return;
+    }
+    setAllowingReapply(true);
+    try {
+      const fns = getFunctions(auth.app, "asia-southeast1");
+      const call = httpsCallable<any, any>(fns, "rekrutmenAllowReapply");
+      await call({ sessionId: s.id });
+      notify(`${s.nama} kini diizinkan mendaftar ulang.`, "positive");
+    } catch (err: any) {
+      notify(err?.message || "Gagal membuka kunci daftar ulang.", "negative");
+    } finally {
+      setAllowingReapply(false);
+    }
+  };
+
   const handleDeleteSession = async (s: SesiRekrutmen) => {
     if (
-      !(await konfirmasi(`Seluruh data tes dan foto selfie ${s.nama} akan dihapus permanen.`, {
+      !(await konfirmasi(`Seluruh data tes, CV, NIK, dan foto selfie ${s.nama} akan dihapus permanen.`, {
         judul: "Hapus data pelamar?",
         ya: "Hapus permanen",
         bahaya: true,
@@ -535,9 +761,17 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
       return;
     }
     try {
-      await deleteDoc(doc(db, "rekrutmen_sessions", s.id, "private", "selfie")).catch(() => null);
-      await deleteDoc(doc(db, "rekrutmen_sessions", s.id, "private", "runtime")).catch(() => null);
-      await deleteDoc(doc(db, "rekrutmen_sessions", s.id));
+      try {
+        const fns = getFunctions(auth.app, "asia-southeast1");
+        const call = httpsCallable<any, any>(fns, "rekrutmenDeleteSession");
+        await call({ sessionId: s.id });
+      } catch {
+        // Fallback pembersihan langsung Firestore bila callable belum di-deploy
+        await deleteDoc(doc(db, "rekrutmen_sessions", s.id, "private", "selfie")).catch(() => null);
+        await deleteDoc(doc(db, "rekrutmen_sessions", s.id, "private", "runtime")).catch(() => null);
+        await deleteDoc(doc(db, "rekrutmen_sessions", s.id, "private", "identity")).catch(() => null);
+        await deleteDoc(doc(db, "rekrutmen_sessions", s.id));
+      }
       setSelectedId(null);
       notify("Data pelamar dihapus.", "info");
     } catch {
@@ -802,11 +1036,19 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
                 }
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <Pill tone={pill.tone} icon={pill.tone === "positive" ? <ShieldCheck /> : pill.tone === "negative" ? <ShieldAlert /> : <Clock />}>
-                    {pill.label}
-                  </Pill>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Pill tone={pill.tone} icon={pill.tone === "positive" ? <ShieldCheck /> : pill.tone === "negative" ? <ShieldAlert /> : <Clock />}>
+                      {pill.label}
+                    </Pill>
+                    {isPrioritasUmur(s, konfig) && (
+                      <Pill color="green" icon={<Sparkles />}>
+                        Prioritas ≤{konfig.umurPrioritasMaks || 25} thn
+                      </Pill>
+                    )}
+                    {s.source === "SELF_APPLY" && <Pill color="blue">Daftar Mandiri</Pill>}
+                  </div>
                   <span className="text-caption text-label-2 tabular-nums">
-                    {s.mode === "ONSITE" ? "Tes Toko (GPS)" : "Tes Online"} · Dibuat {fmtTanggalJam(s.createdAt)}
+                    {s.mode === "ONSITE" ? "Tes Toko (GPS)" : "Tes Online"} · {fmtTanggalJam(s.createdAt)}
                   </span>
                 </div>
 
@@ -820,7 +1062,11 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
                   </>
                 ) : (
                   <p className="mt-2.5 text-subhead text-label-2">
-                    {s.status === "PENDING"
+                    {s.status === "SCREENING_REJECTED"
+                      ? "Tidak lolos filter administrasi Tahap 1. Kamu tetap bisa meninjau biodata & CV atau meloloskan secara manual."
+                      : s.status === "SCREENING_PASSED"
+                      ? "Lolos seleksi administrasi Tahap 1. Siap ditinjau CV-nya dan diterbitkan link ujian."
+                      : s.status === "PENDING"
                       ? `Belum mulai dikerjakan. Link aktif sampai ${fmtTanggalJam(s.expiresAt)} WIB.`
                       : s.status === "ABANDONED" || isStaleInProgress(s)
                       ? `Pelamar berhenti di soal ${s.currentIndex || 0} dari ${s.totalQuestions || "?"} dan meninggalkan ujian >2 jam.`
@@ -828,6 +1074,47 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
                       ? `Sedang mengerjakan soal ${(s.currentIndex || 0) + 1} dari ${s.totalQuestions || "?"}.`
                       : `Status: ${pill.label}.`}
                   </p>
+                )}
+
+                {/* Aksi cepat untuk SCREENING_PASSED / SCREENING_REJECTED / EXPIRED */}
+                {(s.status === "SCREENING_PASSED" || s.status === "SCREENING_REJECTED" || s.status === "EXPIRED") && (
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <Button
+                      variant={s.status === "SCREENING_PASSED" ? "filled" : "tinted"}
+                      size="sm"
+                      icon={<Send />}
+                      loading={approvingExam}
+                      onClick={() => handleApproveToExam(s)}
+                    >
+                      {s.status === "SCREENING_REJECTED"
+                        ? "Loloskan Manual → Buat Link Ujian"
+                        : s.status === "EXPIRED"
+                        ? "Buat Link Ujian Baru"
+                        : "Terbitkan Link Ujian"}
+                    </Button>
+                    {s.hasCv && (
+                      <Button
+                        variant="gray"
+                        size="sm"
+                        icon={<FileText />}
+                        loading={loadingCv}
+                        onClick={() => handleOpenCv(s, false)}
+                      >
+                        Lihat CV
+                      </Button>
+                    )}
+                    {s.source === "SELF_APPLY" && !s.reapplyAllowedAt && (
+                      <Button
+                        variant="gray"
+                        size="sm"
+                        icon={<Unlock />}
+                        loading={allowingReapply}
+                        onClick={() => handleAllowReapply(s)}
+                      >
+                        Izinkan Daftar Ulang
+                      </Button>
+                    )}
+                  </div>
                 )}
 
                 {/* Aksi cepat untuk PENDING */}
@@ -889,6 +1176,63 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
                   </div>
                 )}
               </Card>
+
+              {/* Peringatan Perangkat Sama / Anti-Cheating Daftar Berulang */}
+              {s.sameDeviceWarning && s.sameDeviceWarning.count > 0 && (
+                <Notice tone="warning">
+                  <div className="space-y-1">
+                    <p className="font-semibold text-label">Indikasi Perangkat Sama (Anti-Cheating)</p>
+                    <p className="text-caption text-label leading-relaxed">
+                      HP/browser ini juga pernah dipakai mendaftar dengan identitas lain
+                      {s.sameDeviceWarning.otherNames?.length ? ` (${s.sameDeviceWarning.otherNames.join(", ")})` : ""}. Pastikan cek e-KTP asli saat interview.
+                    </p>
+                  </div>
+                </Notice>
+              )}
+
+              {/* Ringkasan Seleksi Tahap 1 Administrasi */}
+              {s.screening && (
+                <Card
+                  title="Hasil seleksi Tahap 1 (Administrasi)"
+                  subtitle={
+                    s.screening.passed
+                      ? s.screening.prioritasUmur
+                        ? `Lolos syarat awal · Prioritas umur ${s.screening.umur} thn`
+                        : `Lolos syarat awal${s.screening.umur !== null ? ` · Umur ${s.screening.umur} thn` : ""}`
+                      : `Tidak lolos (${s.screening.failedReasons.length} syarat belum terpenuhi)`
+                  }
+                  icon={s.screening.passed ? <CheckCircle2 /> : <ShieldAlert />}
+                  iconColor={s.screening.passed ? "green" : "red"}
+                >
+                  <div className="space-y-3">
+                    {s.screening.failedReasons.length > 0 && (
+                      <div className={cx(tile, "p-3 space-y-1")}>
+                        <p className="text-caption font-semibold text-negative">Alasan gugur Tahap 1 (hanya terlihat Owner):</p>
+                        <ul className="list-disc pl-4 space-y-1 text-caption text-label">
+                          {s.screening.failedReasons.map((r, i) => (
+                            <li key={i}>{r}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                    {s.screening.considerations.length > 0 && (
+                      <div className={cx(tile, "p-3 space-y-1")}>
+                        <p className="text-caption font-semibold text-warning">Catatan pertimbangan Owner:</p>
+                        <ul className="list-disc pl-4 space-y-1 text-caption text-label">
+                          {s.screening.considerations.map((c, i) => (
+                            <li key={i}>{c}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                    {s.screening.failedReasons.length === 0 && s.screening.considerations.length === 0 && (
+                      <p className="text-subhead text-positive font-medium">
+                        Semua syarat utama terpenuhi tanpa catatan pertimbangan.
+                      </p>
+                    )}
+                  </div>
+                </Card>
+              )}
 
               {/* Bendera Bahaya / Fatal Red Flags */}
               {sc && (sc.fatalFlags.length > 0 || sc.lieScaleFlag || sc.timingFlags.length > 0) && (
@@ -975,6 +1319,120 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
 
               </>)}
               {bagianDetail === "DATA" && (<>
+              {/* Kartu CV Pelamar (Firebase Storage — Hemat Server) */}
+              {(s.hasCv || s.cvMeta || s.cvDeletedAt) && (
+                <Card
+                  title="Curriculum Vitae (CV)"
+                  subtitle={
+                    s.hasCv && s.cvMeta
+                      ? `${s.cvMeta.fileName} · ${formatUkuranBytes(s.cvMeta.sizeBytes)}`
+                      : "File CV sudah dibersihkan"
+                  }
+                  icon={<FileText />}
+                  iconColor="indigo"
+                >
+                  {s.hasCv && s.cvMeta ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        variant="filled"
+                        size="sm"
+                        icon={<Eye />}
+                        loading={loadingCv}
+                        onClick={() => handleOpenCv(s, false)}
+                      >
+                        {s.cvMeta.contentType.startsWith("image/") ? "Lihat CV" : "Buka PDF CV"}
+                      </Button>
+                      <Button
+                        variant="gray"
+                        size="sm"
+                        icon={<Download />}
+                        loading={loadingCv}
+                        onClick={() => handleOpenCv(s, true)}
+                      >
+                        Unduh
+                      </Button>
+                      <Button
+                        variant="destructive"
+                        size="sm"
+                        icon={<Trash2 />}
+                        loading={deletingCv}
+                        onClick={() => handleDeleteCv(s)}
+                      >
+                        Hapus CV
+                      </Button>
+                    </div>
+                  ) : (
+                    <p className="text-caption text-label-2">
+                      File CV telah dihapus otomatis/manual{s.cvDeletedAt ? ` pada ${fmtTanggalJam(s.cvDeletedAt)} WIB` : ""} untuk menghemat kapasitas server.
+                    </p>
+                  )}
+                </Card>
+              )}
+
+              {/* Kartu Verifikasi NIK & Anti Daftar Berulang */}
+              {(s.nikMask || s.nikMeta) && (
+                <Card
+                  title="Identitas NIK (Anti-Duplikat)"
+                  subtitle={s.nikMeta?.kabKota || s.nikMeta?.provinsi || "Terverifikasi format 16 digit"}
+                  icon={<ShieldCheck />}
+                  iconColor={s.nikMeta?.dobMatchesNik === false ? "red" : "green"}
+                >
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-caption text-label-2">Nomor NIK</p>
+                        <p className="font-mono text-headline font-bold text-label tracking-wider">
+                          {revealedNik || s.nikMask || "—"}
+                        </p>
+                      </div>
+                      <Button
+                        variant="gray"
+                        size="sm"
+                        icon={revealedNik ? <EyeOff /> : <Eye />}
+                        loading={loadingNik}
+                        onClick={() => handleRevealNik(s)}
+                      >
+                        {revealedNik ? "Sembunyikan" : "Tampilkan NIK"}
+                      </Button>
+                    </div>
+
+                    <div className="flex flex-wrap gap-1.5">
+                      {s.nikMeta?.kabKota && <Pill color="blue">KTP {s.nikMeta.kabKota}</Pill>}
+                      {!s.nikMeta?.kabKota && s.nikMeta?.provinsi && <Pill color="gray">KTP Prov. {s.nikMeta.provinsi}</Pill>}
+                      {s.nikMeta?.gender && (
+                        <Pill color="indigo">{s.nikMeta.gender === "L" ? "Laki-laki (NIK)" : "Perempuan (NIK)"}</Pill>
+                      )}
+                      {s.nikMeta?.dobMatchesNik === true && <Pill tone="positive">Tgl Lahir Cocok dgn NIK</Pill>}
+                      {s.nikMeta?.dobMatchesNik === false && (
+                        <Pill tone="negative">
+                          Tgl Lahir BEDA dgn NIK ({s.nikMeta.nikDobYmd || "?"})
+                        </Pill>
+                      )}
+                    </div>
+
+                    {s.reapplyAllowedAt ? (
+                      <p className="text-caption text-positive">
+                        Kunci daftar ulang sudah dibuka pada {fmtTanggalJam(s.reapplyAllowedAt)} WIB.
+                      </p>
+                    ) : (
+                      s.source === "SELF_APPLY" && (
+                        <div className="pt-2 border-t border-sep">
+                          <Button
+                            variant="gray"
+                            size="sm"
+                            icon={<Unlock />}
+                            loading={allowingReapply}
+                            onClick={() => handleAllowReapply(s)}
+                          >
+                            Izinkan Daftar Ulang (Buka Kunci NIK/WA)
+                          </Button>
+                        </div>
+                      )
+                    )}
+                  </div>
+                </Card>
+              )}
+
               {/* Foto Selfie Verifikasi & Info Perangkat */}
               {(s.hasSelfie || s.gpsCheck || s.deviceInfo) && (
                 <Card title="Identitas selfie & perangkat" icon={<Camera />} iconColor="teal">
@@ -1037,6 +1495,7 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
                   <div className="divide-y divide-sep">
                     {posFields.map((f) => {
                       const rawVal = String((s.profil as any)?.[f.key] || "");
+                      if (f.key === "kabupatenLain" && !rawVal) return null;
                       let tone: "ok" | "warn" | "bad" = f.tipe === "select" ? toneJawabanProfil(f.key, rawVal) : "ok";
                       if (f.key === "tanggalLahir") {
                         const umur = hitungUmurTahun(rawVal);
@@ -1433,10 +1892,18 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
         );
         const sub = (s: SesiRekrutmen) => {
           const umur = hitungUmurTahun(s.profil?.tanggalLahir);
-          return `${POSISI_MAP[s.posisi]?.pendek || s.posisi}${umur !== null ? ` · ${umur} thn` : ""}${s.mode === "ONSITE" ? " · Tes toko" : ""}`;
+          const kec = s.profil?.kecamatan ? ` · ${s.profil.kecamatan}` : "";
+          return `${POSISI_MAP[s.posisi]?.pendek || s.posisi}${umur !== null ? ` · ${umur} thn` : ""}${kec}${s.mode === "ONSITE" ? " · Tes toko" : ""}`;
         };
-        const skor = (s: SesiRekrutmen) => (s.scores ? `Skor ${s.scores.totalGabungan} · Trust ${s.scores.trustScore}%` : formatWa(s.wa));
-        const unread = (s: SesiRekrutmen) => (s.status === "COMPLETED" || s.status === "TERMINATED") && s.ownerReviewed === false;
+        const skor = (s: SesiRekrutmen) =>
+          s.scores
+            ? `Skor ${s.scores.totalGabungan} · Trust ${s.scores.trustScore}%`
+            : s.status === "SCREENING_REJECTED" && s.screening?.failedReasons?.[0]
+            ? s.screening.failedReasons[0]
+            : formatWa(s.wa);
+        const unread = (s: SesiRekrutmen) =>
+          (s.status === "COMPLETED" || s.status === "TERMINATED" || s.status === "SCREENING_PASSED") &&
+          s.ownerReviewed === false;
 
         /* ── Mac: 3 kolom ala Mail ── */
         if (mac) {
@@ -1458,8 +1925,9 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
                   }}
                 >
                   <div className="space-y-2 border-b border-sep p-2.5">
-                    <div className="flex items-center gap-2">
-                      <SearchField value={cari} onChange={setCari} placeholder="Cari nama, WA, posisi" className="min-w-0 flex-1" />
+                    <div className="flex items-center gap-1.5">
+                      <SearchField value={cari} onChange={setCari} placeholder="Cari nama, WA, area" className="min-w-0 flex-1" />
+                      <Button variant="gray" size="sm" icon={<Link2 />} onClick={() => setLinkLokerOpen(true)}>Link</Button>
                       <Button variant="filled" size="sm" icon={<Plus />} onClick={() => openInviteModal()}>Undang</Button>
                     </div>
                     <SubTabs<FilterPeserta>
@@ -1484,6 +1952,7 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
                       filteredSessions.map((x) => {
                         const pill = pillDaftar(x);
                         const aktif = x.id === selectedId;
+                        const prio = isPrioritasUmur(x, konfig);
                         return (
                           <button
                             key={x.id}
@@ -1494,6 +1963,16 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
                             <span className="flex items-center gap-1.5">
                               {unread(x) && <span className={cx("h-2 w-2 shrink-0 rounded-full", aktif ? "bg-white" : "bg-tint")} aria-label="Baru" />}
                               <span className={cx("min-w-0 flex-1 truncate text-body font-semibold", aktif ? "text-white" : "text-label")}>{x.nama}</span>
+                              {prio && (
+                                <span
+                                  className={cx(
+                                    "shrink-0 rounded-full px-1.5 py-0.5 text-caption2 font-semibold",
+                                    aktif ? "bg-white/20 text-white" : "bg-positive/15 text-positive"
+                                  )}
+                                >
+                                  ≤{konfig.umurPrioritasMaks || 25}
+                                </span>
+                              )}
                               <span className={cx("shrink-0 text-caption tabular-nums", aktif ? "text-white/80" : "text-label-2")}>{x.scores ? x.scores.totalGabungan : ""}</span>
                             </span>
                             <span className={cx("mt-0.5 flex items-center justify-between gap-2 text-callout", aktif ? "text-white/85" : "text-label-2")}>
@@ -1515,6 +1994,11 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
                           <div className="truncate text-headline text-label">{s.nama}</div>
                           <div className="truncate text-caption text-label-2">{POSISI_MAP[s.posisi]?.label || s.posisi} · {formatWa(s.wa)}</div>
                         </div>
+                        {s.hasCv && (
+                          <Button variant="gray" size="sm" icon={<FileText />} loading={loadingCv} onClick={() => handleOpenCv(s, false)}>
+                            CV
+                          </Button>
+                        )}
                         <Button variant="gray" size="sm" onClick={() => bukaWa(s.wa, "")}>Chat WA</Button>
                         <Button variant="filled" size="sm" onClick={() => setBagianDetail("INTERVIEW")}>Keputusan…</Button>
                       </div>
@@ -1538,8 +2022,23 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
                     <ListRow title="Aktif / tunggu" value={String(stats.activeOrPending)} />
                     <ListRow title="Gugur / tolak" value={String(stats.rejected)} />
                   </ListGroup>
-                  <p className="text-caption text-label-2">Token 1x pakai · masa berlaku bawaan {konfig.masaBerlakuJam || 24} jam · fokus jaga toko (antar, host live, servis).</p>
-                  <Button variant="gray" size="sm" icon={<Plus />} onClick={() => openInviteModal()}>Undang pelamar</Button>
+                  <div className={cx(tile, "p-2.5 space-y-1.5")}>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-caption font-semibold text-label">Pendaftaran mandiri</span>
+                      <Pill tone={konfig.pendaftaranAktif !== false && posisiDibukaAktif.length > 0 ? "positive" : "neutral"}>
+                        {konfig.pendaftaranAktif !== false && posisiDibukaAktif.length > 0 ? "Dibuka" : "Ditutup"}
+                      </Pill>
+                    </div>
+                    <p className="text-caption text-label-2 leading-snug">
+                      {posisiDibukaAktif.length > 0
+                        ? posisiDibukaAktif.map((p) => POSISI_MAP[p].pendek).join(", ")
+                        : "Belum ada posisi dibuka"}
+                    </p>
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    <Button variant="filled" size="sm" icon={<Link2 />} onClick={() => setLinkLokerOpen(true)}>Link pendaftaran (?lamar)</Button>
+                    <Button variant="gray" size="sm" icon={<Plus />} onClick={() => openInviteModal()}>Undang manual</Button>
+                  </div>
                 </div>
               </InspectorIsi>
             </>
@@ -1551,13 +2050,14 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
           <>
             <div className="flex items-center gap-2 px-1">
               <span className="min-w-0 flex-1 text-subhead text-label-2">
-                <b className="text-label">{stats.total} pelamar</b> · token 1x pakai
+                <b className="text-label">{stats.total} pelamar</b> · {posisiDibukaAktif.length > 0 && konfig.pendaftaranAktif !== false ? `${posisiDibukaAktif.length} loker buka` : "loker tutup"}
               </span>
+              <Button variant="gray" size="md" icon={<Link2 />} onClick={() => setLinkLokerOpen(true)}>Link</Button>
               <Button variant="filled" size="md" icon={<Plus />} onClick={() => openInviteModal()}>Undang</Button>
             </div>
             <StripStok items={tiles} active={filterPeserta} onPilih={(k) => setFilterPeserta((f) => (f === k ? "SEMUA" : (k as FilterPeserta)))} />
             <div className="sticky top-[calc(var(--app-header-live,148px)+8px)] z-20 -mx-1 rounded-full p-1 apple-bar ring-1 ring-edge shadow-card">
-              <SearchField value={cari} onChange={setCari} placeholder="Cari nama, nomor WA, atau posisi" className="min-w-0 bg-transparent" />
+              <SearchField value={cari} onChange={setCari} placeholder="Cari nama, WA, area, atau posisi" className="min-w-0 bg-transparent" />
             </div>
             {loadingSessions ? (
               <Card className="flex justify-center py-10"><Spinner label="Memuat daftar pelamar..." /></Card>
@@ -1567,6 +2067,7 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
               <ListGroup>
                 {filteredSessions.map((x) => {
                   const pill = pillDaftar(x);
+                  const prio = isPrioritasUmur(x, konfig);
                   return (
                     <ListRow
                       key={x.id}
@@ -1576,6 +2077,9 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
                         <span className="inline-flex min-w-0 items-center gap-1.5">
                           {unread(x) && <span className="h-2 w-2 shrink-0 rounded-full bg-tint" aria-label="Baru" />}
                           <span className="truncate font-semibold">{x.nama}</span>
+                          {prio && (
+                            <Pill color="green">≤{konfig.umurPrioritasMaks || 25}</Pill>
+                          )}
                         </span>
                       }
                       subtitle={
@@ -1715,6 +2219,239 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
       {/* ================= TAB 3: ATURAN ================= */}
       {subTab === "ATURAN" && (
         <div className="space-y-4">
+          <Card
+            title="Lowongan terbuka & link pendaftaran"
+            subtitle="Pilih posisi yang aktif di link ?lamar (siap untuk Bot WA / iklan)"
+            icon={<Briefcase />}
+            iconColor="blue"
+          >
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-subhead font-medium text-label">Aktifkan pendaftaran mandiri (?lamar)</p>
+                  <p className="text-caption text-label-2">
+                    Jika dimatikan, pelamar yang membuka link akan melihat info lowongan sedang ditutup.
+                  </p>
+                </div>
+                <Toggle
+                  on={konfig.pendaftaranAktif !== false}
+                  onChange={(v) => setKonfig((p) => ({ ...p, pendaftaranAktif: v }))}
+                  label="Aktifkan pendaftaran mandiri"
+                />
+              </div>
+
+              <div className="border-t border-sep pt-3 space-y-2.5">
+                <FieldLabel className="mb-0">Posisi pekerjaan yang sedang dibuka</FieldLabel>
+                <div className="divide-y divide-sep rounded-tile apple-tile ring-1 ring-edge">
+                  {POSISI_LIST.map((pos) => {
+                    const checked = posisiDibukaAktif.includes(pos.key);
+                    return (
+                      <div key={pos.key} className="flex items-center justify-between gap-3 px-3.5 py-3">
+                        <div className="min-w-0 flex-1">
+                          <p className="text-subhead font-semibold text-label">{pos.label}</p>
+                          <p className="text-caption text-label-2 leading-snug">{pos.deskripsi}</p>
+                        </div>
+                        <Toggle
+                          on={checked}
+                          onChange={(v) => handleTogglePosisiDibuka(pos.key, v, false)}
+                          label={`Buka posisi ${pos.label}`}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="border-t border-sep pt-3 desk:grid desk:grid-cols-[minmax(88px,30%)_minmax(0,1fr)] desk:items-center desk:gap-x-3">
+                <FieldLabel>Alur setelah lolos Tahap 1</FieldLabel>
+                <SubTabs<ModePascaTahap1>
+                  size="sm"
+                  ariaLabel="Alur pasca lolos Tahap 1"
+                  value={konfig.modePascaTahap1 === "TUNGGU_OWNER" ? "TUNGGU_OWNER" : "LANGSUNG_UJIAN"}
+                  onChange={(v) => setKonfig((p) => ({ ...p, modePascaTahap1: v }))}
+                  options={[
+                    { key: "LANGSUNG_UJIAN", label: "Langsung Ujian" },
+                    { key: "TUNGGU_OWNER", label: "Tunggu Review" },
+                  ]}
+                />
+                <p className="mt-1.5 text-caption text-label-2 leading-relaxed desk:col-start-2">
+                  {konfig.modePascaTahap1 === "TUNGGU_OWNER"
+                    ? "Pelamar lolos Tahap 1 menunggu persetujuan Owner dulu sebelum mendapat link ujian."
+                    : "Otomatis: pelamar yang lolos syarat Tahap 1 langsung mendapat tombol mulai ujian online."}
+                </p>
+              </div>
+
+              <div className="border-t border-sep pt-3 flex flex-wrap gap-2">
+                <Button
+                  variant="filled"
+                  size="sm"
+                  icon={<Copy />}
+                  onClick={async () => {
+                    const ok = await salinTeks(buildApplyUrl());
+                    notify(ok ? "Link pendaftaran (?lamar) disalin." : "Gagal menyalin link.", ok ? "positive" : "warning");
+                  }}
+                >
+                  Salin Link Utama (?lamar)
+                </Button>
+                <Button
+                  variant="gray"
+                  size="sm"
+                  icon={<MessageCircle />}
+                  onClick={async () => {
+                    const ok = await salinTeks(buildApplyWaTemplate(posisiDibukaAktif));
+                    notify(ok ? "Template salam otomatis WA disalin." : "Gagal menyalin pesan.", ok ? "positive" : "warning");
+                  }}
+                >
+                  Salin Template Bot WA
+                </Button>
+                <Button
+                  variant="gray"
+                  size="sm"
+                  icon={<ExternalLink />}
+                  onClick={() => window.open(buildApplyUrl(undefined, true), "_blank", "noopener")}
+                >
+                  Pratinjau Form
+                </Button>
+              </div>
+            </div>
+          </Card>
+
+          <Card
+            title="Syarat seleksi Tahap 1 & hemat server"
+            subtitle="Kriteria otomatis rahasia (TIDAK pernah dibocorkan ke pelamar)"
+            icon={<ShieldCheck />}
+            iconColor="green"
+          >
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-subhead font-medium text-label">Wajib wilayah Kota Bandar Lampung</p>
+                  <p className="text-caption text-label-2">Domisili luar Kota Bandar Lampung otomatis gugur di Tahap 1.</p>
+                </div>
+                <Toggle
+                  on={konfig.tahap1WajibBandarLampung !== false}
+                  onChange={(v) => setKonfig((p) => ({ ...p, tahap1WajibBandarLampung: v }))}
+                  label="Wajib domisili Bandar Lampung"
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-3 border-t border-sep pt-3">
+                <div className="min-w-0">
+                  <p className="text-subhead font-medium text-label">Wajib tinggal bersama orang tua</p>
+                  <p className="text-caption text-label-2">
+                    Rumah milik sendiri tetap lolos dengan catatan pertimbangan; kost / kontrak otomatis gugur.
+                  </p>
+                </div>
+                <Toggle
+                  on={konfig.tahap1WajibTinggalOrtu !== false}
+                  onChange={(v) => setKonfig((p) => ({ ...p, tahap1WajibTinggalOrtu: v }))}
+                  label="Wajib tinggal bersama orang tua"
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-3 border-t border-sep pt-3">
+                <div className="min-w-0">
+                  <p className="text-subhead font-medium text-label">Wajib punya motor</p>
+                  <p className="text-caption text-label-2">
+                    Motor milik sendiri lolos penuh; bergantian keluarga lolos dengan pertimbangan; belum punya motor gugur.
+                  </p>
+                </div>
+                <Toggle
+                  on={konfig.tahap1WajibMotor !== false}
+                  onChange={(v) => setKonfig((p) => ({ ...p, tahap1WajibMotor: v }))}
+                  label="Wajib punya motor"
+                />
+              </div>
+
+              {konfig.tahap1WajibMotor !== false && (
+                <div className="flex items-center justify-between gap-3 border-t border-sep pt-3">
+                  <div className="min-w-0">
+                    <p className="text-subhead font-medium text-label">Wajib motor berlaku untuk semua posisi</p>
+                    <p className="text-caption text-label-2">Jika mati, syarat wajib motor hanya berlaku untuk posisi Antar Jemput.</p>
+                  </div>
+                  <Toggle
+                    on={konfig.tahap1WajibMotorSemuaPosisi === true}
+                    onChange={(v) => setKonfig((p) => ({ ...p, tahap1WajibMotorSemuaPosisi: v }))}
+                    label="Wajib motor semua posisi"
+                  />
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 border-t border-sep pt-3">
+                <TextField
+                  label="Umur minimal (thn)"
+                  type="number"
+                  min={15}
+                  max={50}
+                  placeholder="18"
+                  value={konfig.umurMin ? String(konfig.umurMin) : ""}
+                  onChange={(e) => {
+                    const v = e.target.value.trim();
+                    setKonfig((p) => ({ ...p, umurMin: v ? Number(v) : null }));
+                  }}
+                />
+                <TextField
+                  label="Umur maksimal (thn)"
+                  type="number"
+                  min={18}
+                  max={65}
+                  placeholder="30"
+                  value={konfig.umurMaks ? String(konfig.umurMaks) : ""}
+                  onChange={(e) => {
+                    const v = e.target.value.trim();
+                    setKonfig((p) => ({ ...p, umurMaks: v ? Number(v) : null }));
+                  }}
+                />
+                <TextField
+                  label="Prioritas umur ≤ (thn)"
+                  type="number"
+                  min={18}
+                  max={50}
+                  placeholder="25"
+                  value={konfig.umurPrioritasMaks ? String(konfig.umurPrioritasMaks) : ""}
+                  onChange={(e) => {
+                    const v = e.target.value.trim();
+                    setKonfig((p) => ({ ...p, umurPrioritasMaks: v ? Number(v) : null }));
+                  }}
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 border-t border-sep pt-3">
+                <SelectField
+                  label="Blokir daftar ulang NIK/WA"
+                  value={String(konfig.cooldownDaftarHari || 90)}
+                  onChange={(e) => setKonfig((p) => ({ ...p, cooldownDaftarHari: Number(e.target.value) || 90 }))}
+                >
+                  <option value="30">30 hari</option>
+                  <option value="60">60 hari</option>
+                  <option value="90">90 hari (3 bulan)</option>
+                  <option value="180">180 hari (6 bulan)</option>
+                </SelectField>
+                <SelectField
+                  label="Auto-hapus CV gugur"
+                  value={String(konfig.retensiCvGugurHari || 14)}
+                  onChange={(e) => setKonfig((p) => ({ ...p, retensiCvGugurHari: Number(e.target.value) || 14 }))}
+                >
+                  <option value="7">Setelah 7 hari</option>
+                  <option value="14">Setelah 14 hari</option>
+                  <option value="30">Setelah 30 hari</option>
+                </SelectField>
+                <SelectField
+                  label="Auto-hapus CV selesai"
+                  value={String(konfig.retensiCvSelesaiHari || 30)}
+                  onChange={(e) => setKonfig((p) => ({ ...p, retensiCvSelesaiHari: Number(e.target.value) || 30 }))}
+                >
+                  <option value="14">Setelah 14 hari</option>
+                  <option value="30">Setelah 30 hari</option>
+                  <option value="60">Setelah 60 hari</option>
+                </SelectField>
+              </div>
+              <p className="text-caption text-label-2">
+                CV pelamar berstatus <b>Diterima Kerja</b> tidak ikut dihapus otomatis. Belum punya SIM C dan merokok tidak menggugurkan Tahap 1 (tampil sebagai pertimbangan Owner).
+              </p>
+            </div>
+          </Card>
+
           <Card title="Keamanan & pengawasan ujian" icon={<Sliders />} iconColor="teal">
             <div className="space-y-4">
               <div className="desk:grid desk:grid-cols-[minmax(88px,30%)_minmax(0,1fr)] desk:items-center desk:gap-x-3">
@@ -1785,41 +2522,6 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
                   <option value="60">Setelah 60 hari</option>
                 </SelectField>
               </div>
-            </div>
-          </Card>
-
-          <Card
-            title="Batas umur internal (rahasia)"
-            subtitle="Hanya tampil sebagai penanda di dashboard Owner"
-          >
-            <p className="mb-3 text-caption text-label-2 leading-relaxed">
-              Kosongkan bila hanya ingin melihat umur pelamar tanpa penanda otomatis. Batas umur ini <b>tidak pernah ditampilkan</b> ke pelamar.
-            </p>
-            <div className="grid grid-cols-2 gap-3">
-              <TextField
-                label="Umur minimal (thn)"
-                type="number"
-                min={15}
-                max={60}
-                placeholder="Kosong = bebas"
-                value={konfig.umurMin ? String(konfig.umurMin) : ""}
-                onChange={(e) => {
-                  const v = e.target.value.trim();
-                  setKonfig((p) => ({ ...p, umurMin: v ? Number(v) : null }));
-                }}
-              />
-              <TextField
-                label="Umur maksimal (thn)"
-                type="number"
-                min={15}
-                max={65}
-                placeholder="Kosong = bebas"
-                value={konfig.umurMaks ? String(konfig.umurMaks) : ""}
-                onChange={(e) => {
-                  const v = e.target.value.trim();
-                  setKonfig((p) => ({ ...p, umurMaks: v ? Number(v) : null }));
-                }}
-              />
             </div>
           </Card>
 
@@ -2225,6 +2927,134 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
         )}
       </Sheet>
 
+      {/* ================= SHEET: LINK PENDAFTARAN & LOWONGAN AKTIF ================= */}
+      <Sheet
+        open={linkLokerOpen}
+        onClose={() => setLinkLokerOpen(false)}
+        title="Link Pendaftaran Mandiri"
+        subtitle="Siap dipasang di Bot WA / Iklan Facebook"
+        icon={<Link2 />}
+        iconColor="blue"
+        size="md"
+      >
+        <div className="space-y-4">
+          <Card variant="tinted" accent={konfig.pendaftaranAktif !== false && posisiDibukaAktif.length > 0 ? "green" : "gray"}>
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-subhead font-semibold text-label">Status pendaftaran publik</p>
+                <p className="text-caption text-label-2">
+                  {konfig.pendaftaranAktif !== false && posisiDibukaAktif.length > 0
+                    ? `${posisiDibukaAktif.length} posisi sedang dibuka`
+                    : "Pendaftaran ditutup sementara"}
+                </p>
+              </div>
+              <Toggle
+                on={konfig.pendaftaranAktif !== false}
+                disabled={savingVacancyQuick}
+                onChange={(v) => handleQuickSaveVacancy({ pendaftaranAktif: v })}
+                label="Buka pendaftaran mandiri"
+              />
+            </div>
+          </Card>
+
+          <div className="space-y-2">
+            <FieldLabel className="mb-0">Pilih posisi yang sedang dibuka</FieldLabel>
+            <div className="divide-y divide-sep rounded-tile apple-tile ring-1 ring-edge">
+              {POSISI_LIST.map((pos) => {
+                const checked = posisiDibukaAktif.includes(pos.key);
+                return (
+                  <div key={pos.key} className="flex items-center justify-between gap-3 px-3.5 py-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-subhead font-semibold text-label">{pos.pendek}</p>
+                      <p className="text-caption text-label-2 truncate">{pos.label}</p>
+                    </div>
+                    <Toggle
+                      on={checked}
+                      disabled={savingVacancyQuick}
+                      onChange={(v) => handleTogglePosisiDibuka(pos.key, v, true)}
+                      label={`Buka posisi ${pos.pendek}`}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className={cx(tile, "p-3 space-y-2")}>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-caption font-semibold text-label-2">Link utama GitHub Pages</p>
+              <Pill color="blue">Permanen</Pill>
+            </div>
+            <p className="font-mono text-caption text-label break-all select-all">
+              {buildApplyUrl()}
+            </p>
+            <div className="flex flex-wrap gap-2 pt-1">
+              <Button
+                variant="filled"
+                size="sm"
+                icon={<Copy />}
+                onClick={async () => {
+                  const ok = await salinTeks(buildApplyUrl());
+                  notify(ok ? "Link pendaftaran disalin. Siap dipasang di Bot WA." : "Gagal menyalin link.", ok ? "positive" : "warning");
+                }}
+              >
+                Salin Link
+              </Button>
+              <Button
+                variant="tinted"
+                size="sm"
+                icon={<MessageCircle />}
+                onClick={async () => {
+                  const ok = await salinTeks(buildApplyWaTemplate(posisiDibukaAktif));
+                  notify(ok ? "Template pesan auto-reply WA disalin." : "Gagal menyalin pesan.", ok ? "positive" : "warning");
+                }}
+              >
+                Salin Template Bot WA
+              </Button>
+              <Button
+                variant="gray"
+                size="sm"
+                icon={<ExternalLink />}
+                onClick={() => window.open(buildApplyUrl(undefined, true), "_blank", "noopener")}
+              >
+                Buka
+              </Button>
+            </div>
+          </div>
+
+          {posisiDibukaAktif.length > 0 && (
+            <div className="space-y-1.5">
+              <p className="text-caption font-semibold text-label-2">Link khusus per posisi (opsional bila pasang iklan terpisah)</p>
+              <div className="space-y-1.5">
+                {posisiDibukaAktif.map((pKey) => (
+                  <div key={pKey} className={cx(tile, "px-3 py-2 flex items-center justify-between gap-2")}>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-caption font-semibold text-label truncate">{POSISI_MAP[pKey].pendek}</p>
+                      <p className="font-mono text-caption2 text-label-2 truncate">{buildApplyUrl(pKey)}</p>
+                    </div>
+                    <Button
+                      variant="gray"
+                      size="sm"
+                      icon={<Copy />}
+                      onClick={async () => {
+                        const ok = await salinTeks(buildApplyUrl(pKey));
+                        notify(ok ? `Link ${POSISI_MAP[pKey].pendek} disalin.` : "Gagal menyalin.", ok ? "positive" : "warning");
+                      }}
+                    >
+                      Salin
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <Notice tone="info">
+            Pelamar yang lolos Tahap 1 (Kota Bandar Lampung, 18–30 thn, bersama orang tua/rumah sendiri, punya motor) akan otomatis lanjut ke ujian online. Input manual lewat tombol <b>Undang</b> tetap tersedia kapan saja.
+          </Notice>
+        </div>
+      </Sheet>
+
       {/* Lightbox Foto Selfie */}
       <ImagePreviewModal
         open={previewSelfieOpen && Boolean(selfieUrl)}
@@ -2233,8 +3063,16 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
         title={selectedSession ? `Selfie Verifikasi · ${selectedSession.nama}` : "Selfie Verifikasi"}
       />
 
+      {/* Lightbox CV Gambar */}
+      <ImagePreviewModal
+        open={Boolean(cvPreviewSrc)}
+        onClose={() => setCvPreviewSrc(null)}
+        src={cvPreviewSrc}
+        title={cvPreviewTitle || "Curriculum Vitae (CV)"}
+      />
+
       <Footnote>
-        Semua soal, pengacakan angka kasir, dan penilaian berjalan di server Firebase Cloud Functions. Karyawan biasa tidak dapat membuka halaman ini.
+        Semua soal, screening Tahap 1, pengacakan angka kasir, dan penilaian berjalan di server Firebase Cloud Functions. Karyawan biasa tidak dapat membuka halaman ini.
       </Footnote>
     </div>
   );

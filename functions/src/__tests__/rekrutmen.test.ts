@@ -1,13 +1,16 @@
 import {
   DEFAULT_BANK_SOAL,
+  analisisNik,
   buildCandidateSummary,
   buildExamQuestions,
   evaluateExamSession,
   evaluateProfileFlags,
+  evaluateTahap1Screening,
   generateParametricKetelitian,
   gradeAnswer,
   hitungJarakMeter,
   hitungUmurTahun,
+  maskNik,
   sanitizeQuestionForClient,
   stripUndefinedDeep,
   TOKO_COORD,
@@ -210,7 +213,7 @@ describe('rekrutmenEngine', () => {
     expect(scores.recommendation).toBe('REJECT');
   });
 
-  test('evaluateProfileFlags menandai domisili luar Bandar Lampung dan syarat motor/SIM', () => {
+  test('evaluateProfileFlags menandai domisili luar Bandar Lampung & motor sebagai bad, sedangkan SIM C & merokok sebagai pertimbangan (warn)', () => {
     const flags = evaluateProfileFlags('jaga_antar', {
       domisili: 'luar_kota',
       punyaKtp: 'tidak',
@@ -219,7 +222,8 @@ describe('rekrutmenEngine', () => {
       punyaMotor: 'tidak_ada',
       punyaSimC: 'tidak',
     });
-    expect(flags.filter((f) => f.tone === 'bad').length).toBeGreaterThanOrEqual(5);
+    expect(flags.filter((f) => f.tone === 'bad').length).toBe(4);
+    expect(flags.filter((f) => f.tone === 'warn').length).toBe(2);
   });
 
   test('hitungJarakMeter akurat untuk titik toko URBAN Gaming Lampung', () => {
@@ -343,5 +347,115 @@ describe('rekrutmenEngine', () => {
     const serialized = JSON.stringify(summary).toLowerCase();
     expect(serialized).not.toContain('batas');
     expect(serialized).not.toContain('umur');
+  });
+
+  test('analisisNik & maskNik memvalidasi struktur 16 digit NIK serta cross-check lunak tanggal lahir', () => {
+    const refNow = Date.UTC(2026, 11, 8, 5, 0, 0); // 8 Des 2026
+
+    // NIK valid laki-laki Bandar Lampung (15 Agt 2003)
+    const okMale = analisisNik('1871011508030004', '2003-08-15', refNow);
+    expect(okMale.validFormat).toBe(true);
+    expect(okMale.provinsi).toBe('Lampung');
+    expect(okMale.kabKota).toBe('Kota Bandar Lampung');
+    expect(okMale.gender).toBe('L');
+    expect(okMale.nikDobYmd).toBe('2003-08-15');
+    expect(okMale.dobMatchesNik).toBe(true);
+    expect(maskNik('1871011508030004')).toBe('1871********0004');
+    assertFirestoreSafe(okMale, 'nikMale');
+
+    // NIK valid perempuan (+40 pada tanggal: 15 + 40 = 55) tapi tgl lahir input beda -> validFormat tetap true, dobMatchesNik false
+    const mismatchFemale = analisisNik('1871055508020002', '2002-08-16', refNow);
+    expect(mismatchFemale.validFormat).toBe(true);
+    expect(mismatchFemale.gender).toBe('P');
+    expect(mismatchFemale.nikDobYmd).toBe('2002-08-15');
+    expect(mismatchFemale.dobMatchesNik).toBe(false);
+
+    // NIK palsu / format salah wajib ditolak
+    expect(analisisNik('187101150803000', null, refNow).validFormat).toBe(false); // 15 digit
+    expect(analisisNik('1111111111111111', null, refNow).validFormat).toBe(false); // repetitif
+    expect(analisisNik('1871011508030000', null, refNow).validFormat).toBe(false); // akhiran 0000
+    expect(analisisNik('9971011508030001', null, refNow).validFormat).toBe(false); // provinsi tidak dikenal
+    expect(analisisNik('1871013102030001', null, refNow).validFormat).toBe(false); // 31 Feb tidak valid
+  });
+
+  test('evaluateTahap1Screening menegakkan syarat Bandar Lampung, 18-30 thn (prioritas <=25), tinggal ortu/rumah sendiri, dan motor', () => {
+    const refNow = Date.UTC(2026, 11, 8, 5, 0, 0); // 8 Des 2026
+
+    const baseProfil = {
+      tempatLahir: 'Bandar Lampung',
+      tanggalLahir: '2004-05-10', // 22 tahun -> prioritas <= 25
+      domisili: 'bandar_lampung',
+      kecamatan: 'Langkapura',
+      kelurahan: 'Gunung Terang',
+      alamatLengkap: 'Jl. Purnawirawan Gg. 1',
+      statusTinggal: 'orang_tua',
+      punyaMotor: 'milik_sendiri',
+      punyaSimC: 'aktif',
+      merokok: 'tidak',
+    };
+
+    // 1. Kandidat ideal umur 22 -> lolos + prioritas <= 25
+    const ideal = evaluateTahap1Screening({ posisi: 'jaga_antar', profil: baseProfil, nowMs: refNow });
+    expect(ideal.passed).toBe(true);
+    expect(ideal.prioritasUmur).toBe(true);
+    expect(ideal.failedReasons).toHaveLength(0);
+    expect(ideal.considerations).toHaveLength(0);
+    assertFirestoreSafe(ideal, 'screening.ideal');
+
+    // 2. Umur 28 (26..30) -> lolos, bukan prioritas <= 25
+    const umur28 = evaluateTahap1Screening({
+      posisi: 'jaga_antar',
+      profil: { ...baseProfil, tanggalLahir: '1998-05-10' },
+      nowMs: refNow,
+    });
+    expect(umur28.passed).toBe(true);
+    expect(umur28.prioritasUmur).toBe(false);
+
+    // 3. Umur 17 (<18) dan umur 31 (>30) -> gugur Tahap 1
+    expect(
+      evaluateTahap1Screening({ posisi: 'jaga_antar', profil: { ...baseProfil, tanggalLahir: '2009-05-10' }, nowMs: refNow }).passed
+    ).toBe(false);
+    expect(
+      evaluateTahap1Screening({ posisi: 'jaga_antar', profil: { ...baseProfil, tanggalLahir: '1995-05-10' }, nowMs: refNow }).passed
+    ).toBe(false);
+
+    // 4. Luar Kota Bandar Lampung -> gugur
+    expect(
+      evaluateTahap1Screening({ posisi: 'jaga_antar', profil: { ...baseProfil, domisili: 'lampung_selatan' }, nowMs: refNow }).passed
+    ).toBe(false);
+
+    // 5. Kost / Kontrak / Saudara -> gugur; Rumah milik sendiri -> LOLOS dengan pertimbangan
+    expect(
+      evaluateTahap1Screening({ posisi: 'jaga_antar', profil: { ...baseProfil, statusTinggal: 'kost' }, nowMs: refNow }).passed
+    ).toBe(false);
+    const rumahSendiri = evaluateTahap1Screening({
+      posisi: 'jaga_antar',
+      profil: { ...baseProfil, statusTinggal: 'rumah_sendiri' },
+      nowMs: refNow,
+    });
+    expect(rumahSendiri.passed).toBe(true);
+    expect(rumahSendiri.considerations.some((c) => c.toLowerCase().includes('rumah milik sendiri'))).toBe(true);
+
+    // 6. Motor bergantian keluarga, belum punya SIM C, merokok, dan Tgl Lahir beda NIK -> TETAP LOLOS (masuk pertimbangan)
+    const nikMismatch = analisisNik('1871011005030004', '2004-05-10', refNow);
+    const pertimbangan = evaluateTahap1Screening({
+      posisi: 'jaga_antar',
+      profil: {
+        ...baseProfil,
+        punyaMotor: 'pinjam_keluarga',
+        punyaSimC: 'tidak',
+        merokok: 'ya_berat',
+      },
+      nikAnalysis: nikMismatch,
+      nowMs: refNow,
+    });
+    expect(pertimbangan.passed).toBe(true);
+    expect(pertimbangan.considerations.length).toBeGreaterThanOrEqual(4);
+    assertFirestoreSafe(pertimbangan, 'screening.pertimbangan');
+
+    // 7. Belum punya motor untuk antar jemput -> gugur
+    expect(
+      evaluateTahap1Screening({ posisi: 'jaga_antar', profil: { ...baseProfil, punyaMotor: 'tidak_ada' }, nowMs: refNow }).passed
+    ).toBe(false);
   });
 });

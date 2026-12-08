@@ -28,11 +28,15 @@ import {
   ProfilJawaban,
   RuntimeQuestion,
   TOKO_COORD,
+  analisisNik,
+  bersihkanNik,
   buildCandidateSummary,
   buildExamQuestions,
   evaluateExamSession,
+  evaluateTahap1Screening,
   gradeAnswer,
   hitungJarakMeter,
+  maskNik,
   maxStrikesDariKebijakan,
   sanitizeQuestionForClient,
   stripUndefinedDeep,
@@ -237,6 +241,8 @@ export const rekrutmenCreateInvite = onCall(async (request) => {
     waLast4,
     posisi,
     mode,
+    source: 'MANUAL',
+    profilPrefilled: false,
     status: 'PENDING',
     createdAt: now,
     createdBy: callerEmail,
@@ -245,6 +251,7 @@ export const rekrutmenCreateInvite = onCall(async (request) => {
     maxStrikes: maxStrikesDariKebijakan(kebijakanStrike),
     wajibSelfie,
     hasSelfie: false,
+    hasCv: false,
     strikeCount: 0,
     ownerReviewed: false,
     ownerDecision: 'BELUM',
@@ -504,6 +511,7 @@ export const rekrutmenVerifyToken = onRequest({ cors: true, memory: '256MiB' }, 
       posisi: s.posisi,
       posisiLabel: POSISI_LABEL[s.posisi as PosisiRekrutmen],
       mode: s.mode,
+      profilPrefilled: Boolean(s.profilPrefilled),
       wajibSelfie: Boolean(s.wajibSelfie),
       kebijakanStrike: s.kebijakanStrike || 'STANDAR',
       maxStrikes: Number(s.maxStrikes || 3),
@@ -597,6 +605,13 @@ export const rekrutmenStartSession = onRequest({ cors: true, memory: '512MiB' },
       const firstQ = questions[0];
       const firstDeadline = now + firstQ.durationSec * 1000;
 
+      const existingProfil = s.profil && typeof s.profil === 'object' ? (s.profil as Record<string, unknown>) : null;
+      const incomingProfil = profil && typeof profil === 'object' ? (profil as Record<string, unknown>) : null;
+      const mergedProfil =
+        s.mode === 'ONSITE' || s.profilPrefilled
+          ? { ...(incomingProfil || {}), ...(existingProfil || {}) }
+          : incomingProfil || existingProfil || null;
+
       tx.update(
         sessionRef,
         stripUndefinedDeep({
@@ -608,7 +623,7 @@ export const rekrutmenStartSession = onRequest({ cors: true, memory: '512MiB' },
           totalQuestions: questions.length,
           hasSelfie: Boolean(selfieDataUrl),
           gpsCheck,
-          profil: s.mode === 'ONSITE' ? s.profil || profil || null : profil,
+          profil: mergedProfil,
           deviceInfo: deviceInfo
             ? {
                 userAgent: String(deviceInfo.userAgent || '').slice(0, 220),
@@ -1066,7 +1081,747 @@ export const rekrutmenLogEvent = onRequest({ cors: true, memory: '256MiB' }, asy
 });
 
 // ============================================================================
-// 3. CLEANUP SCHEDULERS (Sesi Ditinggal > 2 Jam, Kedaluwarsa Token & Retensi Foto)
+// 2B. PENDAFTARAN MANDIRI (?lamar) & MANAJEMEN CV / OVERRIDE OWNER
+// ============================================================================
+
+const ALLOWED_CV_MIME: Record<string, { ext: string; maxBytes: number }> = {
+  'image/jpeg': { ext: 'jpg', maxBytes: 450_000 },
+  'image/jpg': { ext: 'jpg', maxBytes: 450_000 },
+  'image/webp': { ext: 'webp', maxBytes: 450_000 },
+  'image/png': { ext: 'png', maxBytes: 450_000 },
+  'application/pdf': { ext: 'pdf', maxBytes: 1_150_000 },
+};
+
+function detectRealMimeFromBuffer(buf: Buffer): string | null {
+  if (buf.length < 8) return null;
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return 'image/png';
+  if (
+    buf.length >= 12 &&
+    buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buf.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return 'image/webp';
+  }
+  if (buf.subarray(0, 5).toString('ascii') === '%PDF-') return 'application/pdf';
+  return null;
+}
+
+function parseAndValidateCvPayload(rawCv: any): {
+  buffer: Buffer;
+  contentType: string;
+  ext: string;
+  fileName: string;
+} {
+  if (!rawCv || typeof rawCv.dataUrl !== 'string') {
+    throw new Error('CV_REQUIRED');
+  }
+  const dataUrl = rawCv.dataUrl.trim();
+  const match = dataUrl.match(/^data:([a-zA-Z0-9.+/-]+);base64,([A-Za-z0-9+/=\s]+)$/);
+  if (!match) {
+    throw new Error('CV_INVALID_FORMAT');
+  }
+  const declaredMime = match[1].toLowerCase();
+  const cfg = ALLOWED_CV_MIME[declaredMime];
+  if (!cfg) {
+    throw new Error('CV_UNSUPPORTED_TYPE');
+  }
+  const b64 = match[2].replace(/\s+/g, '');
+  const buffer = Buffer.from(b64, 'base64');
+  if (!buffer.length) {
+    throw new Error('CV_INVALID_FORMAT');
+  }
+  const realMime = detectRealMimeFromBuffer(buffer);
+  if (!realMime || !ALLOWED_CV_MIME[realMime]) {
+    throw new Error('CV_INVALID_SIGNATURE');
+  }
+  const realCfg = ALLOWED_CV_MIME[realMime];
+  if (buffer.length > realCfg.maxBytes) {
+    throw new Error(realMime === 'application/pdf' ? 'CV_PDF_TOO_LARGE' : 'CV_IMAGE_TOO_LARGE');
+  }
+  const rawName = String(rawCv.fileName || `cv.${realCfg.ext}`)
+    .replace(/[^a-zA-Z0-9._\-\s]/g, '')
+    .trim()
+    .slice(0, 80);
+  const fileName = rawName || `cv.${realCfg.ext}`;
+
+  return {
+    buffer,
+    contentType: realMime,
+    ext: realCfg.ext,
+    fileName,
+  };
+}
+
+function cleanStr(v: unknown, max = 200): string {
+  return String(v ?? '').trim().slice(0, max);
+}
+
+function sanitizeProfilInput(raw: any): ProfilJawaban {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  return stripUndefinedDeep({
+    tempatLahir: cleanStr(src.tempatLahir, 80) || undefined,
+    tanggalLahir: cleanStr(src.tanggalLahir, 16) || undefined,
+    pendidikanTerakhir: cleanStr(src.pendidikanTerakhir, 40) || undefined,
+    domisili: cleanStr(src.domisili, 40) || undefined,
+    kabupatenLain: cleanStr(src.kabupatenLain, 80) || undefined,
+    kecamatan: cleanStr(src.kecamatan, 80) || undefined,
+    kelurahan: cleanStr(src.kelurahan, 80) || undefined,
+    alamatLengkap: cleanStr(src.alamatLengkap, 240) || undefined,
+    statusTinggal: cleanStr(src.statusTinggal, 40) || undefined,
+    punyaKtp: cleanStr(src.punyaKtp, 30) || undefined,
+    merokok: cleanStr(src.merokok, 30) || undefined,
+    kerja10Jam: cleanStr(src.kerja10Jam, 30) || undefined,
+    siapWeekendMalam: cleanStr(src.siapWeekendMalam, 30) || undefined,
+    punyaMotor: cleanStr(src.punyaMotor, 30) || undefined,
+    punyaSimC: cleanStr(src.punyaSimC, 30) || undefined,
+    pahamJalan: cleanStr(src.pahamJalan, 30) || undefined,
+    siapBawaTv: cleanStr(src.siapBawaTv, 30) || undefined,
+    aktifMedsos: cleanStr(src.aktifMedsos, 30) || undefined,
+    pengalamanKamera: cleanStr(src.pengalamanKamera, 30) || undefined,
+    publicSpeaking: cleanStr(src.publicSpeaking, 30) || undefined,
+    akunMedsos: cleanStr(src.akunMedsos, 80) || undefined,
+    servisStik: cleanStr(src.servisStik, 30) || undefined,
+    servisMesin: cleanStr(src.servisMesin, 30) || undefined,
+    pengalamanHen: cleanStr(src.pengalamanHen, 30) || undefined,
+    alatServis: cleanStr(src.alatServis, 30) || undefined,
+    catatanTambahan: cleanStr(src.catatanTambahan, 600) || undefined,
+  });
+}
+
+function validateRequiredProfilFields(posisi: PosisiRekrutmen, p: ProfilJawaban): string | null {
+  if (!p.tempatLahir || p.tempatLahir.length < 2) return 'Tempat lahir wajib diisi.';
+  if (!p.tanggalLahir || !/^\d{4}-\d{2}-\d{2}$/.test(p.tanggalLahir)) return 'Tanggal lahir wajib diisi dengan benar.';
+  if (!p.pendidikanTerakhir) return 'Pendidikan terakhir wajib dipilih.';
+  if (!p.domisili) return 'Kabupaten / Kota tempat tinggal wajib dipilih.';
+  if ((p.domisili === 'kabupaten_lain' || p.domisili === 'luar_lampung') && (!p.kabupatenLain || p.kabupatenLain.length < 2)) {
+    return 'Sebutkan nama Kabupaten / Kota tempat tinggal kamu.';
+  }
+  if (!p.kecamatan || p.kecamatan.length < 2) return 'Kecamatan tempat tinggal wajib diisi.';
+  if (!p.kelurahan || p.kelurahan.length < 2) return 'Kelurahan / Desa tempat tinggal wajib diisi.';
+  if (!p.alamatLengkap || p.alamatLengkap.length < 5) return 'Alamat lengkap tempat tinggal wajib diisi.';
+  if (!p.statusTinggal) return 'Status tempat tinggal saat ini wajib dipilih.';
+  if (!p.punyaKtp) return 'Status kepemilikan e-KTP wajib dipilih.';
+  if (!p.merokok) return 'Pertanyaan merokok wajib dipilih.';
+  if (!p.kerja10Jam) return 'Kesiapan kerja shift wajib dipilih.';
+  if (!p.siapWeekendMalam) return 'Kesiapan akhir pekan & shift malam wajib dipilih.';
+  if (!p.punyaMotor) return 'Status kepemilikan motor wajib dipilih.';
+
+  if (posisi === 'jaga_antar') {
+    if (!p.punyaSimC) return 'Status kepemilikan SIM C wajib dipilih.';
+    if (!p.pahamJalan) return 'Pertanyaan pemahaman jalan wajib dipilih.';
+    if (!p.siapBawaTv) return 'Pertanyaan kesiapan membawa unit PS + TV wajib dipilih.';
+  } else if (posisi === 'jaga_live') {
+    if (!p.aktifMedsos) return 'Pertanyaan keaktifan media sosial wajib dipilih.';
+    if (!p.pengalamanKamera) return 'Pertanyaan pengalaman depan kamera wajib dipilih.';
+    if (!p.publicSpeaking) return 'Pertanyaan kemampuan berbicara wajib dipilih.';
+  } else if (posisi === 'jaga_servis') {
+    if (!p.servisStik) return 'Pertanyaan pengalaman servis stik wajib dipilih.';
+    if (!p.servisMesin) return 'Pertanyaan pengalaman servis mesin PS wajib dipilih.';
+    if (!p.pengalamanHen) return 'Pertanyaan pengalaman HEN/CFW wajib dipilih.';
+    if (!p.alatServis) return 'Pertanyaan penggunaan alat servis wajib dipilih.';
+  }
+  return null;
+}
+
+/**
+ * Endpoint publik (Zero-Auth) untuk membaca daftar lowongan yang sedang dibuka Owner.
+ * HANYA mengembalikan data publik aman (tidak pernah membocorkan batas umur / kriteria rahasia).
+ */
+export const rekrutmenGetPublicVacancies = onRequest({ cors: true, memory: '256MiB' }, async (req, res) => {
+  if (req.method !== 'GET' && req.method !== 'POST') {
+    res.status(405).json({ ok: false, code: 'METHOD_NOT_ALLOWED', message: 'Metode tidak didukung.' });
+    return;
+  }
+  try {
+    const konfig = await loadKonfig();
+    const validKeys: PosisiRekrutmen[] = ['jaga_antar', 'jaga_live', 'jaga_servis'];
+    const rawList: string[] = Array.isArray(konfig.posisiDibuka) ? konfig.posisiDibuka : ['jaga_antar'];
+    const posisiDibuka = rawList.filter((p): p is PosisiRekrutmen => validKeys.includes(p as PosisiRekrutmen));
+    const pendaftaranAktif = konfig.pendaftaranAktif !== false && posisiDibuka.length > 0;
+
+    res.json({
+      ok: true,
+      pendaftaranAktif,
+      posisiDibuka,
+      wajibSelfie: Boolean(konfig.wajibSelfie),
+      masaBerlakuJam: Number(konfig.masaBerlakuJam || 24),
+    });
+  } catch (err) {
+    console.error('[rekrutmenGetPublicVacancies]', err);
+    res.status(500).json({ ok: false, code: 'INTERNAL', message: 'Gagal memuat info lowongan. Coba muat ulang.' });
+  }
+});
+
+/**
+ * Endpoint publik (Zero-Auth) pendaftaran mandiri pelamar (?lamar):
+ * 1. Validasi lowongan aktif, biodata lengkap, struktur NIK 16 digit, & file CV hemat server.
+ * 2. Cek anti-daftar-berulang via NIK & WA (jika ada sesi PENDING aktif, langsung resume tanpa duplikasi).
+ * 3. Deteksi 1 HP dipakai banyak NIK (flag warning untuk Owner + rate limit 3/24 jam).
+ * 4. Unggah CV ke Firebase Storage (folder privat `rekrutmen_cv/`).
+ * 5. Jalankan Screening Tahap 1 di server; bila lolos langsung terbitkan token ujian 1x pakai (Opsi A).
+ */
+export const rekrutmenSubmitApplication = onRequest({ cors: true, memory: '512MiB' }, async (req, res) => {
+  if (req.method !== 'POST') {
+    res.status(405).json({ ok: false, code: 'METHOD_NOT_ALLOWED', message: 'Gunakan metode POST.' });
+    return;
+  }
+
+  try {
+    const body = req.body || {};
+    const nama = cleanStr(body.nama, 80);
+    const wa = normalizeWa(body.wa);
+    const nik = bersihkanNik(body.nik);
+    const posisi = String(body.posisi || '') as PosisiRekrutmen;
+    const deviceBindHash = cleanStr(body.deviceBindHash, 140);
+    const deviceInfo = body.deviceInfo || null;
+    const profil = sanitizeProfilInput(body.profil);
+
+    if (nama.length < 2) {
+      res.status(400).json({ ok: false, code: 'INVALID_NAMA', message: 'Nama lengkap wajib diisi (minimal 2 karakter).' });
+      return;
+    }
+    if (!/^08\d{8,11}$/.test(wa)) {
+      res.status(400).json({ ok: false, code: 'INVALID_WA', message: 'Nomor HP / WhatsApp tidak valid (gunakan format 08xx).' });
+      return;
+    }
+    if (!['jaga_antar', 'jaga_live', 'jaga_servis'].includes(posisi)) {
+      res.status(400).json({ ok: false, code: 'INVALID_POSISI', message: 'Pilihan posisi tidak dikenali.' });
+      return;
+    }
+
+    const konfig = await loadKonfig();
+    const posisiDibuka = Array.isArray(konfig.posisiDibuka) ? konfig.posisiDibuka : ['jaga_antar'];
+    if (konfig.pendaftaranAktif === false || !posisiDibuka.includes(posisi)) {
+      res.status(403).json({
+        ok: false,
+        code: 'VACANCY_CLOSED',
+        message: 'Maaf, pendaftaran untuk posisi tersebut saat ini sedang ditutup.',
+      });
+      return;
+    }
+
+    const nikAnalysis = analisisNik(nik, profil.tanggalLahir);
+    if (!nikAnalysis.validFormat) {
+      res.status(400).json({
+        ok: false,
+        code: 'INVALID_NIK',
+        message: nikAnalysis.error || 'Nomor NIK tidak valid.',
+      });
+      return;
+    }
+
+    const profilErr = validateRequiredProfilFields(posisi, profil);
+    if (profilErr) {
+      res.status(400).json({ ok: false, code: 'INVALID_PROFIL', message: profilErr });
+      return;
+    }
+
+    let parsedCv: ReturnType<typeof parseAndValidateCvPayload>;
+    try {
+      parsedCv = parseAndValidateCvPayload(body.cv);
+    } catch (cvErr: any) {
+      const code = String(cvErr?.message || 'CV_INVALID_FORMAT');
+      const msgMap: Record<string, string> = {
+        CV_REQUIRED: 'File CV wajib diunggah terlebih dahulu.',
+        CV_UNSUPPORTED_TYPE: 'Format CV harus berupa gambar (JPG, PNG, WebP) atau PDF.',
+        CV_PDF_TOO_LARGE: 'Ukuran file PDF melebihi 1 MB. Kompres dulu atau unggah dalam bentuk gambar/screenshot.',
+        CV_IMAGE_TOO_LARGE: 'Ukuran gambar CV terlalu besar. Coba pilih ulang agar dikompres otomatis.',
+        CV_INVALID_SIGNATURE: 'Isi file CV tidak sesuai format gambar atau PDF yang valid.',
+      };
+      res.status(400).json({
+        ok: false,
+        code,
+        message: msgMap[code] || 'Format file CV tidak valid. Unggah ulang file gambar (JPG/PNG/WebP) atau PDF.',
+      });
+      return;
+    }
+
+    const db = getDb();
+    const now = Date.now();
+    const ipHash = hashClientIp(req);
+    const nikHash = sha256(`urban-nik:${nik}`);
+    const waHash = sha256(`urban-wa:${wa}`);
+    const cooldownDays = Math.max(1, Math.min(365, Number(konfig.cooldownDaftarHari) || 90));
+    const cooldownMs = cooldownDays * 86400000;
+
+    // 1. Cek anti-daftar-berulang berdasarkan NIK dan WA
+    const [nikIdxSnap, waIdxSnap] = await Promise.all([
+      db.collection('rekrutmen_nik_index').doc(nikHash).get(),
+      db.collection('rekrutmen_wa_index').doc(waHash).get(),
+    ]);
+
+    const candidateExistingIds = Array.from(
+      new Set([
+        nikIdxSnap.exists ? String(nikIdxSnap.data()?.sessionId || '') : '',
+        waIdxSnap.exists ? String(waIdxSnap.data()?.sessionId || '') : '',
+      ].filter(Boolean))
+    );
+
+    for (const prevId of candidateExistingIds) {
+      const prevSnap = await db.collection('rekrutmen_sessions').doc(prevId).get();
+      if (!prevSnap.exists) continue;
+      const prev = prevSnap.data() as any;
+      if (prev.reapplyAllowedAt) continue; // Owner memberi izin daftar ulang
+
+      // Poin 4: Jika pelamar sebelumnya lolos Tahap 1 dan sesi ujiannya masih PENDING aktif, langsung lanjutkan!
+      if (
+        prev.status === 'PENDING' &&
+        prev.inviteToken &&
+        now <= Number(prev.expiresAt || 0)
+      ) {
+        res.json({
+          ok: true,
+          stage: 'RESUME_INVITE',
+          sessionId: prevSnap.id,
+          token: prev.inviteToken,
+          nama: prev.nama,
+          waLast4: prev.waLast4,
+          posisi: prev.posisi,
+          posisiLabel: POSISI_LABEL[prev.posisi as PosisiRekrutmen] || prev.posisi,
+          expiresAt: prev.expiresAt,
+          wajibSelfie: Boolean(prev.wajibSelfie),
+        });
+        return;
+      }
+
+      if (prev.status === 'IN_PROGRESS') {
+        const lastAct = lastActivityOfSession(prev);
+        if (lastAct > 0 && now - lastAct <= STALE_IN_PROGRESS_MS) {
+          res.status(409).json({
+            ok: false,
+            code: 'EXAM_IN_PROGRESS',
+            message: 'Sesi ujian atas data ini sedang berlangsung. Silakan kembali ke tab ujian sebelumnya untuk menyelesaikannya.',
+          });
+          return;
+        }
+      }
+
+      // Masih dalam masa blokir daftar ulang
+      const prevCreated = Number(prev.createdAt || 0);
+      if (prevCreated > 0 && now - prevCreated < cooldownMs) {
+        res.status(409).json({
+          ok: false,
+          code: 'ALREADY_APPLIED',
+          message: 'Lamaran dengan NIK atau nomor WhatsApp ini sudah tercatat di sistem URBAN Gaming. Setiap pelamar hanya dapat mendaftar 1 kali pada periode pembukaan ini.',
+        });
+        return;
+      }
+    }
+
+    // 2. Cek deteksi 1 HP banyak NIK + rate limit 24 jam
+    let sameDeviceWarning: { count: number; otherNames: string[] } | null = null;
+    const deviceKey = deviceBindHash ? sha256(`urban-dev:${deviceBindHash}`) : `ip_${ipHash}`;
+    const deviceRef = db.collection('rekrutmen_device_index').doc(deviceKey);
+    const deviceSnap = await deviceRef.get();
+    const existingEntries: { sessionId: string; nama: string; nikHash: string; at: number }[] =
+      deviceSnap.exists && Array.isArray(deviceSnap.data()?.entries) ? deviceSnap.data()!.entries : [];
+
+    const recent24h = existingEntries.filter((e) => now - Number(e.at || 0) < 24 * 3600000);
+    if (recent24h.length >= 3) {
+      res.status(429).json({
+        ok: false,
+        code: 'RATE_LIMITED',
+        message: 'Terlalu banyak percobaan pendaftaran dari perangkat ini dalam 24 jam terakhir. Coba lagi besok.',
+      });
+      return;
+    }
+
+    const otherNikEntries = existingEntries.filter(
+      (e) => e.nikHash !== nikHash && now - Number(e.at || 0) < cooldownMs
+    );
+    if (otherNikEntries.length > 0) {
+      const otherNames = Array.from(new Set(otherNikEntries.map((e) => e.nama).filter(Boolean))).slice(0, 5);
+      sameDeviceWarning = {
+        count: otherNikEntries.length,
+        otherNames,
+      };
+    }
+
+    // 3. Evaluasi Screening Tahap 1 di Server
+    const screening = evaluateTahap1Screening({
+      posisi,
+      profil,
+      nikAnalysis,
+      konfig,
+      nowMs: now,
+    });
+
+    // 4. Unggah CV hemat server ke Firebase Storage (`rekrutmen_cv/{sessionId}.{ext}`)
+    const sessionRef = db.collection('rekrutmen_sessions').doc();
+    const sessionId = sessionRef.id;
+    const storagePath = `rekrutmen_cv/${sessionId}.${parsedCv.ext}`;
+
+    try {
+      const bucket = admin.storage().bucket();
+      await bucket.file(storagePath).save(parsedCv.buffer, {
+        contentType: parsedCv.contentType,
+        resumable: false,
+        metadata: {
+          cacheControl: 'private, max-age=3600',
+          metadata: {
+            sessionId,
+            uploadedAt: String(now),
+          },
+        },
+      });
+    } catch (storageErr) {
+      console.error('[rekrutmenSubmitApplication] Gagal unggah CV ke Storage:', storageErr);
+      res.status(500).json({
+        ok: false,
+        code: 'CV_UPLOAD_FAILED',
+        message: 'Gagal menyimpan file CV di server. Coba kirim ulang sebentar lagi.',
+      });
+      return;
+    }
+
+    const cvMeta = {
+      storagePath,
+      fileName: parsedCv.fileName,
+      contentType: parsedCv.contentType,
+      sizeBytes: parsedCv.buffer.length,
+      uploadedAt: now,
+    };
+
+    const waLast4 = wa.slice(-4);
+    const nikMaskValue = maskNik(nik);
+    const modePasca = konfig.modePascaTahap1 === 'TUNGGU_OWNER' ? 'TUNGGU_OWNER' : 'LANGSUNG_UJIAN';
+    const masaBerlakuJam = Math.max(1, Math.min(168, Number(konfig.masaBerlakuJam) || 24));
+    const kebijakanStrike: KebijakanStrike =
+      konfig.kebijakanStrike === 'KETAT' ? 'KETAT' : 'STANDAR';
+    const wajibSelfie = Boolean(konfig.wajibSelfie);
+
+    const directExam = screening.passed && modePasca === 'LANGSUNG_UJIAN';
+    const token = directExam ? generateExamToken() : null;
+    const tokenHash = token ? sha256(token) : null;
+    const tokenMask = token ? `${token.slice(0, 8)}-****` : 'ADM-****';
+    const expiresAt = directExam ? now + masaBerlakuJam * 3600000 : now;
+    const status = !screening.passed
+      ? 'SCREENING_REJECTED'
+      : directExam
+      ? 'PENDING'
+      : 'SCREENING_PASSED';
+
+    const batch = db.batch();
+    batch.set(
+      sessionRef,
+      stripUndefinedDeep({
+        tokenMask,
+        inviteToken: token,
+        nama,
+        wa,
+        waLast4,
+        posisi,
+        mode: 'REMOTE',
+        source: 'SELF_APPLY',
+        profilPrefilled: true,
+        status,
+        createdAt: now,
+        createdBy: 'self-apply',
+        expiresAt,
+        kebijakanStrike,
+        maxStrikes: maxStrikesDariKebijakan(kebijakanStrike),
+        wajibSelfie,
+        hasSelfie: false,
+        hasCv: true,
+        cvMeta,
+        nikMask: nikMaskValue,
+        nikMeta: nikAnalysis,
+        screening,
+        sameDeviceWarning,
+        profil,
+        deviceInfo: deviceInfo
+          ? {
+              userAgent: cleanStr(deviceInfo.userAgent, 220),
+              platform: cleanStr(deviceInfo.platform, 60),
+              screen: cleanStr(deviceInfo.screen, 40),
+              isIos: Boolean(deviceInfo.isIos),
+              isAndroid: Boolean(deviceInfo.isAndroid),
+            }
+          : null,
+        strikeCount: 0,
+        ownerReviewed: !screening.passed, // Gugur Tahap 1 tidak memicu titik biru unread
+        ownerDecision: 'BELUM',
+        ownerNotes: '',
+        parentSessionId: null,
+      })
+    );
+
+    // Simpan NIK penuh secara terpisah di subkoleksi private (hanya Owner / Super Admin)
+    batch.set(sessionRef.collection('private').doc('identity'), {
+      nik,
+      nikHash,
+      waHash,
+      ipHash,
+      recordedAt: now,
+    });
+
+    if (token && tokenHash) {
+      batch.set(db.collection('rekrutmen_token_index').doc(tokenHash), {
+        sessionId,
+        createdAt: now,
+        expiresAt,
+      });
+    }
+
+    batch.set(db.collection('rekrutmen_nik_index').doc(nikHash), {
+      sessionId,
+      createdAt: now,
+    });
+
+    batch.set(db.collection('rekrutmen_wa_index').doc(waHash), {
+      sessionId,
+      createdAt: now,
+    });
+
+    const nextDeviceEntries = [
+      ...existingEntries.filter((e) => now - Number(e.at || 0) < cooldownMs).slice(-14),
+      { sessionId, nama, nikHash, at: now },
+    ];
+    batch.set(deviceRef, {
+      entries: nextDeviceEntries,
+      updatedAt: now,
+    });
+
+    await batch.commit();
+
+    if (status === 'SCREENING_PASSED') {
+      await notifyOwnersPush(
+        `Pelamar Lolos Tahap 1 · ${nama}`,
+        `${POSISI_LABEL[posisi]} · Menunggu review CV & undangan ujian.`,
+        `rekrutmen-adm-${sessionId}`
+      );
+      res.json({
+        ok: true,
+        stage: 'SCREENING_PASSED',
+        sessionId,
+        nama,
+        posisi,
+        posisiLabel: POSISI_LABEL[posisi],
+        message: `Terima kasih ${nama}! Data dan CV kamu sudah kami terima dan lolos tahap administrasi awal. Tim URBAN Gaming akan menghubungi kamu lewat WhatsApp untuk tahap selanjutnya.`,
+      });
+      return;
+    }
+
+    if (!screening.passed) {
+      // PENTING: Pesan sopan & netral, TIDAK membocorkan kriteria rahasia agar mencegah manipulasi.
+      res.json({
+        ok: true,
+        stage: 'SCREENING_REJECTED',
+        sessionId,
+        nama,
+        posisi,
+        posisiLabel: POSISI_LABEL[posisi],
+        message: `Terima kasih ${nama} sudah melamar di URBAN Gaming Lampung. Data dan CV kamu sudah kami terima dengan baik. Untuk saat ini profil lamaran kamu belum sesuai dengan kebutuhan pembukaan tahap ini. Data tetap kami simpan apabila ada pembukaan yang sesuai di kemudian hari.`,
+      });
+      return;
+    }
+
+    res.json({
+      ok: true,
+      stage: 'READY_EXAM',
+      sessionId,
+      token,
+      nama,
+      waLast4,
+      posisi,
+      posisiLabel: POSISI_LABEL[posisi],
+      expiresAt,
+      wajibSelfie,
+    });
+  } catch (err: any) {
+    console.error('[rekrutmenSubmitApplication]', err);
+    res.status(500).json({
+      ok: false,
+      code: 'INTERNAL',
+      message: 'Server sedang sibuk saat mengirim lamaran. Coba kirim ulang sebentar lagi.',
+    });
+  }
+});
+
+/** Owner / Super Admin: ambil file CV dari Firebase Storage (aman, tanpa signed URL IAM). */
+export const rekrutmenGetCvFile = onCall({ memory: '256MiB' }, async (request) => {
+  await verifySalaryAdmin(request.auth);
+  const sessionId = cleanStr(request.data?.sessionId, 120);
+  if (!sessionId) throw new HttpsError('invalid-argument', 'sessionId wajib diisi.');
+
+  const db = getDb();
+  const snap = await db.collection('rekrutmen_sessions').doc(sessionId).get();
+  if (!snap.exists) throw new HttpsError('not-found', 'Data pelamar tidak ditemukan.');
+
+  const s = snap.data() as any;
+  const storagePath = String(s.cvMeta?.storagePath || '');
+  if (!s.hasCv || !storagePath || !storagePath.startsWith('rekrutmen_cv/')) {
+    throw new HttpsError('not-found', 'File CV tidak tersedia atau sudah dihapus otomatis.');
+  }
+
+  try {
+    const file = admin.storage().bucket().file(storagePath);
+    const [exists] = await file.exists();
+    if (!exists) {
+      await snap.ref.update({ hasCv: false, cvDeletedAt: Date.now() }).catch(() => null);
+      throw new HttpsError('not-found', 'File CV sudah tidak ada di server.');
+    }
+    const [buf] = await file.download();
+    return {
+      ok: true,
+      fileName: String(s.cvMeta?.fileName || 'cv'),
+      contentType: String(s.cvMeta?.contentType || 'application/octet-stream'),
+      sizeBytes: buf.length,
+      base64: buf.toString('base64'),
+    };
+  } catch (err: any) {
+    if (err instanceof HttpsError) throw err;
+    console.error('[rekrutmenGetCvFile]', err);
+    throw new HttpsError('internal', 'Gagal memuat file CV dari server.');
+  }
+});
+
+/** Owner / Super Admin: hapus file CV pelamar dari Storage untuk menghemat ruang secara manual. */
+export const rekrutmenDeleteCvFile = onCall(async (request) => {
+  await verifySalaryAdmin(request.auth);
+  const sessionId = cleanStr(request.data?.sessionId, 120);
+  if (!sessionId) throw new HttpsError('invalid-argument', 'sessionId wajib diisi.');
+
+  const db = getDb();
+  const ref = db.collection('rekrutmen_sessions').doc(sessionId);
+  const snap = await ref.get();
+  if (!snap.exists) throw new HttpsError('not-found', 'Data pelamar tidak ditemukan.');
+  const s = snap.data() as any;
+  const storagePath = String(s.cvMeta?.storagePath || '');
+  if (storagePath && storagePath.startsWith('rekrutmen_cv/')) {
+    await admin.storage().bucket().file(storagePath).delete({ ignoreNotFound: true }).catch(() => null);
+  }
+  await ref.update({ hasCv: false, cvDeletedAt: Date.now() });
+  return { success: true };
+});
+
+/**
+ * Owner / Super Admin: loloskan pelamar Tahap 1 secara manual (override SCREENING_REJECTED)
+ * atau kirimkan undangan ujian untuk pelamar berstatus SCREENING_PASSED.
+ */
+export const rekrutmenApproveToExam = onCall(async (request) => {
+  const callerEmail = await verifySalaryAdmin(request.auth);
+  const sessionId = cleanStr(request.data?.sessionId, 120);
+  if (!sessionId) throw new HttpsError('invalid-argument', 'sessionId wajib diisi.');
+
+  const db = getDb();
+  const ref = db.collection('rekrutmen_sessions').doc(sessionId);
+  const snap = await ref.get();
+  if (!snap.exists) throw new HttpsError('not-found', 'Data pelamar tidak ditemukan.');
+
+  const s = snap.data() as any;
+  if (s.status !== 'SCREENING_REJECTED' && s.status !== 'SCREENING_PASSED' && s.status !== 'EXPIRED') {
+    throw new HttpsError('failed-precondition', 'Sesi ini tidak dapat diterbitkan link ujian baru dari status saat ini.');
+  }
+
+  const konfig = await loadKonfig();
+  const masaBerlakuJam = Math.max(1, Math.min(168, Number(request.data?.masaBerlakuJam) || konfig.masaBerlakuJam || 24));
+  const now = Date.now();
+  const expiresAt = now + masaBerlakuJam * 3600000;
+  const token = generateExamToken();
+  const tokenHash = sha256(token);
+  const tokenMask = `${token.slice(0, 8)}-****`;
+
+  const batch = db.batch();
+  batch.update(ref, {
+    status: 'PENDING',
+    inviteToken: token,
+    tokenMask,
+    expiresAt,
+    approvedToExamBy: callerEmail,
+    approvedToExamAt: now,
+    ownerReviewed: true,
+  });
+  batch.set(db.collection('rekrutmen_token_index').doc(tokenHash), {
+    sessionId,
+    createdAt: now,
+    expiresAt,
+  });
+  await batch.commit();
+
+  return {
+    success: true,
+    sessionId,
+    token,
+    expiresAt,
+    wajibSelfie: Boolean(s.wajibSelfie ?? konfig.wajibSelfie),
+  };
+});
+
+/** Owner / Super Admin: buka kunci anti-daftar-berulang NIK & WA untuk 1 pelamar. */
+export const rekrutmenAllowReapply = onCall(async (request) => {
+  await verifySalaryAdmin(request.auth);
+  const sessionId = cleanStr(request.data?.sessionId, 120);
+  if (!sessionId) throw new HttpsError('invalid-argument', 'sessionId wajib diisi.');
+
+  const db = getDb();
+  const ref = db.collection('rekrutmen_sessions').doc(sessionId);
+  const [snap, idSnap] = await Promise.all([ref.get(), ref.collection('private').doc('identity').get()]);
+  if (!snap.exists) throw new HttpsError('not-found', 'Data pelamar tidak ditemukan.');
+
+  const now = Date.now();
+  const batch = db.batch();
+  batch.update(ref, { reapplyAllowedAt: now });
+
+  if (idSnap.exists) {
+    const idData = idSnap.data() as any;
+    if (idData?.nikHash) {
+      const nRef = db.collection('rekrutmen_nik_index').doc(String(idData.nikHash));
+      const nSnap = await nRef.get();
+      if (nSnap.exists && nSnap.data()?.sessionId === sessionId) batch.delete(nRef);
+    }
+    if (idData?.waHash) {
+      const wRef = db.collection('rekrutmen_wa_index').doc(String(idData.waHash));
+      const wSnap = await wRef.get();
+      if (wSnap.exists && wSnap.data()?.sessionId === sessionId) batch.delete(wRef);
+    }
+  }
+  await batch.commit();
+  return { success: true };
+});
+
+/** Owner / Super Admin: hapus permanen 1 sesi beserta subkoleksi private, indeks NIK/WA, dan file CV Storage. */
+export const rekrutmenDeleteSession = onCall(async (request) => {
+  await verifySalaryAdmin(request.auth);
+  const sessionId = cleanStr(request.data?.sessionId, 120);
+  if (!sessionId) throw new HttpsError('invalid-argument', 'sessionId wajib diisi.');
+
+  const db = getDb();
+  const ref = db.collection('rekrutmen_sessions').doc(sessionId);
+  const [snap, idSnap] = await Promise.all([ref.get(), ref.collection('private').doc('identity').get()]);
+
+  if (snap.exists) {
+    const s = snap.data() as any;
+    const storagePath = String(s.cvMeta?.storagePath || '');
+    if (storagePath && storagePath.startsWith('rekrutmen_cv/')) {
+      await admin.storage().bucket().file(storagePath).delete({ ignoreNotFound: true }).catch(() => null);
+    }
+  }
+
+  if (idSnap.exists) {
+    const idData = idSnap.data() as any;
+    if (idData?.nikHash) {
+      const nRef = db.collection('rekrutmen_nik_index').doc(String(idData.nikHash));
+      const nSnap = await nRef.get();
+      if (nSnap.exists && nSnap.data()?.sessionId === sessionId) await nRef.delete().catch(() => null);
+    }
+    if (idData?.waHash) {
+      const wRef = db.collection('rekrutmen_wa_index').doc(String(idData.waHash));
+      const wSnap = await wRef.get();
+      if (wSnap.exists && wSnap.data()?.sessionId === sessionId) await wRef.delete().catch(() => null);
+    }
+  }
+
+  await ref.collection('private').doc('selfie').delete().catch(() => null);
+  await ref.collection('private').doc('runtime').delete().catch(() => null);
+  await ref.collection('private').doc('identity').delete().catch(() => null);
+  await ref.delete().catch(() => null);
+  return { success: true };
+});
+
+// ============================================================================
+// 3. CLEANUP SCHEDULERS (Sesi Ditinggal > 2 Jam, Kedaluwarsa Token, Selfie & CV)
 // ============================================================================
 
 async function closeStaleInProgressSessions(now: number): Promise<number> {
@@ -1145,6 +1900,45 @@ export const rekrutmenCleanupDaily = onSchedule(
     }
     if (!oldSnap.empty) {
       console.log(`[rekrutmenCleanupDaily] ${oldSnap.size} foto selfie lama dibersihkan (retensi ${konfig.retensiFotoHari} hari).`);
+    }
+
+    // 3. Auto-hapus file CV di Storage agar hemat ruang (Gugur: 14 hari, Selesai: 30 hari, DITERIMA: dipertahankan)
+    const cvGugurMs = Math.max(3, Number(konfig.retensiCvGugurHari) || 14) * 86400000;
+    const cvSelesaiMs = Math.max(7, Number(konfig.retensiCvSelesaiHari) || 30) * 86400000;
+    const minCutoffMs = Math.min(cvGugurMs, cvSelesaiMs);
+
+    const oldCvSnap = await db
+      .collection('rekrutmen_sessions')
+      .where('hasCv', '==', true)
+      .where('createdAt', '<', now - minCutoffMs)
+      .limit(100)
+      .get();
+
+    let cvDeletedCount = 0;
+    const bucket = admin.storage().bucket();
+    for (const d of oldCvSnap.docs) {
+      const s = d.data() as any;
+      if (s.ownerDecision === 'DITERIMA') continue;
+      const isGugurDoc =
+        s.ownerDecision === 'DITOLAK' ||
+        s.status === 'SCREENING_REJECTED' ||
+        s.status === 'TERMINATED' ||
+        s.status === 'ABANDONED' ||
+        s.status === 'EXPIRED' ||
+        s.status === 'REVOKED' ||
+        s.scores?.recommendation === 'REJECT';
+      const limitMs = isGugurDoc ? cvGugurMs : cvSelesaiMs;
+      if (now - Number(s.createdAt || 0) < limitMs) continue;
+
+      const storagePath = String(s.cvMeta?.storagePath || '');
+      if (storagePath && storagePath.startsWith('rekrutmen_cv/')) {
+        await bucket.file(storagePath).delete({ ignoreNotFound: true }).catch(() => null);
+      }
+      await d.ref.update({ hasCv: false, cvDeletedAt: now }).catch(() => null);
+      cvDeletedCount += 1;
+    }
+    if (cvDeletedCount > 0) {
+      console.log(`[rekrutmenCleanupDaily] ${cvDeletedCount} file CV lama dibersihkan dari Storage.`);
     }
   }
 );

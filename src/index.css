@@ -531,7 +531,16 @@ body,
     -moz-appearance: none;
     appearance: none;
     cursor: pointer;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     -webkit-tap-highlight-color: transparent;
+  }
+  select::-ms-expand {
+    display: none;
+  }
+  select::picker-icon {
+    display: none;
   }
 }
 

@@ -21,6 +21,26 @@ const API_BASE =
 
 const DEVICE_STORAGE_KEY = "urban_rekrutmen_device_id";
 const SECRET_STORAGE_PREFIX = "urban_rekrutmen_secret_";
+const PREFILL_WA_PREFIX = "urban_rekrutmen_prefill_wa_";
+
+export function saveApplyResumeWa(token: string, waLast4: string) {
+  try {
+    sessionStorage.setItem(`${PREFILL_WA_PREFIX}${token.toUpperCase()}`, waLast4);
+  } catch {
+    /* mode privat */
+  }
+}
+
+export function consumeApplyResumeWa(token: string): string | null {
+  try {
+    const key = `${PREFILL_WA_PREFIX}${token.toUpperCase()}`;
+    const v = sessionStorage.getItem(key);
+    if (v) sessionStorage.removeItem(key);
+    return v && /^\d{4}$/.test(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
 
 /** ID perangkat lokal persisten untuk mengunci 1 sesi = 1 perangkat. */
 export function getOrCreateDeviceBindHash(): string {
@@ -154,6 +174,7 @@ export type VerifyTokenResponse =
       posisi: PosisiRekrutmen;
       posisiLabel: string;
       mode: ModeTes;
+      profilPrefilled?: boolean;
       wajibSelfie: boolean;
       kebijakanStrike: KebijakanStrike;
       maxStrikes: number;
@@ -181,6 +202,54 @@ export type VerifyTokenResponse =
       sessionId: string;
       candidateSummary: RingkasanUntukPelamar | null;
     };
+
+export interface PublicVacanciesResponse {
+  ok: true;
+  pendaftaranAktif: boolean;
+  posisiDibuka: PosisiRekrutmen[];
+  wajibSelfie: boolean;
+  masaBerlakuJam: number;
+}
+
+export type SubmitApplicationResponse =
+  | {
+      ok: true;
+      stage: "READY_EXAM" | "RESUME_INVITE";
+      sessionId: string;
+      token: string;
+      nama: string;
+      waLast4: string;
+      posisi: PosisiRekrutmen;
+      posisiLabel: string;
+      expiresAt: number;
+      wajibSelfie: boolean;
+    }
+  | {
+      ok: true;
+      stage: "SCREENING_REJECTED" | "SCREENING_PASSED";
+      sessionId: string;
+      nama: string;
+      posisi: PosisiRekrutmen;
+      posisiLabel: string;
+      message: string;
+    };
+
+export async function apiGetPublicVacancies(): Promise<PublicVacanciesResponse> {
+  return postJson<PublicVacanciesResponse>("rekrutmenGetPublicVacancies", {}, 1);
+}
+
+export function apiSubmitApplication(params: {
+  nama: string;
+  wa: string;
+  nik: string;
+  posisi: PosisiRekrutmen;
+  profil: Partial<ProfilJawaban>;
+  cv: { dataUrl: string; fileName: string };
+  deviceInfo: ReturnType<typeof getClientDeviceInfo>;
+  deviceBindHash: string;
+}) {
+  return postJson<SubmitApplicationResponse>("rekrutmenSubmitApplication", params, 0);
+}
 
 export function apiVerifyToken(params: {
   token: string;

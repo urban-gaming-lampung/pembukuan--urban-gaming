@@ -108,11 +108,37 @@ export interface JawabanTersimpan {
   };
 }
 
+export type ModePascaTahap1 = 'LANGSUNG_UJIAN' | 'TUNGGU_OWNER';
+
+export interface NikAnalisisRingkas {
+  validFormat: boolean;
+  provinsi?: string | null;
+  kabKota?: string | null;
+  gender?: 'L' | 'P' | null;
+  nikDobYmd?: string | null;
+  dobMatchesNik?: boolean | null;
+  error?: string | null;
+}
+
+export interface ScreeningTahap1Result {
+  passed: boolean;
+  evaluatedAt: number;
+  umur: number | null;
+  prioritasUmur: boolean;
+  failedReasons: string[];
+  considerations: string[];
+}
+
 export interface ProfilJawaban {
+  tempatLahir?: string;
   tanggalLahir?: string;
   pendidikanTerakhir?: string;
   domisili?: string;
+  kabupatenLain?: string;
   kecamatan?: string;
+  kelurahan?: string;
+  alamatLengkap?: string;
+  statusTinggal?: string;
   punyaKtp?: string;
   merokok?: string;
   kerja10Jam?: string;
@@ -144,6 +170,17 @@ export interface KonfigRekrutmen {
   retensiFotoHari: number;
   umurMin?: number | null;
   umurMaks?: number | null;
+  umurPrioritasMaks?: number | null;
+  pendaftaranAktif?: boolean;
+  posisiDibuka?: PosisiRekrutmen[];
+  modePascaTahap1?: ModePascaTahap1;
+  tahap1WajibBandarLampung?: boolean;
+  tahap1WajibMotor?: boolean;
+  tahap1WajibMotorSemuaPosisi?: boolean;
+  tahap1WajibTinggalOrtu?: boolean;
+  cooldownDaftarHari?: number;
+  retensiCvGugurHari?: number;
+  retensiCvSelesaiHari?: number;
 }
 
 export interface SkorHasil {
@@ -198,6 +235,19 @@ export const DEFAULT_KONFIG: KonfigRekrutmen = {
   bobotKetelitian: 20,
   bobotTeknis: 20,
   retensiFotoHari: 30,
+  umurMin: 18,
+  umurMaks: 30,
+  umurPrioritasMaks: 25,
+  pendaftaranAktif: true,
+  posisiDibuka: ['jaga_antar'],
+  modePascaTahap1: 'LANGSUNG_UJIAN',
+  tahap1WajibBandarLampung: true,
+  tahap1WajibMotor: true,
+  tahap1WajibMotorSemuaPosisi: false,
+  tahap1WajibTinggalOrtu: true,
+  cooldownDaftarHari: 90,
+  retensiCvGugurHari: 14,
+  retensiCvSelesaiHari: 30,
 };
 
 export const POSISI_LABEL: Record<PosisiRekrutmen, string> = {
@@ -1587,6 +1637,277 @@ export function hitungUmurTahun(ymd?: string | null, nowMs: number = Date.now())
   return age >= 0 && age <= 100 ? age : null;
 }
 
+const KODE_PROVINSI_RI: Record<string, string> = {
+  '11': 'Aceh',
+  '12': 'Sumatera Utara',
+  '13': 'Sumatera Barat',
+  '14': 'Riau',
+  '15': 'Jambi',
+  '16': 'Sumatera Selatan',
+  '17': 'Bengkulu',
+  '18': 'Lampung',
+  '19': 'Kep. Bangka Belitung',
+  '21': 'Kep. Riau',
+  '31': 'DKI Jakarta',
+  '32': 'Jawa Barat',
+  '33': 'Jawa Tengah',
+  '34': 'DI Yogyakarta',
+  '35': 'Jawa Timur',
+  '36': 'Banten',
+  '51': 'Bali',
+  '52': 'Nusa Tenggara Barat',
+  '53': 'Nusa Tenggara Timur',
+  '61': 'Kalimantan Barat',
+  '62': 'Kalimantan Tengah',
+  '63': 'Kalimantan Selatan',
+  '64': 'Kalimantan Timur',
+  '65': 'Kalimantan Utara',
+  '71': 'Sulawesi Utara',
+  '72': 'Sulawesi Tengah',
+  '73': 'Sulawesi Selatan',
+  '74': 'Sulawesi Tenggara',
+  '75': 'Gorontalo',
+  '76': 'Sulawesi Barat',
+  '81': 'Maluku',
+  '82': 'Maluku Utara',
+  '91': 'Papua',
+  '92': 'Papua Barat',
+  '93': 'Papua Selatan',
+  '94': 'Papua Tengah',
+  '95': 'Papua Pegunungan',
+  '96': 'Papua Barat Daya',
+};
+
+const KODE_KAB_LAMPUNG: Record<string, string> = {
+  '1801': 'Kab. Lampung Selatan',
+  '1802': 'Kab. Lampung Tengah',
+  '1803': 'Kab. Lampung Utara',
+  '1804': 'Kab. Lampung Barat',
+  '1805': 'Kab. Tulang Bawang',
+  '1806': 'Kab. Tanggamus',
+  '1807': 'Kab. Lampung Timur',
+  '1808': 'Kab. Way Kanan',
+  '1809': 'Kab. Pesawaran',
+  '1810': 'Kab. Pringsewu',
+  '1811': 'Kab. Mesuji',
+  '1812': 'Kab. Tulang Bawang Barat',
+  '1813': 'Kab. Pesisir Barat',
+  '1871': 'Kota Bandar Lampung',
+  '1872': 'Kota Metro',
+};
+
+export function bersihkanNik(raw: unknown): string {
+  return String(raw ?? '').replace(/\D/g, '').slice(0, 16);
+}
+
+export function maskNik(raw: unknown): string {
+  const d = bersihkanNik(raw);
+  if (d.length !== 16) return '—';
+  return `${d.slice(0, 4)}********${d.slice(-4)}`;
+}
+
+export function analisisNik(
+  raw: unknown,
+  tanggalLahirYmd?: string | null,
+  nowMs: number = Date.now()
+): NikAnalisisRingkas {
+  const d = bersihkanNik(raw);
+  if (d.length !== 16) {
+    return { validFormat: false, error: 'NIK wajib terdiri dari tepat 16 angka sesuai e-KTP / KK.' };
+  }
+  if (/^(\d)\1{15}$/.test(d) || d === '1234567890123456' || d === '0123456789012345') {
+    return { validFormat: false, error: 'Nomor NIK terlihat tidak valid. Masukkan 16 angka sesuai e-KTP / KK.' };
+  }
+  if (d.slice(12) === '0000') {
+    return { validFormat: false, error: '4 angka terakhir NIK tidak valid (tidak boleh 0000).' };
+  }
+
+  const provCode = d.slice(0, 2);
+  const provinsi = KODE_PROVINSI_RI[provCode];
+  if (!provinsi) {
+    return { validFormat: false, error: 'Kode wilayah pada 2 angka awal NIK tidak dikenali.' };
+  }
+
+  const kabCode = d.slice(0, 4);
+  const kabKota = KODE_KAB_LAMPUNG[kabCode] || null;
+
+  const rawDay = Number(d.slice(6, 8));
+  const month = Number(d.slice(8, 10));
+  const yy = Number(d.slice(10, 12));
+
+  let gender: 'L' | 'P' = 'L';
+  let day = rawDay;
+  if (rawDay >= 41 && rawDay <= 71) {
+    gender = 'P';
+    day = rawDay - 40;
+  }
+  if (day < 1 || day > 31 || month < 1 || month > 12) {
+    return { validFormat: false, error: 'Kode tanggal lahir di dalam NIK tidak valid.' };
+  }
+
+  const wib = new Date(nowMs + 7 * 3600000);
+  const curYY = wib.getUTCFullYear() % 100;
+  const fullYear = yy <= curYY ? 2000 + yy : 1900 + yy;
+  const checkDt = new Date(Date.UTC(fullYear, month - 1, day));
+  if (
+    checkDt.getUTCFullYear() !== fullYear ||
+    checkDt.getUTCMonth() !== month - 1 ||
+    checkDt.getUTCDate() !== day
+  ) {
+    return { validFormat: false, error: 'Tanggal pada kode NIK tidak sesuai kalender.' };
+  }
+
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const nikDobYmd = `${fullYear}-${pad(month)}-${pad(day)}`;
+  const dobMatchesNik =
+    tanggalLahirYmd && /^\d{4}-\d{2}-\d{2}$/.test(tanggalLahirYmd)
+      ? tanggalLahirYmd === nikDobYmd
+      : null;
+
+  return {
+    validFormat: true,
+    provinsi,
+    kabKota,
+    gender,
+    nikDobYmd,
+    dobMatchesNik,
+    error: null,
+  };
+}
+
+const DOMISILI_LABEL_MAP: Record<string, string> = {
+  bandar_lampung: 'Kota Bandar Lampung',
+  lampung_selatan: 'Kab. Lampung Selatan',
+  pesawaran: 'Kab. Pesawaran',
+  metro: 'Kota Metro',
+  pringsewu: 'Kab. Pringsewu',
+  lampung_tengah: 'Kab. Lampung Tengah',
+  kabupaten_lain: 'Kabupaten/Kota lain di Lampung',
+  luar_lampung: 'Luar Provinsi Lampung',
+  sekitar_balam: 'Sekitar Bandar Lampung',
+  luar_kota: 'Luar Bandar Lampung',
+};
+
+const STATUS_TINGGAL_LABEL_MAP: Record<string, string> = {
+  orang_tua: 'Bersama orang tua',
+  rumah_sendiri: 'Rumah milik sendiri',
+  kost: 'Kost',
+  kontrak: 'Mengontrak / sewa rumah',
+  keluarga_lain: 'Bersama saudara / kerabat',
+};
+
+/**
+ * Evaluasi Seleksi Administrasi Tahap 1 (Server-Authoritative).
+ * Syarat default URBAN Gaming:
+ * - Wilayah Kota Bandar Lampung (wajib)
+ * - Umur 18–30 tahun (wajib); ≤ 25 tahun diberi badge prioritas
+ * - Tinggal bersama orang tua (wajib; rumah milik sendiri masih dipertimbangkan)
+ * - Punya motor (wajib untuk antar jemput; milik sendiri / bergantian keluarga masih dipertimbangkan)
+ * - Belum punya SIM C dan merokok TIDAK menggugurkan (hanya masuk pertimbangan Owner)
+ */
+export function evaluateTahap1Screening(params: {
+  posisi: PosisiRekrutmen;
+  profil: ProfilJawaban;
+  nikAnalysis?: NikAnalisisRingkas | null;
+  konfig?: Partial<KonfigRekrutmen>;
+  nowMs?: number;
+}): ScreeningTahap1Result {
+  const cfg = { ...DEFAULT_KONFIG, ...(params.konfig || {}) };
+  const nowMs = params.nowMs ?? Date.now();
+  const profil = params.profil || {};
+  const failedReasons: string[] = [];
+  const considerations: string[] = [];
+
+  // 1. Domisili (wajib Kota Bandar Lampung)
+  const dom = String(profil.domisili || '').trim();
+  if (cfg.tahap1WajibBandarLampung !== false) {
+    if (dom !== 'bandar_lampung') {
+      const domNama =
+        (dom === 'kabupaten_lain' || dom === 'luar_lampung') && profil.kabupatenLain?.trim()
+          ? profil.kabupatenLain.trim()
+          : DOMISILI_LABEL_MAP[dom] || dom || 'tidak diisi';
+      failedReasons.push(`Domisili di luar Kota Bandar Lampung (${domNama})`);
+    }
+  }
+
+  // 2. Umur (minimal 18, maksimal 30, prioritas ≤ 25)
+  const umur = hitungUmurTahun(profil.tanggalLahir, nowMs);
+  const umurMin = typeof cfg.umurMin === 'number' && cfg.umurMin > 0 ? cfg.umurMin : null;
+  const umurMaks = typeof cfg.umurMaks === 'number' && cfg.umurMaks > 0 ? cfg.umurMaks : null;
+  const umurPrioritasMaks =
+    typeof cfg.umurPrioritasMaks === 'number' && cfg.umurPrioritasMaks > 0 ? cfg.umurPrioritasMaks : 25;
+
+  if (umur === null) {
+    failedReasons.push('Tanggal lahir tidak valid');
+  } else {
+    if (umurMin !== null && umur < umurMin) {
+      failedReasons.push(`Umur ${umur} tahun (di bawah minimal ${umurMin} tahun)`);
+    }
+    if (umurMaks !== null && umur > umurMaks) {
+      failedReasons.push(`Umur ${umur} tahun (melebihi maksimal ${umurMaks} tahun)`);
+    }
+  }
+
+  // 3. Status tempat tinggal (wajib bersama orang tua; rumah milik sendiri masih dipertimbangkan)
+  const tinggal = String(profil.statusTinggal || '').trim();
+  if (cfg.tahap1WajibTinggalOrtu !== false) {
+    if (tinggal === 'rumah_sendiri') {
+      considerations.push('Tinggal di rumah milik sendiri (masih dipertimbangkan)');
+    } else if (tinggal !== 'orang_tua') {
+      const lbl = STATUS_TINGGAL_LABEL_MAP[tinggal] || tinggal || 'tidak diisi';
+      failedReasons.push(`Status tempat tinggal: ${lbl} (wajib bersama orang tua / rumah sendiri)`);
+    }
+  } else if (tinggal === 'rumah_sendiri') {
+    considerations.push('Tinggal di rumah milik sendiri');
+  }
+
+  // 4. Kepemilikan motor (milik sendiri / bergantian keluarga dipertimbangkan; tidak punya = gugur)
+  const cekMotor =
+    cfg.tahap1WajibMotor !== false &&
+    (params.posisi === 'jaga_antar' || cfg.tahap1WajibMotorSemuaPosisi === true);
+  const motor = String(profil.punyaMotor || '').trim();
+  if (cekMotor) {
+    if (motor === 'pinjam_keluarga') {
+      considerations.push('Motor masih bergantian dengan keluarga (masih dipertimbangkan)');
+    } else if (motor !== 'milik_sendiri') {
+      failedReasons.push('Belum punya motor');
+    }
+  } else if (motor === 'pinjam_keluarga') {
+    considerations.push('Motor masih bergantian dengan keluarga');
+  }
+
+  // 5. Catatan pertimbangan (TIDAK menggugurkan)
+  if (profil.punyaSimC === 'tidak') {
+    considerations.push('Belum punya SIM C (masih dipertimbangkan)');
+  } else if (profil.punyaSimC === 'mati') {
+    considerations.push('SIM C sudah lewat masa berlaku (masih dipertimbangkan)');
+  }
+
+  if (profil.merokok === 'ya_bisa_tahan') {
+    considerations.push('Merokok, siap menahan saat jam kerja (dipertimbangkan)');
+  } else if (profil.merokok === 'ya_berat') {
+    considerations.push('Perokok aktif (dipertimbangkan)');
+  }
+
+  if (params.nikAnalysis && params.nikAnalysis.dobMatchesNik === false) {
+    considerations.push(
+      `Tanggal lahir input berbeda dengan kode NIK (${params.nikAnalysis.nikDobYmd || 'tidak cocok'}) — cek e-KTP asli saat interview`
+    );
+  }
+
+  const passed = failedReasons.length === 0;
+  const prioritasUmur = passed && umur !== null && umur <= umurPrioritasMaks;
+
+  return {
+    passed,
+    evaluatedAt: nowMs,
+    umur,
+    prioritasUmur,
+    failedReasons,
+    considerations,
+  };
+}
+
 export function evaluateProfileFlags(
   posisi: PosisiRekrutmen,
   profil?: ProfilJawaban | null,
@@ -1610,14 +1931,34 @@ export function evaluateProfileFlags(
     flags.push({ label: 'Masih kuliah aktif (cek kecocokan jadwal shift)', tone: 'warn' });
   }
 
-  if (profil.domisili === 'luar_kota') flags.push({ label: 'Domisili di luar Bandar Lampung', tone: 'bad' });
-  else if (profil.domisili === 'sekitar_balam') flags.push({ label: 'Domisili pinggiran Bandar Lampung', tone: 'warn' });
+  if (profil.domisili && profil.domisili !== 'bandar_lampung') {
+    const domLabel = DOMISILI_LABEL_MAP[profil.domisili] || profil.domisili;
+    if (profil.domisili === 'sekitar_balam') {
+      flags.push({ label: 'Domisili pinggiran Bandar Lampung', tone: 'warn' });
+    } else {
+      flags.push({ label: `Domisili di luar Bandar Lampung (${domLabel})`, tone: 'bad' });
+    }
+  }
+
+  if (profil.statusTinggal === 'rumah_sendiri') {
+    flags.push({ label: 'Tinggal di rumah milik sendiri (dipertimbangkan)', tone: 'warn' });
+  } else if (
+    profil.statusTinggal === 'kost' ||
+    profil.statusTinggal === 'kontrak' ||
+    profil.statusTinggal === 'keluarga_lain'
+  ) {
+    flags.push({
+      label: `Status tinggal: ${STATUS_TINGGAL_LABEL_MAP[profil.statusTinggal] || profil.statusTinggal}`,
+      tone: 'bad',
+    });
+  }
 
   if (profil.punyaKtp === 'tidak') flags.push({ label: 'Belum punya e-KTP asli', tone: 'bad' });
   else if (profil.punyaKtp === 'proses') flags.push({ label: 'KTP masih proses / resi', tone: 'warn' });
 
-  if (profil.merokok === 'ya_berat') flags.push({ label: 'Perokok aktif sulit menahan', tone: 'bad' });
-  else if (profil.merokok === 'ya_bisa_tahan') flags.push({ label: 'Merokok (siap tahan saat kerja)', tone: 'warn' });
+  // Merokok masuk pertimbangan (warn), tidak memicu flag merah berat
+  if (profil.merokok === 'ya_berat') flags.push({ label: 'Perokok aktif (dipertimbangkan)', tone: 'warn' });
+  else if (profil.merokok === 'ya_bisa_tahan') flags.push({ label: 'Merokok, siap tahan saat kerja (dipertimbangkan)', tone: 'warn' });
 
   if (profil.kerja10Jam === 'keberatan') flags.push({ label: 'Keberatan kerja shift >= 10 jam', tone: 'bad' });
   if (profil.siapWeekendMalam === 'tidak_bisa') flags.push({ label: 'Tidak bisa akhir pekan / shift malam', tone: 'bad' });
@@ -1625,11 +1966,15 @@ export function evaluateProfileFlags(
 
   if (posisi === 'jaga_antar') {
     if (profil.punyaMotor === 'tidak_ada') flags.push({ label: 'Belum punya motor untuk antar-jemput', tone: 'bad' });
-    else if (profil.punyaMotor === 'pinjam_keluarga') flags.push({ label: 'Motor masih bergantian dengan keluarga', tone: 'warn' });
-    if (profil.punyaSimC === 'tidak') flags.push({ label: 'Belum punya SIM C', tone: 'bad' });
-    else if (profil.punyaSimC === 'mati') flags.push({ label: 'SIM C sudah mati', tone: 'warn' });
+    else if (profil.punyaMotor === 'pinjam_keluarga') flags.push({ label: 'Motor masih bergantian dengan keluarga (dipertimbangkan)', tone: 'warn' });
+    // Belum punya SIM C masih dipertimbangkan (warn)
+    if (profil.punyaSimC === 'tidak') flags.push({ label: 'Belum punya SIM C (dipertimbangkan)', tone: 'warn' });
+    else if (profil.punyaSimC === 'mati') flags.push({ label: 'SIM C sudah mati (dipertimbangkan)', tone: 'warn' });
     if (profil.siapBawaTv === 'tidak') flags.push({ label: 'Tidak sanggup bawa TV dengan motor', tone: 'bad' });
     else if (profil.siapBawaTv === 'unit_saja') flags.push({ label: 'Kurang nyaman bawa TV', tone: 'warn' });
+  } else {
+    if (profil.punyaMotor === 'pinjam_keluarga') flags.push({ label: 'Motor bergantian dengan keluarga', tone: 'warn' });
+    else if (profil.punyaMotor === 'tidak_ada') flags.push({ label: 'Belum punya motor', tone: 'warn' });
   }
 
   if (posisi === 'jaga_live') {
@@ -1915,12 +2260,9 @@ export function buildCandidateSummary(params: {
 }): RingkasanUntukPelamar {
   const kelayakanRingkas: { label: string; nilai: string }[] = [];
   if (params.profil?.domisili) {
-    const domLabel =
-      params.profil.domisili === 'bandar_lampung'
-        ? `Bandar Lampung${params.profil.kecamatan ? ` (${params.profil.kecamatan})` : ''}`
-        : params.profil.domisili === 'sekitar_balam'
-        ? `Sekitar Bandar Lampung${params.profil.kecamatan ? ` (${params.profil.kecamatan})` : ''}`
-        : `Luar Bandar Lampung${params.profil.kecamatan ? ` (${params.profil.kecamatan})` : ''}`;
+    const baseDom = DOMISILI_LABEL_MAP[params.profil.domisili] || params.profil.domisili;
+    const areaDetail = [params.profil.kecamatan, params.profil.kelurahan].filter(Boolean).join(', ');
+    const domLabel = areaDetail ? `${baseDom} (${areaDetail})` : baseDom;
     kelayakanRingkas.push({ label: 'Domisili', nilai: domLabel });
   }
   if (params.profil?.kerja10Jam) {

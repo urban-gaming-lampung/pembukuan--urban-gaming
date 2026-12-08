@@ -10,6 +10,8 @@ export type ModeTes = "REMOTE" | "ONSITE";
 export type KebijakanStrike = "KETAT" | "STANDAR";
 
 export type StatusSesi =
+  | "SCREENING_REJECTED"
+  | "SCREENING_PASSED"
   | "PENDING"
   | "IN_PROGRESS"
   | "COMPLETED"
@@ -17,6 +19,37 @@ export type StatusSesi =
   | "ABANDONED"
   | "EXPIRED"
   | "REVOKED";
+
+export type SumberSesi = "MANUAL" | "SELF_APPLY";
+
+export type ModePascaTahap1 = "LANGSUNG_UJIAN" | "TUNGGU_OWNER";
+
+export interface NikAnalisisRingkas {
+  validFormat: boolean;
+  provinsi?: string | null;
+  kabKota?: string | null;
+  gender?: "L" | "P" | null;
+  nikDobYmd?: string | null;
+  dobMatchesNik?: boolean | null;
+  error?: string | null;
+}
+
+export interface ScreeningTahap1Result {
+  passed: boolean;
+  evaluatedAt: number;
+  umur: number | null;
+  prioritasUmur: boolean;
+  failedReasons: string[];
+  considerations: string[];
+}
+
+export interface CvMeta {
+  storagePath: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  uploadedAt: number;
+}
 
 export type RekomendasiKandidat = "RECOMMEND" | "REVIEW" | "REJECT";
 
@@ -112,16 +145,22 @@ export interface ProfilFieldDef {
 }
 
 export interface ProfilJawaban {
+  tempatLahir?: string;
   tanggalLahir?: string;
   pendidikanTerakhir?: string;
   domisili: string;
+  kabupatenLain?: string;
   kecamatan: string;
+  kelurahan?: string;
+  alamatLengkap?: string;
+  statusTinggal?: string;
   punyaKtp: string;
   merokok: string;
   kerja10Jam: string;
   siapWeekendMalam: string;
-  // Khusus jaga_antar
+  // Motor (berlaku umum, wajib untuk jaga_antar)
   punyaMotor?: string;
+  // Khusus jaga_antar
   punyaSimC?: string;
   pahamJalan?: string;
   siapBawaTv?: string;
@@ -278,6 +317,19 @@ export interface SesiRekrutmen {
   kontrakDitandatanganiAt?: number | null;
   linkedAccountEmail?: string | null;
   parentSessionId?: string | null;
+  /** Asal pendaftaran: MANUAL (undangan Owner) atau SELF_APPLY (link pendaftaran publik ?lamar). */
+  source?: SumberSesi;
+  /** true bila biodata/profil sudah diisi pada Tahap 1 sehingga ExamPortal langsung melewati tahap profil. */
+  profilPrefilled?: boolean;
+  /** Versi tersamar NIK (contoh: 1871********0004). NIK penuh hanya disimpan di private/identity. */
+  nikMask?: string | null;
+  nikMeta?: NikAnalisisRingkas | null;
+  hasCv?: boolean;
+  cvMeta?: CvMeta | null;
+  cvDeletedAt?: number | null;
+  screening?: ScreeningTahap1Result | null;
+  sameDeviceWarning?: { count: number; otherNames: string[] } | null;
+  reapplyAllowedAt?: number | null;
 }
 
 export interface KonfigRekrutmen {
@@ -290,9 +342,31 @@ export interface KonfigRekrutmen {
   bobotKetelitian: number;
   bobotTeknis: number;
   retensiFotoHari: number;
-  /** Batas umur internal rahasia (hanya untuk penanda di dashboard Owner, TIDAK tampil ke pelamar). */
+  /** Batas umur (dipakai di screening Tahap 1 & penanda dashboard Owner; TIDAK tampil ke pelamar). */
   umurMin?: number | null;
   umurMaks?: number | null;
+  /** Umur maksimal prioritas unggulan (badge "Prioritas ≤25 thn" di dashboard Owner). */
+  umurPrioritasMaks?: number | null;
+  /** Saklar global link pendaftaran mandiri (?lamar). */
+  pendaftaranAktif?: boolean;
+  /** Daftar posisi yang sedang dibuka di link pendaftaran mandiri. */
+  posisiDibuka?: PosisiRekrutmen[];
+  /** Alur otomatis setelah pelamar lolos Tahap 1 administrasi. */
+  modePascaTahap1?: ModePascaTahap1;
+  /** Syarat wajib Tahap 1: domisili Kota Bandar Lampung. */
+  tahap1WajibBandarLampung?: boolean;
+  /** Syarat wajib Tahap 1: punya motor (milik sendiri / bergantian keluarga masih dipertimbangkan). */
+  tahap1WajibMotor?: boolean;
+  /** true = wajib motor berlaku semua posisi; false = khusus Antar Jemput. */
+  tahap1WajibMotorSemuaPosisi?: boolean;
+  /** Syarat wajib Tahap 1: tinggal bersama orang tua (rumah sendiri masih dipertimbangkan). */
+  tahap1WajibTinggalOrtu?: boolean;
+  /** Masa blokir daftar ulang dengan NIK/WA yang sama (hari). */
+  cooldownDaftarHari?: number;
+  /** Auto-hapus file CV di Storage untuk pelamar gugur/ditolak (hari). */
+  retensiCvGugurHari?: number;
+  /** Auto-hapus file CV di Storage untuk pelamar selesai lainnya (hari; DITERIMA tetap disimpan). */
+  retensiCvSelesaiHari?: number;
   updatedAt?: number;
 }
 
@@ -306,8 +380,19 @@ export const DEFAULT_KONFIG_REKRUTMEN: KonfigRekrutmen = {
   bobotKetelitian: 20,
   bobotTeknis: 20,
   retensiFotoHari: 30,
-  umurMin: null,
-  umurMaks: null,
+  umurMin: 18,
+  umurMaks: 30,
+  umurPrioritasMaks: 25,
+  pendaftaranAktif: true,
+  posisiDibuka: ["jaga_antar"],
+  modePascaTahap1: "LANGSUNG_UJIAN",
+  tahap1WajibBandarLampung: true,
+  tahap1WajibMotor: true,
+  tahap1WajibMotorSemuaPosisi: false,
+  tahap1WajibTinggalOrtu: true,
+  cooldownDaftarHari: 90,
+  retensiCvGugurHari: 14,
+  retensiCvSelesaiHari: 30,
 };
 
 export const POSISI_LIST: {
@@ -354,16 +439,48 @@ export const MODUL_LABEL: Record<ModulSoal, string> = {
   ESAI: "Jawaban Singkat",
 };
 
+/** 20 Kecamatan resmi Kota Bandar Lampung (untuk mempermudah input alamat & mengurangi typo). */
+export const KECAMATAN_BANDAR_LAMPUNG: string[] = [
+  "Bumi Waras",
+  "Enggal",
+  "Kedamaian",
+  "Kedaton",
+  "Kemiling",
+  "Labuhan Ratu",
+  "Langkapura",
+  "Panjang",
+  "Rajabasa",
+  "Sukabumi",
+  "Sukarame",
+  "Tanjung Karang Barat",
+  "Tanjung Karang Pusat",
+  "Tanjung Karang Timur",
+  "Tanjung Senang",
+  "Teluk Betung Barat",
+  "Teluk Betung Selatan",
+  "Teluk Betung Timur",
+  "Teluk Betung Utara",
+  "Way Halim",
+];
+
 /**
- * Daftar pertanyaan profil & kelayakan posisi (diisi pelamar di tahap pra-ujian).
- * Bahasa dibuat santai, jelas, dan langsung ke poin seperti obrolan rekrutmen toko.
+ * Daftar pertanyaan profil & kelayakan posisi (dipakai bersama oleh Pendaftaran Mandiri ?lamar
+ * dan tahap pra-ujian undangan manual ?tes=TOKEN).
  */
 export const PROFIL_FIELDS: ProfilFieldDef[] = [
+  {
+    key: "tempatLahir",
+    label: "Tempat lahir (sesuai KTP)",
+    tipe: "text",
+    wajib: true,
+    placeholder: "Contoh: Bandar Lampung",
+  },
   {
     key: "tanggalLahir",
     label: "Tanggal lahir (sesuai KTP)",
     tipe: "date",
     wajib: true,
+    hint: "Isi manual sesuai tanggal lahir di KTP kamu.",
   },
   {
     key: "pendidikanTerakhir",
@@ -381,22 +498,61 @@ export const PROFIL_FIELDS: ProfilFieldDef[] = [
   },
   {
     key: "domisili",
-    label: "Saat ini tinggal di mana?",
+    label: "Kabupaten / Kota tempat tinggal sekarang",
     tipe: "select",
     wajib: true,
-    hint: "Penempatan toko ada di Jl. Purnawirawan Raya, Gn. Terang, Bandar Lampung.",
+    hint: "Penempatan toko ada di Jl. Purnawirawan Raya, Gn. Terang, Langkapura, Bandar Lampung.",
     opsi: [
-      { value: "bandar_lampung", label: "Bandar Lampung", tone: "ok" },
-      { value: "sekitar_balam", label: "Sekitar Bandar Lampung (Pesawaran / Lampung Selatan, <30 menit)", tone: "warn" },
-      { value: "luar_kota", label: "Di luar Bandar Lampung", tone: "bad" },
+      { value: "bandar_lampung", label: "Kota Bandar Lampung", tone: "ok" },
+      { value: "lampung_selatan", label: "Kabupaten Lampung Selatan", tone: "bad" },
+      { value: "pesawaran", label: "Kabupaten Pesawaran", tone: "bad" },
+      { value: "metro", label: "Kota Metro", tone: "bad" },
+      { value: "pringsewu", label: "Kabupaten Pringsewu", tone: "bad" },
+      { value: "lampung_tengah", label: "Kabupaten Lampung Tengah", tone: "bad" },
+      { value: "kabupaten_lain", label: "Kabupaten / Kota lain di Lampung", tone: "bad" },
+      { value: "luar_lampung", label: "Di luar Provinsi Lampung", tone: "bad" },
     ],
   },
   {
+    key: "kabupatenLain",
+    label: "Sebutkan nama Kabupaten / Kota",
+    tipe: "text",
+    wajib: false,
+    placeholder: "Contoh: Lampung Timur, Tanggamus, Palembang",
+  },
+  {
     key: "kecamatan",
-    label: "Kecamatan / area tempat tinggal sekarang",
+    label: "Kecamatan tempat tinggal sekarang",
     tipe: "text",
     wajib: true,
     placeholder: "Contoh: Kemiling, Langkapura, Kedaton, Rajabasa",
+  },
+  {
+    key: "kelurahan",
+    label: "Kelurahan / Desa tempat tinggal sekarang",
+    tipe: "text",
+    wajib: true,
+    placeholder: "Contoh: Gunung Terang, Sumber Rejo, Labuhan Dalam",
+  },
+  {
+    key: "alamatLengkap",
+    label: "Alamat lengkap tempat tinggal sekarang",
+    tipe: "text",
+    wajib: true,
+    placeholder: "Contoh: Jl. Purnawirawan Gg. Mawar No. 12, RT 03 / RW 02",
+  },
+  {
+    key: "statusTinggal",
+    label: "Di alamat sekarang tinggal bersama siapa?",
+    tipe: "select",
+    wajib: true,
+    opsi: [
+      { value: "orang_tua", label: "Tinggal bersama orang tua", tone: "ok" },
+      { value: "rumah_sendiri", label: "Rumah milik sendiri", tone: "warn" },
+      { value: "kost", label: "Kost", tone: "bad" },
+      { value: "kontrak", label: "Mengontrak / sewa rumah", tone: "bad" },
+      { value: "keluarga_lain", label: "Tinggal bersama saudara / kerabat", tone: "bad" },
+    ],
   },
   {
     key: "punyaKtp",
@@ -417,7 +573,7 @@ export const PROFIL_FIELDS: ProfilFieldDef[] = [
     opsi: [
       { value: "tidak", label: "Tidak merokok", tone: "ok" },
       { value: "ya_bisa_tahan", label: "Merokok, tapi siap tidak merokok di area toko & saat jam kerja", tone: "warn" },
-      { value: "ya_berat", label: "Perokok aktif, agak sulit kalau harus menahan lama", tone: "bad" },
+      { value: "ya_berat", label: "Perokok aktif", tone: "warn" },
     ],
   },
   {
@@ -442,19 +598,19 @@ export const PROFIL_FIELDS: ProfilFieldDef[] = [
       { value: "tidak_bisa", label: "Tidak bisa masuk akhir pekan atau malam", tone: "bad" },
     ],
   },
-  // --- Khusus Jaga Toko + Antar Jemput ---
+  // --- Motor (umum, wajib untuk antar-jemput) ---
   {
     key: "punyaMotor",
-    label: "Apakah punya motor pribadi yang siap dipakai antar jemput PS?",
+    label: "Apakah punya motor untuk bekerja / antar jemput?",
     tipe: "select",
     wajib: true,
-    posisi: ["jaga_antar"],
     opsi: [
       { value: "milik_sendiri", label: "Ya, motor milik sendiri & kondisi sehat", tone: "ok" },
-      { value: "pinjam_keluarga", label: "Ada, tapi masih bergantian dengan keluarga", tone: "warn" },
+      { value: "pinjam_keluarga", label: "Ada, masih bergantian dengan keluarga", tone: "warn" },
       { value: "tidak_ada", label: "Belum punya motor", tone: "bad" },
     ],
   },
+  // --- Khusus Jaga Toko + Antar Jemput ---
   {
     key: "punyaSimC",
     label: "Apakah punya SIM C yang masih aktif?",
@@ -464,7 +620,7 @@ export const PROFIL_FIELDS: ProfilFieldDef[] = [
     opsi: [
       { value: "aktif", label: "Ya, SIM C aktif", tone: "ok" },
       { value: "mati", label: "Punya tapi sudah lewat masa berlaku", tone: "warn" },
-      { value: "tidak", label: "Belum punya SIM C", tone: "bad" },
+      { value: "tidak", label: "Belum punya SIM C", tone: "warn" },
     ],
   },
   {
@@ -618,9 +774,166 @@ export function formatTanggalLahirDenganUmur(ymd?: string | null): string {
   return umur !== null ? `${tgl} (${umur} tahun)` : tgl;
 }
 
+export const LINK_GITHUB_PAGES_URBAN =
+  "https://urban-gaming-lampung.github.io/pembukuan--urban-gaming/";
+
+/** Kode 38 Provinsi Resmi Indonesia (Permendagri) untuk validasi struktur 16 digit NIK. */
+const KODE_PROVINSI_RI: Record<string, string> = {
+  "11": "Aceh",
+  "12": "Sumatera Utara",
+  "13": "Sumatera Barat",
+  "14": "Riau",
+  "15": "Jambi",
+  "16": "Sumatera Selatan",
+  "17": "Bengkulu",
+  "18": "Lampung",
+  "19": "Kep. Bangka Belitung",
+  "21": "Kep. Riau",
+  "31": "DKI Jakarta",
+  "32": "Jawa Barat",
+  "33": "Jawa Tengah",
+  "34": "DI Yogyakarta",
+  "35": "Jawa Timur",
+  "36": "Banten",
+  "51": "Bali",
+  "52": "Nusa Tenggara Barat",
+  "53": "Nusa Tenggara Timur",
+  "61": "Kalimantan Barat",
+  "62": "Kalimantan Tengah",
+  "63": "Kalimantan Selatan",
+  "64": "Kalimantan Timur",
+  "65": "Kalimantan Utara",
+  "71": "Sulawesi Utara",
+  "72": "Sulawesi Tengah",
+  "73": "Sulawesi Selatan",
+  "74": "Sulawesi Tenggara",
+  "75": "Gorontalo",
+  "76": "Sulawesi Barat",
+  "81": "Maluku",
+  "82": "Maluku Utara",
+  "91": "Papua",
+  "92": "Papua Barat",
+  "93": "Papua Selatan",
+  "94": "Papua Tengah",
+  "95": "Papua Pegunungan",
+  "96": "Papua Barat Daya",
+};
+
+const KODE_KAB_LAMPUNG: Record<string, string> = {
+  "1801": "Kab. Lampung Selatan",
+  "1802": "Kab. Lampung Tengah",
+  "1803": "Kab. Lampung Utara",
+  "1804": "Kab. Lampung Barat",
+  "1805": "Kab. Tulang Bawang",
+  "1806": "Kab. Tanggamus",
+  "1807": "Kab. Lampung Timur",
+  "1808": "Kab. Way Kanan",
+  "1809": "Kab. Pesawaran",
+  "1810": "Kab. Pringsewu",
+  "1811": "Kab. Mesuji",
+  "1812": "Kab. Tulang Bawang Barat",
+  "1813": "Kab. Pesisir Barat",
+  "1871": "Kota Bandar Lampung",
+  "1872": "Kota Metro",
+};
+
+export function bersihkanNik(raw: unknown): string {
+  return String(raw ?? "").replace(/\D/g, "").slice(0, 16);
+}
+
+export function maskNik(raw: unknown): string {
+  const d = bersihkanNik(raw);
+  if (d.length !== 16) return "—";
+  return `${d.slice(0, 4)}********${d.slice(-4)}`;
+}
+
+/**
+ * Validasi struktur 16 digit NIK Indonesia + cross-check opsional dengan tanggal lahir manual.
+ * Tidak memakai API pihak ketiga ilegal; 0% salah deteksi format, dan cross-check DOB bersifat lunak.
+ */
+export function analisisNik(raw: unknown, tanggalLahirYmd?: string | null): NikAnalisisRingkas {
+  const d = bersihkanNik(raw);
+  if (d.length !== 16) {
+    return { validFormat: false, error: "NIK wajib terdiri dari tepat 16 angka sesuai e-KTP / KK." };
+  }
+  if (/^(\d)\1{15}$/.test(d) || d === "1234567890123456" || d === "0123456789012345") {
+    return { validFormat: false, error: "Nomor NIK terlihat tidak valid. Masukkan 16 angka sesuai e-KTP / KK." };
+  }
+  if (d.slice(12) === "0000") {
+    return { validFormat: false, error: "4 angka terakhir NIK tidak valid (tidak boleh 0000)." };
+  }
+
+  const provCode = d.slice(0, 2);
+  const provinsi = KODE_PROVINSI_RI[provCode];
+  if (!provinsi) {
+    return { validFormat: false, error: "Kode wilayah pada 2 angka awal NIK tidak dikenali." };
+  }
+
+  const kabCode = d.slice(0, 4);
+  const kabKota = KODE_KAB_LAMPUNG[kabCode] || null;
+
+  const rawDay = Number(d.slice(6, 8));
+  const month = Number(d.slice(8, 10));
+  const yy = Number(d.slice(10, 12));
+
+  let gender: "L" | "P" = "L";
+  let day = rawDay;
+  if (rawDay >= 41 && rawDay <= 71) {
+    gender = "P";
+    day = rawDay - 40;
+  }
+  if (day < 1 || day > 31 || month < 1 || month > 12) {
+    return { validFormat: false, error: "Kode tanggal lahir di dalam NIK tidak valid. Periksa lagi angka NIK kamu." };
+  }
+
+  const curYY = new Date().getFullYear() % 100;
+  const fullYear = yy <= curYY ? 2000 + yy : 1900 + yy;
+  const checkDt = new Date(Date.UTC(fullYear, month - 1, day));
+  if (
+    checkDt.getUTCFullYear() !== fullYear ||
+    checkDt.getUTCMonth() !== month - 1 ||
+    checkDt.getUTCDate() !== day
+  ) {
+    return { validFormat: false, error: "Tanggal pada kode NIK tidak sesuai kalender. Periksa lagi angka NIK kamu." };
+  }
+
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const nikDobYmd = `${fullYear}-${pad(month)}-${pad(day)}`;
+  const dobMatchesNik =
+    tanggalLahirYmd && /^\d{4}-\d{2}-\d{2}$/.test(tanggalLahirYmd)
+      ? tanggalLahirYmd === nikDobYmd
+      : null;
+
+  return {
+    validFormat: true,
+    provinsi,
+    kabKota,
+    gender,
+    nikDobYmd,
+    dobMatchesNik,
+    error: null,
+  };
+}
+
+const LEGACY_PROFIL_LABELS: Record<string, Record<string, string>> = {
+  domisili: {
+    sekitar_balam: "Sekitar Bandar Lampung (Pesawaran / Lampung Selatan)",
+    luar_kota: "Di luar Bandar Lampung",
+  },
+};
+
+const LEGACY_PROFIL_TONES: Record<string, Record<string, "ok" | "warn" | "bad">> = {
+  domisili: {
+    sekitar_balam: "warn",
+    luar_kota: "bad",
+  },
+};
+
 export function labelJawabanProfil(key: string, value: string | undefined): string {
   if (!value) return "—";
   if (key === "tanggalLahir") return formatTanggalLahirDenganUmur(value);
+  const legacy = LEGACY_PROFIL_LABELS[key]?.[value];
+  if (legacy) return legacy;
   const def = PROFIL_FIELDS.find((f) => f.key === key);
   if (!def || def.tipe === "text" || def.tipe === "date") return value;
   return def.opsi?.find((o) => o.value === value)?.label ?? value;
@@ -628,20 +941,54 @@ export function labelJawabanProfil(key: string, value: string | undefined): stri
 
 export function toneJawabanProfil(key: string, value: string | undefined): "ok" | "warn" | "bad" {
   if (!value) return "warn";
+  const legacy = LEGACY_PROFIL_TONES[key]?.[value];
+  if (legacy) return legacy;
   const def = PROFIL_FIELDS.find((f) => f.key === key);
   return def?.opsi?.find((o) => o.value === value)?.tone ?? "ok";
 }
 
 /**
- * Membangun URL publik ujian pelamar berbasis query string (?tes=TOKEN)
- * agar 100% kompatibel dengan Vercel maupun GitHub Pages (/pembukuan--urban-gaming/).
+ * Membangun URL publik pendaftaran mandiri pelamar berbasis GitHub Pages (?lamar)
+ * agar siap ditempel langsung ke Bot WA / Iklan Facebook.
  */
-export function buildExamUrl(token: string): string {
-  if (typeof window === "undefined") {
-    return `https://urban-gaming-lampung.github.io/pembukuan--urban-gaming/?tes=${encodeURIComponent(token)}`;
+export function buildApplyUrl(posisi?: PosisiRekrutmen, useCurrentOrigin = false): string {
+  const base =
+    useCurrentOrigin && typeof window !== "undefined"
+      ? `${window.location.origin}${window.location.pathname}`
+      : LINK_GITHUB_PAGES_URBAN;
+  if (posisi) return `${base}?lamar=${encodeURIComponent(posisi)}`;
+  return `${base}?lamar`;
+}
+
+/** Template pesan siap tempel untuk salam otomatis WhatsApp / iklan lowongan. */
+export function buildApplyWaTemplate(posisiDibuka: PosisiRekrutmen[]): string {
+  const labels =
+    posisiDibuka.length > 0
+      ? posisiDibuka.map((k) => POSISI_MAP[k]?.label || k).join(" / ")
+      : "Karyawan Toko URBAN Gaming";
+  const url = buildApplyUrl();
+  return [
+    `Halo kak! Terima kasih sudah menghubungi *URBAN Gaming Lampung* 🎮`,
+    ``,
+    `Saat ini lowongan yang sedang dibuka: *${labels}*.`,
+    ``,
+    `Untuk melamar, silakan isi biodata lengkap dan unggah CV langsung lewat link resmi berikut ya:`,
+    url,
+    ``,
+    `Pastikan membuka link di *Google Chrome* (Android) atau *Safari* (iPhone). Jika memenuhi syarat tahap awal, kamu bisa langsung lanjut ke tahap tes seleksi online. Terima kasih!`,
+  ].join("\n");
+}
+
+/**
+ * Membangun URL publik ujian pelamar berbasis query string (?tes=TOKEN)
+ * agar 100% kompatibel dengan GitHub Pages (/pembukuan--urban-gaming/) maupun preview lokal.
+ */
+export function buildExamUrl(token: string, useGithubPages = true): string {
+  if (!useGithubPages && typeof window !== "undefined") {
+    const base = `${window.location.origin}${window.location.pathname}`;
+    return `${base}?tes=${encodeURIComponent(token)}`;
   }
-  const base = `${window.location.origin}${window.location.pathname}`;
-  return `${base}?tes=${encodeURIComponent(token)}`;
+  return `${LINK_GITHUB_PAGES_URBAN}?tes=${encodeURIComponent(token)}`;
 }
 
 /** Template pesan chat undangan tes (humanis, sopan, jelas, siap tempel ke WA/DM/SMS). */

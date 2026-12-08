@@ -126,6 +126,7 @@ export const SelectField: React.FC<
 }) => {
   const autoId = React.useId();
   const fieldId = id ?? autoId;
+  const selectRef = React.useRef<HTMLSelectElement | null>(null);
   return (
     <div className={cx("min-w-0", Boolean(label) && BARIS_FORM_MAC, wrapperClassName)}>
       {label && (
@@ -134,8 +135,18 @@ export const SelectField: React.FC<
         </FieldLabel>
       )}
       <div
+        onClick={(e) => {
+          if (e.target === e.currentTarget && selectRef.current) {
+            selectRef.current.focus();
+            try {
+              (selectRef.current as HTMLSelectElement & { showPicker?: () => void }).showPicker?.();
+            } catch {
+              /* browser tidak mendukung showPicker */
+            }
+          }
+        }}
         className={cx(
-          "relative flex items-center rounded-field bg-fill ring-1 ring-inset transition desk:rounded-md desk:bg-surface",
+          "relative flex items-center overflow-hidden rounded-field bg-fill pr-9 ring-1 ring-inset transition desk:rounded-md desk:bg-surface desk:pr-7",
           FIELD_HEIGHT[size],
           error
             ? "ring-negative/60 focus-within:bg-surface focus-within:ring-2 focus-within:ring-negative/50"
@@ -145,11 +156,12 @@ export const SelectField: React.FC<
         )}
       >
         <select
+          ref={selectRef}
           id={fieldId}
           aria-invalid={error ? true : undefined}
           {...rest}
           className={cx(
-            "h-full w-full appearance-none bg-transparent pl-3.5 pr-9 text-[16px] sm:text-callout desk:text-body desk:pl-2 desk:pr-7 desk:font-normal font-medium text-label focus:outline-none disabled:cursor-not-allowed",
+            "w-full min-w-0 appearance-none truncate bg-transparent py-2 pl-3.5 pr-1 text-[16px] sm:text-callout desk:py-0 desk:text-body desk:pl-2 desk:font-normal font-medium text-label focus:outline-none disabled:cursor-not-allowed",
             selectClassName
           )}
         >
