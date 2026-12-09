@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { AlertCircle, ChevronRight, ClipboardEdit, Terminal } from "lucide-react";
 import { ringkasPembukuan } from "../lib/keuangan";
 import { fmtWaktu, labelLamaBooking, mulaiBooking } from "../lib/bookingSewa";
@@ -235,7 +235,7 @@ export const DaftarRequest: React.FC<{
           })}
         </ListGroup>
       )}
-      <Sheet open={!!dipilih} onClose={() => setPilihId(null)} title="Request edit" subtitle={dipilih ? `${namaPendek(dipilih.requestedBy)} · ${targetOf(dipilih)}` : ""} footer={dipilih ? footerDetail(dipilih) : null}>
+      <Sheet open={!!dipilih} inspector onClose={() => setPilihId(null)} title="Request edit" subtitle={dipilih ? `${namaPendek(dipilih.requestedBy)} · ${targetOf(dipilih)}` : ""} footer={dipilih ? footerDetail(dipilih) : null}>
         {dipilih && isiDetail(dipilih)}
       </Sheet>
     </div>
@@ -255,6 +255,22 @@ export const DaftarLog: React.FC<{ logs: any[]; loading: boolean }> = ({ logs, l
   const [cari, setCari] = useState("");
   const [hari, setHari] = useState(LANGKAH_HARI);
   const [pilihId, setPilihId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!mac) return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "f" && !document.querySelector('[aria-modal="true"]')) {
+        const el = document.getElementById("cari-log-aktivitas") as HTMLInputElement | null;
+        if (el) {
+          e.preventDefault();
+          el.focus();
+          el.select();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mac]);
 
   const operators = useMemo(() => Array.from(new Set(logs.map((l) => l.email).filter(Boolean))) as string[], [logs]);
   const batas = useMemo(() => {
@@ -341,7 +357,7 @@ export const DaftarLog: React.FC<{ logs: any[]; loading: boolean }> = ({ logs, l
         </ToolbarSlot>
         <div className="flex items-center gap-2">
           <span className="text-caption tabular-nums text-label-2">{tampil.length} log · {hari} hari terakhir</span>
-          <SearchField value={cari} onChange={setCari} placeholder="Cari operator / tanggal" className="ml-auto w-56" />
+          <SearchField value={cari} onChange={setCari} inputId="cari-log-aktivitas" placeholder="Cari operator / tanggal" className="ml-auto w-56" />
         </div>
         {perHari.length === 0 ? (
           kosong
@@ -405,7 +421,7 @@ export const DaftarLog: React.FC<{ logs: any[]; loading: boolean }> = ({ logs, l
             </section>
           ))}
       {tombolLama}
-      <Sheet open={!!dipilih} onClose={() => setPilihId(null)} title="Detail log">
+      <Sheet open={!!dipilih} inspector onClose={() => setPilihId(null)} title="Detail log">
         {dipilih && isiDetail(dipilih)}
       </Sheet>
     </div>

@@ -190,7 +190,9 @@ Seluruh sistem antarmuka kini dikelompokkan mengikuti taksonomi **Apple iOS 27 U
 - ❌ Kartu bergradasi penuh warna norak, border neon tebal, atau teks angka nominal berwarna-warni acak tanpa makna.
 - ❌ Kartu di dalam kartu bersarang penuh (pakai `StatTile` / `tile` atau `LineList` di dalam `Card`).
 - ❌ Sheet/modal buatan sendiri dengan `bg-zinc-*` — gunakan `Sheet` atau `AlertDialog`.
-- ❌ Tombol aksi utama berwarna biru atau warna mencolok lainnya — gunakan `Button variant="filled"` (`bg-action`, hitam profesional).
+- ❌ Tombol aksi utama berwarna biru atau warna mencolok lainnya — **ATURAN PERMANEN:** seluruh tombol aksi utama (`Scan QR`, `Simpan`, `Buat`, `Download`, konfirmasi sheet) **wajib hitam/putih profesional** memakai `Button variant="filled"` (`bg-action text-action-label`).
+- ❌ Menghilangkan detail mikro eksisting saat redesign (seperti legenda kotak persegi & garis putus-putus `Belum didata`, riwayat kerusakan, atau indikator kecil bermakna lainnya).
+- ❌ Merombak tata letak halaman besar langsung di kode tanpa lebih dulu membuat prototype matang di **FigCraft** mengacu pada `E:\DESIGN SYSTEM\apple design resources` dan mendapat `acc` pemilik.
 - ❌ Ukuran / sudut / warna di luar token `src/ui`.
 - ❌ `window.confirm` / `window.prompt` / dialog buatan sendiri untuk konfirmasi — pakai `konfirmasi()` / `tanya()`.
 - ❌ Emoji di teks UI (label, judul, toast, empty state). Emoji hanya boleh di isi pesan WhatsApp / caption promosi.

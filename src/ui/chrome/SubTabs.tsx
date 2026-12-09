@@ -12,7 +12,7 @@ export type SubTabOption<T extends string> = {
 
 /**
  * SATU-SATUNYA gaya segmented control (SSOT, Apple iOS 27 UI Kit / src/ui).
- * - size "md" (bawaan): tab sub-halaman, label HURUF BESAR.
+ * - size "md" (bawaan): tab sub-halaman, label huruf kalimat.
  * - size "sm": pilihan kecil di dalam kartu (mis. urutkan Jumlah / Omzet).
  */
 export function SubTabs<T extends string>({

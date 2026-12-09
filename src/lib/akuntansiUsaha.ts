@@ -7,7 +7,7 @@
  */
 import { tanggalHariKerja } from "./dateLocal";
 import type { ModalInfo, ModalMap, ProdukJualan, PsBonusBatch, StokMasuk } from "./barangJualan";
-import type { TransaksiOwner } from "./keuangan";
+import type { PriveOwner, SumberProfit, TransaksiOwner } from "./keuangan";
 import type { PosItem, PosSale } from "./posSales";
 import type { TukarTambah } from "./tukarTambah";
 import type { HistoryItem } from "./types";
@@ -906,10 +906,29 @@ export type ItemOwnerTunai = {
   nominal: number;
 };
 
+export type ItemPrivePosisi = {
+  id: string;
+  tanggal: string;
+  timestamp: number;
+  tujuan: string;
+  catatan?: string;
+  sumberProfit: SumberProfit;
+  metode: "TRANSFER" | "CASH";
+  nominal: number;
+};
+
 export type PosisiDana = {
+  /** Arus kas operasional bisnis murni (Masuk − Keluar, sebelum Prive Owner). */
+  saldoOperasional: number;
+  /** Total dana tersisa di URBAN (saldoOperasional − priveTotal = estimasiRekening + tunaiDiLuarRekening). */
   totalSaldo: number;
   estimasiRekening: number;
   tunaiDiLuarRekening: number;
+  /** Prive / Tarik Profit Owner aktif sesudah kalibrasi Modal Usaha (bila ada). */
+  priveTotal: number;
+  priveTransfer: number;
+  priveCash: number;
+  itemPrive: ItemPrivePosisi[];
   posTunaiDiLuarSetoran: number;
   setoranBelumAktif: number;
   setoranBelumHistoris: number;
@@ -958,8 +977,10 @@ export function ringkasPosisiDana(params: {
   pemasukanOwner: (Pick<TransaksiOwner, "harga" | "kategori" | "nama" | "tanggal" | "timestamp" | "metode"> & { id?: string })[];
   pengeluaranOwner: (Pick<TransaksiOwner, "harga" | "tanggal" | "timestamp" | "metode"> &
     Partial<Pick<TransaksiOwner, "id" | "nama" | "kategori">>)[];
+  priveOwner?: (Pick<PriveOwner, "tanggal" | "timestamp" | "nominal" | "metode" | "sumberProfit" | "tujuan"> &
+    Partial<Pick<PriveOwner, "id" | "catatan">>)[];
 }): PosisiDana {
-  const { netTotal, filteredHistory, posTerjual, posDibuat, pemasukanOwner, pengeluaranOwner } = params;
+  const { netTotal, filteredHistory, posTerjual, posDibuat, pemasukanOwner, pengeluaranOwner, priveOwner = [] } = params;
 
   const modalItems = pemasukanOwner.filter((o) => {
     const kat = String(o.kategori || "").trim().toLowerCase();
@@ -1160,17 +1181,50 @@ export function ringkasPosisiDana(params: {
     });
   });
 
+  let priveTransfer = 0;
+  let priveCash = 0;
+  const itemPrive: ItemPrivePosisi[] = [];
+  priveOwner.forEach((d) => {
+    const tgl = String(d.tanggal || "").slice(0, 10);
+    if (modalAnchorTanggal && tgl && tgl < modalAnchorTanggal) return;
+    const ts = Number(d.timestamp) || Date.parse(d.tanggal) || 0;
+    if (modalAnchorTs > 0 && ts > 0 && ts < modalAnchorTs) return;
+    const nominal = Math.max(0, roundNum(d.nominal));
+    if (nominal <= 0) return;
+    const metode: "TRANSFER" | "CASH" = d.metode === "CASH" ? "CASH" : "TRANSFER";
+    if (metode === "CASH") priveCash += nominal;
+    else priveTransfer += nominal;
+    itemPrive.push({
+      id: String(d.id || ""),
+      tanggal: String(d.tanggal || ""),
+      timestamp: ts,
+      tujuan: String(d.tujuan || "Tarik profit Owner"),
+      catatan: d.catatan ? String(d.catatan) : undefined,
+      sumberProfit: d.sumberProfit === "RENTAL" || d.sumberProfit === "USAHA" ? d.sumberProfit : "GABUNGAN",
+      metode,
+      nominal,
+    });
+  });
+
   itemPos.sort((a, b) => b.ts - a.ts);
   itemSetoran.sort((a, b) => b.tanggal.localeCompare(a.tanggal));
   itemSetoranSudah.sort((a, b) => b.tanggal.localeCompare(a.tanggal));
   itemOwner.sort((a, b) => b.tanggal.localeCompare(a.tanggal));
+  itemPrive.sort((a, b) => b.tanggal.localeCompare(a.tanggal) || b.timestamp - a.timestamp);
 
+  const priveTotal = priveTransfer + priveCash;
+  const totalSaldoSetelahPrive = netTotal - priveTotal;
   const ownerTunaiNet = ownerTunaiMasuk - ownerTunaiKeluar;
-  const tunaiDiLuarRekening = posTunaiDiLuarSetoran + setoranBelumAktif + ownerTunaiNet;
+  const tunaiDiLuarRekening = posTunaiDiLuarSetoran + setoranBelumAktif + ownerTunaiNet - priveCash;
   return {
-    totalSaldo: netTotal,
-    estimasiRekening: netTotal - tunaiDiLuarRekening,
+    saldoOperasional: netTotal,
+    totalSaldo: totalSaldoSetelahPrive,
+    estimasiRekening: totalSaldoSetelahPrive - tunaiDiLuarRekening,
     tunaiDiLuarRekening,
+    priveTotal,
+    priveTransfer,
+    priveCash,
+    itemPrive,
     posTunaiDiLuarSetoran,
     setoranBelumAktif,
     setoranBelumHistoris,

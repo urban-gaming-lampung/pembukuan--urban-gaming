@@ -95,26 +95,48 @@ export const KartuBisnis: React.FC<{
   iconColor: WarnaIkon;
   masuk: number;
   keluar: number;
-  rows: { jenis: "masuk" | "keluar"; label: string; note?: string; v: number }[];
+  rows: { jenis: "masuk" | "keluar"; label: string; note?: string; v: number; onClick?: () => void }[];
+  onHeaderClick?: () => void;
   loading?: boolean;
-}> = ({ judul, sub, icon, iconColor, masuk, keluar, rows, loading }) => {
+}> = ({ judul, sub, icon, iconColor, masuk, keluar, rows, onHeaderClick, loading }) => {
   const net = masuk - keluar;
+  const headerIsi = (
+    <div className="flex items-center gap-3">
+      <IconBadge color={iconColor}>{icon}</IconBadge>
+      <div className="min-w-0 flex-1 text-left">
+        <h3 className="truncate text-headline text-label">{judul}</h3>
+        <p className="truncate text-footnote text-label-2">{sub}</p>
+      </div>
+      {!loading && (masuk > 0 || keluar > 0) && <StatusPill net={net} />}
+    </div>
+  );
   return (
     <Card>
-      <div className="flex items-center gap-3">
-        <IconBadge color={iconColor}>{icon}</IconBadge>
-        <div className="min-w-0 flex-1">
-          <h3 className="truncate text-headline text-label">{judul}</h3>
-          <p className="truncate text-footnote text-label-2">{sub}</p>
-        </div>
-        {!loading && (masuk > 0 || keluar > 0) && <StatusPill net={net} />}
-      </div>
-      <div className="mt-3">
-        {loading ? <Loader2 className="h-6 w-6 animate-spin text-label-3" aria-label="Memuat" /> : <Amount value={net} signed tone="auto" size="title2" fitAt={15} />}
-      </div>
-      <p className="mt-0.5 text-caption text-label-2 tabular-nums">
-        Masuk {rupiah(masuk)} · Keluar {rupiah(keluar)}
-      </p>
+      {onHeaderClick ? (
+        <button
+          type="button"
+          onClick={onHeaderClick}
+          className="block w-full text-left transition-opacity active:opacity-70"
+        >
+          {headerIsi}
+          <div className="mt-3">
+            {loading ? <Loader2 className="h-6 w-6 animate-spin text-label-3" aria-label="Memuat" /> : <Amount value={net} signed tone="auto" size="title2" fitAt={15} />}
+          </div>
+          <p className="mt-0.5 text-caption text-label-2 tabular-nums">
+            Masuk {rupiah(masuk)} · Keluar {rupiah(keluar)} · ketuk rincian
+          </p>
+        </button>
+      ) : (
+        <>
+          {headerIsi}
+          <div className="mt-3">
+            {loading ? <Loader2 className="h-6 w-6 animate-spin text-label-3" aria-label="Memuat" /> : <Amount value={net} signed tone="auto" size="title2" fitAt={15} />}
+          </div>
+          <p className="mt-0.5 text-caption text-label-2 tabular-nums">
+            Masuk {rupiah(masuk)} · Keluar {rupiah(keluar)}
+          </p>
+        </>
+      )}
       <LineList className="mt-2 border-t border-sep">
         {rows.map((r) => (
           <LineItem
@@ -124,6 +146,7 @@ export const KartuBisnis: React.FC<{
             note={r.note}
             value={`${r.jenis === "keluar" && r.v > 0 ? "−" : ""}${rupiah(r.v)}`}
             muted={r.v === 0}
+            onClick={r.onClick}
           />
         ))}
       </LineList>

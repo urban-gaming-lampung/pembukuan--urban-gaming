@@ -58,9 +58,9 @@ const KalenderMinggu: React.FC<{
         <span className="text-headline text-label">{judul}</span>
         <span className="text-callout text-label-2">· {lajur.length} booking</span>
         <div className="ml-auto flex items-center gap-1">
-          <button type="button" aria-label="Minggu sebelumnya" onClick={() => setMulai((m) => m - 7 * HARI_MS)} className="flex h-6 w-6 items-center justify-center rounded-md text-label-2 hover:bg-fill"><ChevronLeft className="h-4 w-4" /></button>
-          <button type="button" onClick={() => setMulai(awalMinggu(now))} className="h-6 rounded-md px-2 text-callout text-label hover:bg-fill">Hari ini</button>
-          <button type="button" aria-label="Minggu berikutnya" onClick={() => setMulai((m) => m + 7 * HARI_MS)} className="flex h-6 w-6 items-center justify-center rounded-md text-label-2 hover:bg-fill"><ChevronRight className="h-4 w-4" /></button>
+          <button type="button" aria-label="Minggu sebelumnya" title="Minggu sebelumnya" onClick={() => setMulai((m) => m - 7 * HARI_MS)} className="flex h-6 w-6 items-center justify-center rounded-md text-label-2 hover:bg-fill"><ChevronLeft className="h-4 w-4" /></button>
+          <button type="button" title="Lompat ke minggu ini" onClick={() => setMulai(awalMinggu(now))} className="h-6 rounded-md px-2 text-callout text-label hover:bg-fill">Hari ini</button>
+          <button type="button" aria-label="Minggu berikutnya" title="Minggu berikutnya" onClick={() => setMulai((m) => m + 7 * HARI_MS)} className="flex h-6 w-6 items-center justify-center rounded-md text-label-2 hover:bg-fill"><ChevronRight className="h-4 w-4" /></button>
         </div>
       </div>
 

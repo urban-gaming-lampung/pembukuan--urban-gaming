@@ -2032,6 +2032,13 @@ export default function useAppController() {
       document.head.appendChild(meta);
     }
     meta.setAttribute("content", dark ? "dark" : "light");
+    let tc = document.querySelector('meta[name="theme-color"]');
+    if (!tc) {
+      tc = document.createElement("meta");
+      tc.setAttribute("name", "theme-color");
+      document.head.appendChild(tc);
+    }
+    tc.setAttribute("content", dark ? "#000000" : "#F2F2F7");
   }, [dark]);
 
   // HYDRATION & FIREBASE REALTIME SYNC

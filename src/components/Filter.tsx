@@ -34,6 +34,7 @@ const BarisPilih: React.FC<{ icon?: React.ReactNode; label: string; value: strin
         aria-haspopup="menu"
         aria-expanded={!!titik}
         aria-label={`${label}: ${nilai}`}
+        title={`${label}: ${nilai}`}
         onClick={(e) => {
           const r = e.currentTarget.getBoundingClientRect();
           setTitik(titik ? null : { x: r.right - 250, y: r.bottom + 4 });
@@ -65,12 +66,11 @@ const BarisTanggal: React.FC<{ label: string; value: string; onChange: (v: strin
     <span className="w-7 shrink-0" aria-hidden />
     <span className="flex min-h-[48px] min-w-0 flex-1 items-center justify-between gap-3 border-b border-sep py-1.5 group-last/row:border-b-0">
       <span className="text-callout text-label">{label}</span>
-      <input
-        type="date"
+      <DateField
         value={value}
-        onChange={(e) => onChange(e.target.value)}
-        aria-label={`${label} tanggal`}
-        className="!w-auto !min-h-0 h-9 min-w-[132px] rounded-control bg-fill px-3 text-center text-[16px] tabular-nums text-label outline-none focus:ring-2 focus:ring-tint/40"
+        onChange={onChange}
+        ariaLabel={`${label} tanggal`}
+        className="!h-9 min-w-[144px] shrink-0"
       />
     </span>
   </div>

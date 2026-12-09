@@ -81,9 +81,9 @@ const ReturNotaSheet: React.FC<{ sale: PosSale; open: boolean; onClose: () => vo
                 <div className="flex items-center justify-between px-4 pb-2.5 -mt-1">
                   <span className="text-footnote text-label-2">Jumlah retur</span>
                   <span className="flex items-center gap-3">
-                    <button type="button" aria-label="Kurangi" disabled={pilih[i] <= 1} onClick={() => ubahQty(i, pilih[i] - 1)} className="hit-44 grid h-8 w-8 place-items-center rounded-full bg-fill text-label disabled:opacity-40"><Minus className="h-4 w-4" /></button>
+                    <button type="button" aria-label="Kurangi" title="Kurangi" disabled={pilih[i] <= 1} onClick={() => ubahQty(i, pilih[i] - 1)} className="hit-44 grid h-8 w-8 place-items-center rounded-full bg-fill text-label disabled:opacity-40"><Minus className="h-4 w-4" /></button>
                     <span className="w-6 text-center text-headline tabular-nums text-label">{pilih[i]}</span>
-                    <button type="button" aria-label="Tambah" disabled={pilih[i] >= x.qty} onClick={() => ubahQty(i, pilih[i] + 1)} className="hit-44 grid h-8 w-8 place-items-center rounded-full bg-fill text-label disabled:opacity-40"><Plus className="h-4 w-4" /></button>
+                    <button type="button" aria-label="Tambah" title="Tambah" disabled={pilih[i] >= x.qty} onClick={() => ubahQty(i, pilih[i] + 1)} className="hit-44 grid h-8 w-8 place-items-center rounded-full bg-fill text-label disabled:opacity-40"><Plus className="h-4 w-4" /></button>
                   </span>
                 </div>
               )}

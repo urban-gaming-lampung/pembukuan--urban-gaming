@@ -142,7 +142,7 @@ export const StatTile: React.FC<{
     </>
   );
   const base = cx(
-    "min-w-0 rounded-tile px-3.5 sm:px-4 py-3 sm:py-3.5 desk:px-3 desk:py-2.5 text-left transition-[transform,opacity,background-color] duration-150",
+    "flex min-w-0 flex-col rounded-tile px-3.5 sm:px-4 py-3 sm:py-3.5 desk:px-3 desk:py-2.5 text-left transition-[transform,opacity,background-color] duration-150",
     gaya ? gaya.bg : cx("apple-tile ring-1 ring-black/[0.03] dark:ring-white/[0.03]", onClick && "apple-tile-interactive"),
     className
   );
@@ -151,6 +151,7 @@ export const StatTile: React.FC<{
       type="button"
       onClick={onClick}
       aria-label={ariaLabel}
+      title={ariaLabel}
       className={cx(
         base,
         gaya
@@ -225,7 +226,7 @@ export const Meter: React.FC<{ fraction: number; color: string; marker?: number;
 
 /** Batang bertumpuk horizontal (proporsi), celah 2px antar segmen + legenda. */
 export const SplitBar: React.FC<{
-  segments: { key: string; label: React.ReactNode; value: number; color: string; note?: React.ReactNode }[];
+  segments: { key: string; label: React.ReactNode; value: number; color: string; note?: React.ReactNode; onClick?: () => void }[];
   total?: number;
   ariaLabel?: string;
 }> = ({ segments, total, ariaLabel }) => {
@@ -239,13 +240,27 @@ export const SplitBar: React.FC<{
         ))}
       </div>
       <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
-        {segments.map((s) => (
-          <span key={s.key} className="inline-flex items-center gap-1.5 text-caption text-label-2">
-            <Dot color={s.color} />
-            {s.label}
-            {s.note !== undefined && <b className="font-semibold tabular-nums text-label">{s.note}</b>}
-          </span>
-        ))}
+        {segments.map((s) =>
+          s.onClick ? (
+            <button
+              key={s.key}
+              type="button"
+              onClick={s.onClick}
+              className="-mx-1.5 inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-caption text-label-2 transition-colors hover:bg-fill active:bg-fill-2"
+            >
+              <Dot color={s.color} />
+              {s.label}
+              {s.note !== undefined && <b className="font-semibold tabular-nums text-label">{s.note}</b>}
+              <ChevronRight className="h-3 w-3 text-label-3" aria-hidden />
+            </button>
+          ) : (
+            <span key={s.key} className="inline-flex items-center gap-1.5 text-caption text-label-2">
+              <Dot color={s.color} />
+              {s.label}
+              {s.note !== undefined && <b className="font-semibold tabular-nums text-label">{s.note}</b>}
+            </span>
+          )
+        )}
       </div>
     </div>
   );

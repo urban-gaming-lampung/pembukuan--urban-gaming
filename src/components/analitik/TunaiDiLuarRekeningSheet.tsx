@@ -5,7 +5,7 @@ import { updateMetodeOwner, updateSetoranBayarHarian } from "../../lib/keuangan"
 import { setPosTunaiSudahSetor } from "../../lib/posSales";
 import { dariYmd } from "../../lib/dateLocal";
 import { rupiah } from "../../lib/format";
-import { Amount, Button, EmptyState, MARK, Notice, Pill, SectionHeader, Sheet, StatTile } from "../../ui";
+import { AKSEN_TILE, Amount, Button, EmptyState, MARK, Notice, Pill, SectionHeader, Sheet, StatTile } from "../../ui";
 
 type Props = {
   open: boolean;
@@ -160,7 +160,8 @@ export const TunaiDiLuarRekeningSheet: React.FC<Props> = ({ open, onClose, posis
       .map((r) => ({ row: r, checked: true })),
   ];
 
-  const kosong = posisi.itemPos.length === 0 && semuaSetoran.length === 0 && semuaOwner.length === 0;
+  const priveTunai = posisi.itemPrive.filter((p) => p.metode === "CASH");
+  const kosong = posisi.itemPos.length === 0 && semuaSetoran.length === 0 && semuaOwner.length === 0 && priveTunai.length === 0;
   const jumlahBelumPos = posisi.itemPos.filter((x) => !x.sudahTf && !x.hanyaSetoran).length;
 
   return (
@@ -303,6 +304,33 @@ export const TunaiDiLuarRekeningSheet: React.FC<Props> = ({ open, onClose, posis
                       />
                     );
                   })}
+                </div>
+              </div>
+            )}
+
+            {priveTunai.length > 0 && (
+              <div className="space-y-2">
+                <SectionHeader title={`Prive / Tarik profit tunai (${priveTunai.length})`} />
+                <div className="space-y-2">
+                  {priveTunai.map((d) => (
+                    <div
+                      key={d.id || `${d.tanggal}-${d.timestamp}`}
+                      className={`w-full rounded-tile ${AKSEN_TILE.indigo.bg} px-3.5 py-3 flex items-start justify-between gap-3`}
+                    >
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-subhead font-semibold text-label">{d.tujuan}</span>
+                          <Pill color="indigo">Prive Tunai</Pill>
+                        </div>
+                        <div className="text-caption text-label-2">
+                          {fmtTgl(d.tanggal)}{d.catatan ? ` · ${d.catatan}` : ""} · mengurangi kas tunai (tidak masuk pengeluaran)
+                        </div>
+                      </div>
+                      <span className="shrink-0 text-subhead font-semibold tabular-nums text-label">
+                        −{rupiah(d.nominal)}
+                      </span>
+                    </div>
+                  ))}
                 </div>
               </div>
             )}

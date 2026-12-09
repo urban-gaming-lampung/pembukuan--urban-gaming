@@ -72,12 +72,10 @@ import {
   Notice,
   Pill,
   SectionHeader,
-  SelectField,
   Spinner,
   PickerRow,
   Stepper,
   PopUpButton,
-  bacaBetaDesktop,
   setBetaDesktop,
   useLayoutMode,
   usePlatform,
@@ -241,28 +239,24 @@ const IOSRow = ({
   />
 );
 
-/** Saklar tampilan desktop macOS 27 (beta) — owner/super admin, disimpan per browser. */
+/** Saklar tampilan desktop macOS 27 — aktif bawaan untuk semua akun, dengan fallback sementara per browser. */
 const SaklarDesktopBeta = () => {
   const mode = useLayoutMode();
-  const [on, setOn] = useState(bacaBetaDesktop);
+  const platform = usePlatform();
+  const on = platform === "mac";
   // Hanya berlaku di laptop/komputer dengan mouse — tidak ditampilkan di HP & tablet
   if (mode !== "desktop") return null;
   return (
     <IOSGroup
       title="Desktop"
-      footer={
-        mode === "desktop"
-          ? "Tampilan ala macOS untuk laptop/komputer dengan mouse. Masih dalam pengerjaan; matikan untuk kembali ke tampilan lama."
-          : "Hanya berlaku di laptop/komputer dengan mouse. Di HP & tablet tampilan tetap ala iOS."
-      }
+      footer="Tampilan ala macOS aktif bawaan untuk laptop/komputer dengan mouse. Matikan sementara bila ingin kembali ke tampilan lama."
     >
       <SettingRow>
-        <div className="min-w-0 text-callout font-medium text-label">Tampilan desktop baru (beta)</div>
+        <div className="min-w-0 text-callout font-medium text-label">Tampilan desktop baru</div>
         <Toggle
           on={on}
-          label="Tampilan desktop baru (beta)"
+          label="Tampilan desktop baru"
           onChange={(v) => {
-            setOn(v);
             setBetaDesktop(v);
           }}
         />
@@ -1098,6 +1092,7 @@ const Pengaturan: React.FC<Props> = ({
                       key={hex}
                       type="button"
                       aria-label={`Pilih warna ${name}`}
+                      title={`Pilih warna ${name}`}
                       aria-pressed={active}
                       onClick={() => runOrAlert(() => onProfileColorChange?.(hex))}
                       className={`shrink-0 w-10 hit-44 h-10 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tint transition-transform hover:scale-105 active:scale-95 flex items-center justify-center shadow-card border border-white/25 ${
@@ -1205,7 +1200,7 @@ const Pengaturan: React.FC<Props> = ({
 
                     {/* List Monthly Salary Records */}
                     <div className="w-full space-y-2.5 pt-4 border-t border-sep">
-                      <h4 className="text-caption font-semibold text-label-2 uppercase tracking-[0.06em] mb-1">Riwayat Gaji Bulanan</h4>
+                      <h4 className="text-footnote font-semibold text-label-2 mb-1">Riwayat gaji bulanan</h4>
                       {gajiKu.records.map((r: any) => {
                         const isExpanded = gajiExpandedId === r.id;
                         const tPokok = Number(r.gajiPokok) || 0;
@@ -1225,7 +1220,7 @@ const Pengaturan: React.FC<Props> = ({
                               className="w-full min-h-[52px] px-4 py-3 flex justify-between items-center text-left hover:bg-fill/55 active:bg-fill transition-colors"
                               onClick={() => setGajiExpandedId(isExpanded ? null : r.id)}
                             >
-                              <span className="font-semibold text-subhead text-label uppercase tracking-wide">
+                              <span className="font-semibold text-subhead text-label">
                                 Gaji {r.bulanTahun}
                               </span>
                               <div className="flex items-center gap-2.5">
@@ -1237,7 +1232,7 @@ const Pengaturan: React.FC<Props> = ({
                             {isExpanded && (
                               <div className={`p-4 border-t border-sep space-y-3 bg-fill/30 ${MOTION.panel}`}>
                                 <div className="flex justify-between items-center">
-                                  <span className="text-footnote font-semibold text-label-2">Gaji Pokok</span>
+                                  <span className="text-footnote font-semibold text-label-2">Gaji pokok</span>
                                   <span className="text-subhead font-bold tabular-nums text-label">{rupiah(tPokok)}</span>
                                 </div>
                                 {tbArr.map((tb: any, i: number) => Number(tb.nominal) > 0 && (
@@ -1245,21 +1240,26 @@ const Pengaturan: React.FC<Props> = ({
                                     <div className="flex flex-col gap-1">
                                       <span className="text-footnote font-semibold tabular-nums text-tint">Tambahan: +{rupiah(Number(tb.nominal))}</span>
                                       <Pill tone={tb.status === "sudah" ? "positive" : "warning"}>
-                                        {tb.status === "sudah" ? "SUDAH DIBAYAR" : "BELUM DIBAYAR"}
+                                        {tb.status === "sudah" ? "Sudah dibayar" : "Belum dibayar"}
                                       </Pill>
                                     </div>
                                     <span className="text-right text-caption font-medium text-label-2 max-w-[150px] italic">"{tb.ket || "-"}"</span>
                                   </div>
                                 ))}
-                                {tOngkir > 0 && (
-                                  <div className="flex justify-between items-center flex-wrap gap-2">
-                                    <div className="flex flex-col gap-1">
-                                      <span className="text-footnote font-semibold tabular-nums text-label">Total Ongkir: +{rupiah(tOngkir)}</span>
-                                      <Pill tone="neutral">Tidak masuk transfer</Pill>
+                                {tOngkir > 0 && (() => {
+                                  const ongkirIkutGaji = Number(r.ongkirMasukGajiBulanIni) > 0;
+                                  return (
+                                    <div className="flex justify-between items-center flex-wrap gap-2">
+                                      <div className="flex flex-col gap-1">
+                                        <span className="text-footnote font-semibold tabular-nums text-label">Total ongkir: +{rupiah(tOngkir)}</span>
+                                        <Pill tone={ongkirIkutGaji ? "positive" : "neutral"}>
+                                          {ongkirIkutGaji ? "Masuk transfer gaji" : "Tidak masuk transfer"}
+                                        </Pill>
+                                      </div>
+                                      <span className="text-right text-caption font-medium text-label-2 max-w-[150px] italic">"Otomatis dari sistem"</span>
                                     </div>
-                                    <span className="text-right text-caption font-medium text-label-2 max-w-[150px] italic">"Otomatis dari Sistem"</span>
-                                  </div>
-                                )}
+                                  );
+                                })()}
                                 {pgArr.map((pg: any, i: number) => {
                                   const isCanceled = Boolean(pg.isDibatalkan);
                                   if (Number(pg.nominal) <= 0) return null;
@@ -1340,7 +1340,7 @@ const Pengaturan: React.FC<Props> = ({
                       <div className="w-full h-6 bg-white/80 shadow-sm rounded-md flex items-center justify-center text-[10px] font-bold text-tint border border-black/5">09.41</div>
                     </div>
                   </div>
-                  <span className="text-subhead font-medium text-label">Light</span>
+                  <span className="text-subhead font-medium text-label">Terang</span>
                   <div className={`w-5 h-5 rounded-full flex items-center justify-center border-2 transition-colors ${themeMode === "light" ? "bg-tint border-tint" : "border-sep-opaque bg-transparent"}`}>
                     {themeMode === "light" && <Check className="w-3 h-3 text-white" strokeWidth={3} />}
                   </div>
@@ -1359,7 +1359,7 @@ const Pengaturan: React.FC<Props> = ({
                       <div className="w-full h-6 bg-white/15 shadow-sm rounded-md flex items-center justify-center text-[10px] font-bold text-white/90">09.41</div>
                     </div>
                   </div>
-                  <span className="text-subhead font-medium text-label">Dark</span>
+                  <span className="text-subhead font-medium text-label">Gelap</span>
                   <div className={`w-5 h-5 rounded-full flex items-center justify-center border-2 transition-colors ${themeMode === "dark" ? "bg-tint border-tint" : "border-sep-opaque bg-transparent"}`}>
                     {themeMode === "dark" && <Check className="w-3 h-3 text-white" strokeWidth={3} />}
                   </div>
@@ -1383,7 +1383,7 @@ const Pengaturan: React.FC<Props> = ({
             </SettingRow>
           </IOSGroup>
 
-          {isOwner && <SaklarDesktopBeta />}
+          <SaklarDesktopBeta />
 
           {platformUi !== "mac" && (
             <IOSGroup title="Header HP" footer="Judul besar: judul halaman ala iOS yang mengecil saat menggulir; Tambah data & Export PDF ada di tombol ＋ dan ⋯.">

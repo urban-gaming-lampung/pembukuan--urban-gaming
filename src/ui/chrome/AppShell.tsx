@@ -1,26 +1,31 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
-import { PanelLeft, PanelRight } from "lucide-react";
+import { Keyboard, PanelLeft, PanelRight } from "lucide-react";
 
-/** iPad tegak (768–1023px): sidebar disembunyikan & dibuka melayang lewat tombol sidebar di header. */
-const SidebarTabletCtx = createContext<(() => void) | null>(null);
-export const useBukaSidebarTablet = () => useContext(SidebarTabletCtx);
+/** iPad: sidebar melayang di iPad tegak (768–1023px) & toggle sembunyikan sidebar di iPad mendatar (≥1024px). */
+const SidebarTabletCtx = createContext<{ buka: () => void; lebar?: boolean } | null>(null);
+export const useBukaSidebarTablet = () => useContext(SidebarTabletCtx)?.buka ?? null;
 
 export function TombolSidebarTablet({ className }: { className?: string }) {
-  const buka = useBukaSidebarTablet();
-  if (!buka) return null;
+  const ctx = useContext(SidebarTabletCtx);
+  if (!ctx) return null;
   return (
     <button
       type="button"
-      onClick={buka}
-      aria-label="Tampilkan sidebar"
-      className={cx("hidden h-10 w-10 shrink-0 items-center justify-center rounded-full text-tint transition-[transform,background-color] hover:bg-fill active:scale-95 md:flex lg:hidden", className)}
+      onClick={ctx.buka}
+      aria-label="Tampilkan atau sembunyikan sidebar"
+      title="Sidebar"
+      className={cx(
+        "hidden h-10 w-10 shrink-0 items-center justify-center rounded-full text-tint transition-[transform,background-color] hover:bg-fill active:scale-95 md:flex",
+        !ctx.lebar && "lg:hidden",
+        className
+      )}
     >
       <PanelLeft className="h-5 w-5" />
     </button>
   );
 }
 import { cx } from "../foundations/cn";
-import { usePlatform } from "../foundations/platform";
+import { useLayoutMode, usePlatform } from "../foundations/platform";
 import { InspectorProvider } from "../foundations/inspector";
 import { AKSEN_TILE, type WarnaIkon } from "../foundations/tokens";
 import { IconBadge } from "../surfaces/Card";
@@ -209,11 +214,20 @@ const MacShell: React.FC<{
       {!tertutup && (
         <aside aria-label="Navigasi utama" className="sticky top-0 z-20 h-screen w-[248px] shrink-0 select-none p-2 pr-0">
           <div className="flex h-full flex-col overflow-hidden rounded-[18px] apple-glass ring-1 ring-edge shadow-card">
-            <div className="flex h-[44px] shrink-0 items-center justify-end px-2">
+            <div className="flex h-[44px] shrink-0 items-center justify-end gap-1 px-2">
+              <button
+                type="button"
+                onClick={() => setPintasan((v) => !v)}
+                title={mac ? "Pintasan keyboard (⌘/)" : "Pintasan keyboard (Ctrl+/)"}
+                aria-label="Pintasan keyboard"
+                className="flex h-7 w-7 items-center justify-center rounded-md text-label-2 transition-colors hover:bg-fill hover:text-label"
+              >
+                <Keyboard className="h-4 w-4" />
+              </button>
               <button
                 type="button"
                 onClick={toggle}
-                title="Sembunyikan sidebar (⌃⌘S)"
+                title={mac ? "Sembunyikan sidebar (⌃⌘S)" : "Sembunyikan sidebar (Ctrl+Alt+S)"}
                 aria-label="Sembunyikan sidebar"
                 className="flex h-7 w-7 items-center justify-center rounded-md text-label-2 transition-colors hover:bg-fill hover:text-label"
               >
@@ -236,7 +250,7 @@ const MacShell: React.FC<{
                           type="button"
                           onClick={() => onSelectKey(item.key)}
                           aria-current={active ? "page" : undefined}
-                          title={nomor <= 9 ? `${item.label} (⌘${nomor} / Alt+${nomor})` : item.label}
+                          title={nomor <= 9 ? `${item.label} (${mac ? `⌘${nomor}` : `Alt+${nomor}`})` : item.label}
                           className={cx(
                             "flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-body transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tint",
                             active ? "bg-label/[0.09] font-medium text-label dark:bg-white/[0.12]" : "text-label hover:bg-label/[0.05] dark:hover:bg-white/[0.06]"
@@ -268,7 +282,7 @@ const MacShell: React.FC<{
             <button
               type="button"
               onClick={toggle}
-              title="Tampilkan sidebar (⌃⌘S)"
+              title={mac ? "Tampilkan sidebar (⌃⌘S)" : "Tampilkan sidebar (Ctrl+Alt+S)"}
               aria-label="Tampilkan sidebar"
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-label-2 transition-colors hover:bg-fill hover:text-label"
             >
@@ -276,11 +290,22 @@ const MacShell: React.FC<{
             </button>
           )}
           <div className="min-w-0 flex-1">{topBar}</div>
+          {tertutup && (
+            <button
+              type="button"
+              onClick={() => setPintasan((v) => !v)}
+              title={mac ? "Pintasan keyboard (⌘/)" : "Pintasan keyboard (Ctrl+/)"}
+              aria-label="Pintasan keyboard"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-label-2 transition-colors hover:bg-fill hover:text-label"
+            >
+              <Keyboard className="h-4 w-4" />
+            </button>
+          )}
           {lebar && (
             <button
               type="button"
               onClick={toggleInsp}
-              title={inspTutup ? "Tampilkan panel kanan (⌥⌘I / Ctrl+Alt+I)" : "Sembunyikan panel kanan (⌥⌘I / Ctrl+Alt+I)"}
+              title={inspTutup ? `Tampilkan panel kanan (${mac ? "⌥⌘I" : "Ctrl+Alt+I"})` : `Sembunyikan panel kanan (${mac ? "⌥⌘I" : "Ctrl+Alt+I"})`}
               aria-label={inspTutup ? "Tampilkan panel kanan" : "Sembunyikan panel kanan"}
               aria-pressed={!inspTutup}
               className={cx(
@@ -336,10 +361,14 @@ export const AppShell: React.FC<{
   children,
 }) => {
   const platform = usePlatform();
+  const mode = useLayoutMode();
+  const lebar1024 = useLebarMinimal(1024);
+  const tabletMendatar = mode === "tablet" && lebar1024;
   const hasSidebar = sidebarSections.length > 0;
   const hasBottomTabs = mobileTabs.length > 0;
-  const tabKecil = useTabBarKecil(hasBottomTabs && platform === "ios");
+  const tabKecil = useTabBarKecil(hasBottomTabs && platform === "ios" && mode === "phone");
   const [sidebarBuka, setSidebarBuka] = useState(false);
+  const [sidebarTabletTutup, setSidebarTabletTutup] = useState(false);
   // Ganti menu: konten baru masuk dengan pudar halus (opacity saja, ±180ms)
   const mainRef = React.useRef<HTMLElement>(null);
   const kunciAktif = mobileActiveKey ?? activeKey;
@@ -357,6 +386,9 @@ export const AppShell: React.FC<{
     setSidebarBuka(false);
     onSelectKey(key);
   };
+  useEffect(() => {
+    if (lebar1024) setSidebarBuka(false);
+  }, [lebar1024]);
   useEffect(() => {
     if (!sidebarBuka) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setSidebarBuka(false);
@@ -379,8 +411,15 @@ export const AppShell: React.FC<{
     );
   }
 
+  const sidebarTampilTetap = hasSidebar && !(tabletMendatar && sidebarTabletTutup);
+  const toggleSidebarTablet = () => {
+    if (tabletMendatar) setSidebarTabletTutup((v) => !v);
+    else setSidebarBuka((v) => !v);
+  };
+
   return (
-    <SidebarTabletCtx.Provider value={hasSidebar ? () => setSidebarBuka(true) : null}>
+    <InspectorProvider value={{ terlihat: tabletMendatar, toggle: () => {} }}>
+    <SidebarTabletCtx.Provider value={hasSidebar ? { buka: toggleSidebarTablet, lebar: tabletMendatar } : null}>
     <div className="flex min-h-screen bg-transparent text-label">
       {hasSidebar && sidebarBuka && (
         <div aria-hidden onClick={() => setSidebarBuka(false)} className="fixed inset-0 z-[45] hidden bg-black/30 ios-anim-backdrop md:block lg:hidden" />
@@ -389,10 +428,24 @@ export const AppShell: React.FC<{
         <aside
           aria-label="Navigasi utama"
           className={cx(
-            "hidden lg:flex lg:w-[260px] shrink-0 lg:sticky top-0 h-screen flex-col border-r border-sep apple-bar select-none",
+            "hidden shrink-0 top-0 h-screen flex-col border-r border-sep apple-bar select-none",
+            sidebarTampilTetap && "lg:flex lg:w-[260px] lg:sticky",
             sidebarBuka && "md:fixed md:inset-y-0 md:left-0 md:z-50 md:flex md:w-[300px] md:rounded-r-[22px] md:shadow-float md:animate-[iosSidebarMasuk_320ms_cubic-bezier(0.32,0.72,0,1)] lg:sticky lg:z-auto lg:w-[260px] lg:rounded-none lg:shadow-none lg:animate-none"
           )}
         >
+          {sidebarBuka && (
+            <div className="hidden items-center justify-end px-3 pt-3 md:flex lg:hidden">
+              <button
+                type="button"
+                onClick={() => setSidebarBuka(false)}
+                aria-label="Sembunyikan sidebar"
+                title="Sembunyikan sidebar"
+                className="flex h-9 w-9 items-center justify-center rounded-full text-label-2 transition-colors hover:bg-fill hover:text-label"
+              >
+                <PanelLeft className="h-5 w-5" />
+              </button>
+            </div>
+          )}
           {sidebarHeader && <div className="shrink-0 px-4 pt-4 pb-3">{sidebarHeader}</div>}
 
           <nav className="flex-1 overflow-y-auto px-3 py-2 space-y-4">
@@ -448,7 +501,7 @@ export const AppShell: React.FC<{
             <header
               className={cx(
                 "urban-lapis-gpu fixed top-0 right-0 z-30 pointer-events-none",
-                hasSidebar ? "left-0 lg:left-[260px]" : "left-0"
+                sidebarTampilTetap ? "left-0 lg:left-[260px]" : "left-0"
               )}
             >
               <div className="pointer-events-auto">{topBar}</div>
@@ -460,26 +513,49 @@ export const AppShell: React.FC<{
           )
         )}
 
-        <main
-          ref={mainRef}
-          style={floatingTopBar && topBar ? { paddingTop: "calc(var(--app-header-height, 148px) + 14px)" } : undefined}
-          className={cx(
-            "mx-auto w-full flex-1 px-4 py-4 md:px-6 md:py-6 lg:px-8 space-y-5 sm:space-y-6",
-            hasBottomTabs ? "pb-[calc(92px+var(--ruang-bawah-ekstra,0px)+env(safe-area-inset-bottom))] lg:pb-10" : "pb-10",
-            MAX_LEBAR[maxWidth]
+        <div className="flex flex-1 items-start">
+          <main
+            ref={mainRef}
+            style={floatingTopBar && topBar ? { paddingTop: "calc(var(--app-header-height, 148px) + 14px)" } : undefined}
+            className={cx(
+              "mx-auto w-full min-w-0 flex-1 px-4 py-4 md:px-6 md:py-6 lg:px-8 space-y-5 sm:space-y-6",
+              hasBottomTabs ? "pb-[calc(92px+var(--ruang-bawah-ekstra,0px)+env(safe-area-inset-bottom))] md:pb-[calc(40px+var(--ruang-bawah-ekstra,0px))] lg:pb-10" : "pb-10",
+              MAX_LEBAR[maxWidth]
+            )}
+          >
+            {children}
+          </main>
+          {/* iPad mendatar (≥1024px): panel detail berdampingan (tersembunyi otomatis via :empty saat tidak ada detail terbuka) */}
+          {tabletMendatar && (
+            <aside
+              id="mac-inspector"
+              aria-label="Panel detail"
+              data-tablet-split="1"
+              style={
+                floatingTopBar && topBar
+                  ? {
+                      top: "calc(var(--app-header-height, 108px) + 14px)",
+                      height: "calc(100vh - var(--app-header-height, 108px) - 14px)",
+                    }
+                  : undefined
+              }
+              className={cx(
+                "sticky w-[360px] shrink-0 overflow-y-auto border-l border-sep bg-surface/85 backdrop-blur-xl",
+                !(floatingTopBar && topBar) && "top-0 h-screen"
+              )}
+            />
           )}
-        >
-          {children}
-        </main>
+        </div>
       </div>
 
       {/* iOS 27 scroll edge effect: konten yang lewat di bawah status bar (PWA) ikut buram */}
       <div aria-hidden className={cx("pointer-events-none fixed inset-x-0 top-0 z-[29] apple-bar urban-tepi-gulir lg:hidden", floatingTopBar && topBar ? "h-[calc(env(safe-area-inset-top)+22px)]" : "h-[env(safe-area-inset-top)]")} />
 
+      {/* Bottom tab bar hanya untuk HP (<768px); iPad tegak (768–1023px) memakai sidebar melayang */}
       {hasBottomTabs && (
         <nav
           aria-label="Tab navigasi"
-          className="urban-lapis-gpu lg:hidden fixed inset-x-0 bottom-0 z-40 px-4 pt-1 pb-[max(10px,env(safe-area-inset-bottom))] pointer-events-none select-none"
+          className="urban-lapis-gpu md:hidden fixed inset-x-0 bottom-0 z-40 px-4 pt-1 pb-[max(10px,env(safe-area-inset-bottom))] pointer-events-none select-none"
         >
           <div
             className={cx(
@@ -523,6 +599,7 @@ export const AppShell: React.FC<{
       )}
     </div>
     </SidebarTabletCtx.Provider>
+    </InspectorProvider>
   );
 };
 

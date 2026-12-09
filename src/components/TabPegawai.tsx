@@ -1407,7 +1407,7 @@ export default function TabPegawai({ history = [], isOwner = false }: { history?
                   <li key={x.email} className="flex items-center gap-2 px-2.5 py-1.5">
                     <UserAvatar photoUrl={x.photoUrl} email={x.email} profileColor={x.profileColor} size="xs" />
                     <span className="min-w-0 flex-1 truncate text-callout capitalize text-label">{namaPegawai(x.email)}</span>
-                    {x.state === "kerja" ? <Pill tone="tint">Bekerja</Pill> : x.state === "pulang" ? <Pill tone="positive">Pulang</Pill> : x.state === "libur" ? <Pill>Libur</Pill> : <Pill tone="warning">Belum</Pill>}
+                    {x.state === "kerja" ? <Pill tone="tint">Bekerja</Pill> : x.state === "pulang" ? <Pill tone="positive">Pulang</Pill> : x.state === "libur" ? <Pill>Libur</Pill> : <Pill tone="neutral">Belum</Pill>}
                   </li>
                 ))}
               </ul>
@@ -1427,110 +1427,127 @@ export default function TabPegawai({ history = [], isOwner = false }: { history?
       )}
 
       {/* ============ RINGKASAN ============ */}
-      {tabDash === "RINGKASAN" && (
-        <div className="space-y-3 lg:grid lg:grid-cols-2 lg:items-start lg:gap-3 lg:space-y-0">
-          <div className="space-y-3">
-          {/* Desktop dengan panel kanan: angka hari ini sudah di panel → tidak digandakan */}
-          <Card className={mac && panelKanan ? "hidden" : undefined}>
-            <div className="flex items-center justify-between gap-2">
-              <Eyebrow icon={<CalendarDays />}>Hari ini · {labelHariIni}</Eyebrow>
-              {statusHariIni.length > 0 && hitungStatus("belum") > 0 && <Pill tone="warning">{hitungStatus("belum")} belum absen</Pill>}
-            </div>
-            <div className="mt-2 flex items-baseline gap-1.5">
-              <span className="text-display tabular-nums text-label">{hitungStatus("kerja") + hitungStatus("pulang")}</span>
-              <span className="text-headline font-medium text-label-2">/ {statusHariIni.length} pegawai hadir</span>
-            </div>
-            <div className="mt-4 grid grid-cols-4 gap-2">
-              {[
-                { l: "Bekerja", v: hitungStatus("kerja"), t: "tint" as const },
-                { l: "Pulang", v: hitungStatus("pulang"), t: "positive" as const },
-                { l: "Libur", v: hitungStatus("libur"), t: "neutral" as const },
-                { l: "Belum", v: hitungStatus("belum"), t: hitungStatus("belum") ? ("warning" as const) : ("neutral" as const) },
-              ].map((x) => (
-                <div key={x.l} className="rounded-tile apple-tile px-2 py-2.5 text-center">
-                  <TileValue tone={x.v ? x.t : "neutral"}>{x.v}</TileValue>
-                  <div className="text-caption text-label-2">{x.l}</div>
+      {tabDash === "RINGKASAN" && (() => {
+        const kerjaCount = hitungStatus("kerja");
+        const pulangCount = hitungStatus("pulang");
+        const liburCount = hitungStatus("libur");
+        const belumCount = hitungStatus("belum");
+        const hadirCount = kerjaCount + pulangCount;
+        const telatHariIni = statusHariIni.filter((s) => (s.telat || 0) > 0).length;
+        return (
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:items-stretch">
+          <div className="flex flex-col gap-3">
+            <SectionHeader
+              className="lg:pt-0"
+              title="Status pegawai hari ini"
+              accessory={<button type="button" onClick={() => setTabDash("ABSENSI")} className="text-footnote font-medium text-tint">Riwayat</button>}
+            />
+            {statusHariIni.length === 0 ? (
+              <EmptyState className="flex-1" icon={<Users />} title="Belum ada pegawai aktif">Tambahkan akun pegawai di bagian Akun.</EmptyState>
+            ) : (
+              <Card className="flex-1">
+                <Eyebrow icon={<CalendarDays />}>Hari ini · {labelHariIni}</Eyebrow>
+                <div className="mt-2 flex items-baseline gap-1.5">
+                  <span className="text-display tabular-nums text-label">{hadirCount}</span>
+                  <span className="text-headline font-medium text-label-2">/ {statusHariIni.length} pegawai hadir</span>
                 </div>
-              ))}
-            </div>
-          </Card>
-
-          <SectionHeader title="Status pegawai hari ini" className={mac && panelKanan ? "pt-0" : undefined} />
-          {statusHariIni.length === 0 ? (
-            <EmptyState icon={<Users />} title="Belum ada pegawai aktif">Tambahkan akun pegawai di bagian Akun.</EmptyState>
-          ) : (
-            <ListGroup>
-              {statusHariIni.map((s) => {
-                const ada = s.masuk?.photoUrl || s.pulang?.photoUrl;
-                const sub =
-                  s.state === "belum"
-                    ? "Belum absen masuk"
-                    : s.state === "libur"
-                    ? "Libur hari ini"
-                    : `${shiftPendek(s.masuk?.shift)}masuk ${jamDari(s.masuk?.waktu)}${s.telat ? ` · telat ${s.telat} mnt` : ""}${s.pulang ? ` · pulang ${jamDari(s.pulang.waktu)}` : ""}`;
-                const pill =
-                  s.state === "kerja" ? <Pill tone="tint">Bekerja</Pill> : s.state === "pulang" ? <Pill tone="positive">Pulang</Pill> : s.state === "libur" ? <Pill>Libur</Pill> : <Pill tone="warning">Belum absen</Pill>;
-                const isi = (
-                  <>
-                    <UserAvatar photoUrl={s.photoUrl} email={s.email} profileColor={s.profileColor} size="md" />
-                    <div className="flex min-h-[56px] min-w-0 flex-1 items-center gap-3 border-b border-sep py-2.5 group-last/row:border-b-0">
-                      <div className="min-w-0 flex-1 text-left">
-                        <div className="truncate text-callout font-medium capitalize text-label">{namaPegawai(s.email)}</div>
-                        <div className={`text-footnote ${s.telat ? "text-warning" : "text-label-2"}`}>{sub}</div>
-                      </div>
-                      {pill}
-                      {ada && <Camera className="h-4 w-4 shrink-0 text-label-3" aria-label="Ada foto" />}
+                <p className="mt-1 text-footnote text-label-2">
+                  Absensi harian otomatis reset pukul 06.00. Ketuk baris berikon kamera untuk lihat bukti foto absen.
+                </p>
+                {/* HP/tablet: 4 ringkasan kotak; Desktop macOS: pill sejajar ritme kartu Gaji */}
+                <div className="mt-3 grid grid-cols-4 gap-2 lg:hidden">
+                  {[
+                    { l: "Bekerja", v: kerjaCount, t: "tint" as const },
+                    { l: "Pulang", v: pulangCount, t: "positive" as const },
+                    { l: "Libur", v: liburCount, t: "neutral" as const },
+                    { l: "Belum", v: belumCount, t: belumCount ? ("warning" as const) : ("neutral" as const) },
+                  ].map((x) => (
+                    <div key={x.l} className="rounded-tile apple-tile px-2 py-2.5 text-center">
+                      <TileValue tone={x.v ? x.t : "neutral"}>{x.v}</TileValue>
+                      <div className="text-caption text-label-2">{x.l}</div>
                     </div>
-                  </>
-                );
-                return ada ? (
-                  <button key={s.email} type="button" onClick={() => bukaFotoAbsen(s)} className="group/row flex w-full items-center gap-3 pl-4 pr-3 transition-colors active:bg-fill">{isi}</button>
-                ) : (
-                  <div key={s.email} className="group/row flex w-full items-center gap-3 pl-4 pr-3">{isi}</div>
-                );
-              })}
-            </ListGroup>
-          )}
+                  ))}
+                </div>
+                <div className="mt-3 hidden flex-wrap gap-2 lg:flex">
+                  {kerjaCount > 0 && <Pill tone="tint">{kerjaCount} bekerja</Pill>}
+                  {pulangCount > 0 && <Pill tone="positive">{pulangCount} pulang</Pill>}
+                  {liburCount > 0 && <Pill>{liburCount} libur</Pill>}
+                  {belumCount > 0 && <Pill tone="neutral">{belumCount} belum absen</Pill>}
+                  {telatHariIni > 0 && <Pill tone="warning" icon={<AlertTriangle />}>{telatHariIni} telat hari ini</Pill>}
+                </div>
+                <LineList className="mt-3 border-t border-sep">
+                  {statusHariIni.map((s) => {
+                    const ada = s.masuk?.photoUrl || s.pulang?.photoUrl;
+                    const sub =
+                      s.state === "belum"
+                        ? "Belum absen masuk"
+                        : s.state === "libur"
+                        ? "Libur hari ini"
+                        : `${shiftPendek(s.masuk?.shift)}masuk ${jamDari(s.masuk?.waktu)}${s.telat ? ` · telat ${s.telat} mnt` : ""}${s.pulang ? ` · pulang ${jamDari(s.pulang.waktu)}` : ""}`;
+                    const pill =
+                      s.state === "kerja" ? <Pill tone="tint">Bekerja</Pill> : s.state === "pulang" ? <Pill tone="positive">Pulang</Pill> : s.state === "libur" ? <Pill>Libur</Pill> : <Pill tone="neutral">Belum absen</Pill>;
+                    const isi = (
+                      <>
+                        <UserAvatar photoUrl={s.photoUrl} email={s.email} profileColor={s.profileColor} size="sm" />
+                        <div className="min-w-0 flex-1 text-left">
+                          <div className="truncate text-subhead font-medium capitalize text-label">{namaPegawai(s.email)}</div>
+                          <div className={`text-caption ${s.telat ? "text-warning" : "text-label-2"}`}>{sub}</div>
+                        </div>
+                        {pill}
+                        {ada && <Camera className="h-4 w-4 shrink-0 text-label-3" aria-label="Ada foto" />}
+                      </>
+                    );
+                    return ada ? (
+                      <button key={s.email} type="button" onClick={() => bukaFotoAbsen(s)} className="flex w-full items-center gap-3 py-2.5 text-left transition-opacity active:opacity-50">{isi}</button>
+                    ) : (
+                      <div key={s.email} className="flex w-full items-center gap-3 py-2.5">{isi}</div>
+                    );
+                  })}
+                </LineList>
+              </Card>
+            )}
           </div>
 
-          <div className="space-y-3">
-          <SectionHeader className="lg:pt-0" title="Gaji periode berjalan" accessory={<button type="button" onClick={() => setTabDash("GAJI")} className="text-footnote font-medium text-tint">Kelola</button>} />
-          <Card>
-            <Eyebrow icon={<Banknote />}>Perlu dibayar</Eyebrow>
-            <div className="mt-2"><Amount value={totalGajiIni} size="display" fitAt={15} /></div>
-            <p className="mt-1 text-footnote text-label-2">Pokok + tambahan belum dibayar + ongkir (bila masuk gaji) − potongan, per siklus gaji masing-masing pegawai.</p>
-            {(totalTelat > 0 || totalLupaPulang > 0) && (
-              <div className="mt-3 flex flex-wrap gap-2">
-                {totalTelat > 0 && <Pill tone="warning" icon={<AlertTriangle />}>{totalTelat}× telat masuk</Pill>}
-                {totalLupaPulang > 0 && <Pill tone="negative" icon={<AlertTriangle />}>{totalLupaPulang}× tidak absen pulang</Pill>}
-              </div>
-            )}
-            <LineList className="mt-3 border-t border-sep">
-              {gajiPeriodeIni.map((g) => (
-                <button key={g.p.email} type="button" onClick={() => setGajiBuka(g.p.email)} className="flex w-full items-center gap-3 py-2.5 text-left transition-opacity active:opacity-50">
-                  <UserAvatar photoUrl={g.p.photoUrl} email={g.p.email} profileColor={g.p.profileColor} size="sm" />
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-subhead font-medium capitalize text-label">{namaPegawai(g.p.email)}</div>
-                    <div className="truncate text-caption text-label-2">{g.periode}</div>
-                    {g.nominal > 0 && (
-                      <div className="text-caption text-warning">
-                        {[g.telat && `telat ${g.telat}×`, g.pulang && `lupa pulang ${g.pulang}×`].filter(Boolean).join(" · ")} · −{rpShort(g.nominal)}
-                      </div>
-                    )}
-                  </div>
-                  <div className="shrink-0 text-right">
-                    <div className="text-subhead font-semibold tabular-nums text-label">{rupiah(g.bersih)}</div>
-                    <div className={`text-caption ${g.bukti ? "text-positive" : "text-label-2"}`}>{g.bukti ? "Ada bukti transfer" : "Belum ada bukti"}</div>
-                  </div>
-                  <ChevronRight className="h-4 w-4 shrink-0 text-label-3" aria-hidden />
-                </button>
-              ))}
-            </LineList>
-          </Card>
-          <Footnote>Hari kerja berganti pukul 06.00. Denda telat & tidak absen pulang dihitung otomatis dari absensi dan bisa dicoret di bagian Gaji.</Footnote>
+          <div className="flex flex-col gap-3">
+            <SectionHeader className="lg:pt-0" title="Gaji periode berjalan" accessory={<button type="button" onClick={() => setTabDash("GAJI")} className="text-footnote font-medium text-tint">Kelola</button>} />
+            <Card className="flex-1">
+              <Eyebrow icon={<Banknote />}>Perlu dibayar</Eyebrow>
+              <div className="mt-2"><Amount value={totalGajiIni} size="display" fitAt={15} /></div>
+              <p className="mt-1 text-footnote text-label-2">Pokok + tambahan belum dibayar + ongkir (bila masuk gaji) − potongan, per siklus gaji masing-masing pegawai.</p>
+              {(totalTelat > 0 || totalLupaPulang > 0) && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {totalTelat > 0 && <Pill tone="warning" icon={<AlertTriangle />}>{totalTelat}× telat masuk</Pill>}
+                  {totalLupaPulang > 0 && <Pill tone="negative" icon={<AlertTriangle />}>{totalLupaPulang}× tidak absen pulang</Pill>}
+                </div>
+              )}
+              <LineList className="mt-3 border-t border-sep">
+                {gajiPeriodeIni.map((g) => (
+                  <button key={g.p.email} type="button" onClick={() => setGajiBuka(g.p.email)} className="flex w-full items-center gap-3 py-2.5 text-left transition-opacity active:opacity-50">
+                    <UserAvatar photoUrl={g.p.photoUrl} email={g.p.email} profileColor={g.p.profileColor} size="sm" />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-subhead font-medium capitalize text-label">{namaPegawai(g.p.email)}</div>
+                      <div className="truncate text-caption text-label-2">{g.periode}</div>
+                      {g.nominal > 0 && (
+                        <div className="text-caption text-warning">
+                          {[g.telat && `telat ${g.telat}×`, g.pulang && `lupa pulang ${g.pulang}×`].filter(Boolean).join(" · ")} · −{rpShort(g.nominal)}
+                        </div>
+                      )}
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <div className="text-subhead font-semibold tabular-nums text-label">{rupiah(g.bersih)}</div>
+                      <div className={`text-caption ${g.bukti ? "text-positive" : "text-label-2"}`}>{g.bukti ? "Ada bukti transfer" : "Belum ada bukti"}</div>
+                    </div>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-label-3" aria-hidden />
+                  </button>
+                ))}
+              </LineList>
+            </Card>
           </div>
+
+          <Footnote className="lg:col-span-2">Hari kerja berganti pukul 06.00. Denda telat & tidak absen pulang dihitung otomatis dari absensi dan bisa dicoret di bagian Gaji.</Footnote>
         </div>
-      )}
+        );
+      })()}
 
       {/* ============ ABSENSI ============ */}
       {tabDash === "ABSENSI" && (
@@ -1841,7 +1858,7 @@ export default function TabPegawai({ history = [], isOwner = false }: { history?
 
           {/* HP: detail akun (Hak akses & Status = menu iOS, Hapus di dasar) */}
           {akunDetail && (
-            <Sheet open onClose={() => setAkunBuka(null)} size="sm" variant="grouped" title={namaPegawai(akunDetail.id)} subtitle={akunDetail.id}>
+            <Sheet open inspector onClose={() => setAkunBuka(null)} size="sm" variant="grouped" title={namaPegawai(akunDetail.id)} subtitle={akunDetail.id}>
               <div className="space-y-5">
                 <ListGroup>
                   <PickerRow<string>
@@ -1900,6 +1917,7 @@ export default function TabPegawai({ history = [], isOwner = false }: { history?
             <button
               type="button"
               aria-label="Tutup"
+              title="Tutup (Esc)"
               onClick={() => setPhotoPopup(null)}
               className="absolute top-2.5 right-2.5 w-11 h-11 flex items-center justify-center bg-black/55 text-white rounded-full hover:bg-black/70 backdrop-blur-md transition z-20"
             >

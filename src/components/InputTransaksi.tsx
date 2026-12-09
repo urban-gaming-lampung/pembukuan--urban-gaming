@@ -6,7 +6,9 @@ import { SUMBER_DP_BOOKING } from "../lib/bookingSewa";
 import { db } from "../lib/firebase";
 import { rupiah, rpShort, formatRibuanInput } from "../lib/format";
 import { toLocalYmd } from "../lib/dateLocal";
-import { Bisnis, bisnisOf, JenisTransaksi, KOLEKSI, metodeOwner, TransaksiOwner } from "../lib/keuangan";
+import { Bisnis, bisnisOf, JenisTransaksi, KOLEKSI, metodeOwner, PriveOwner, TabTransaksi, TransaksiOwner } from "../lib/keuangan";
+import type { HistoryItem } from "../lib/types";
+import PrivePanel from "./PrivePanel";
 import StokMasukSheet from "./StokMasukSheet";
 import { StripStok, type ItemStrip } from "./common/StokUI";
 import { ambilStokMasuk, StokMasuk, useProdukJualan } from "../lib/barangJualan";
@@ -135,6 +137,7 @@ const KolomSaran: React.FC<{
               type="button"
               tabIndex={-1}
               aria-label="Tampilkan saran"
+              title="Tampilkan saran"
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => setBuka((b) => !b)}
               className="-mr-1 flex h-5 w-5 items-center justify-center rounded text-label-2 hover:bg-fill"
@@ -178,17 +181,31 @@ const KolomSaran: React.FC<{
  * Logic simpan/hapus/validasi/ingatan riwayat tidak berubah.
  */
 const InputTransaksi: React.FC<{
-  jenis: JenisTransaksi;
+  jenis: TabTransaksi;
   /** Semua data yang dimuat (dipakai untuk saran nama/kategori) */
   items: TransaksiOwner[];
   /** Data yang sudah disaring periode (yang ditampilkan) */
   itemsPeriode?: TransaksiOwner[];
   /** Kontrol Periode (komponen Filter yang sama dengan Analitik) */
   periode?: React.ReactNode;
-  onJenisChange?: (j: JenisTransaksi) => void;
-}> = ({ jenis, items, itemsPeriode, periode, onJenisChange }) => {
+  onJenisChange?: (j: TabTransaksi) => void;
+  /** Fitur Prive / Tarik Profit (eksklusif owner@gmail.com sesuai R2) */
+  canPrive?: boolean;
+  priveItems?: PriveOwner[];
+  privePeriode?: PriveOwner[];
+  priveContext?: {
+    filterMode: string;
+    filterMonth: number;
+    rangeStart: string;
+    rangeEnd: string;
+    filteredHistory: HistoryItem[];
+    filteredPengeluaran: TransaksiOwner[];
+    filteredPemasukan: TransaksiOwner[];
+  };
+}> = ({ jenis: tabJenis, items, itemsPeriode, periode, onJenisChange, canPrive = false, priveItems = [], privePeriode = [], priveContext }) => {
   const mac = useDesktopMac();
   const mode = useLayoutMode();
+  const jenis: JenisTransaksi = tabJenis === "PEMASUKAN" ? "PEMASUKAN" : "PENGELUARAN";
   // Tablet/desktop lama: daftar + panel samping hanya bila jendela cukup lebar (iPad mendatar); iPad tegak = pola HP
   const lebar = useLebarMinimal(1000);
   // Mac: tabel ringkas (tanpa kolom Usaha & Asal) bila area tabel sempit
@@ -639,17 +656,36 @@ const InputTransaksi: React.FC<{
   );
 
   const segmen = onJenisChange ? (
-    <SubTabs<JenisTransaksi>
+    <SubTabs<TabTransaksi>
       ariaLabel="Jenis transaksi"
-      value={jenis}
+      value={canPrive ? tabJenis : jenis}
       onChange={onJenisChange}
       className={mac ? "" : "min-w-0 flex-1"}
       options={[
-        { key: "PENGELUARAN", label: "Pengeluaran" },
-        { key: "PEMASUKAN", label: "Pemasukan" },
+        { key: "PENGELUARAN", label: mac || !canPrive ? "Pengeluaran" : "Keluar" },
+        { key: "PEMASUKAN", label: mac || !canPrive ? "Pemasukan" : "Masuk" },
+        ...(canPrive ? [{ key: "PRIVE" as const, label: "Tarik Profit" }] : []),
       ]}
     />
   ) : null;
+
+  if (tabJenis === "PRIVE" && canPrive && priveContext) {
+    return (
+      <PrivePanel
+        items={priveItems}
+        itemsPeriode={privePeriode}
+        segmen={segmen}
+        periode={periode}
+        filterMode={priveContext.filterMode}
+        filterMonth={priveContext.filterMonth}
+        rangeStart={priveContext.rangeStart}
+        rangeEnd={priveContext.rangeEnd}
+        filteredHistory={priveContext.filteredHistory}
+        filteredPengeluaran={priveContext.filteredPengeluaran}
+        filteredPemasukan={priveContext.filteredPemasukan}
+      />
+    );
+  }
   const kosongTeks = q ? `Tidak ada ${labelKecil} yang cocok dengan “${cari.trim()}”.` : `Belum ada ${labelKecil} pada periode ini.`;
 
   /* ═════════ macOS ═════════ */

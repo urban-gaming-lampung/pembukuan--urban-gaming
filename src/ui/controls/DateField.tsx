@@ -88,10 +88,10 @@ function KalenderPopover({
           {BULAN[bulan.getMonth()]} {bulan.getFullYear()}
         </span>
         <span className="flex gap-0.5">
-          <button type="button" aria-label="Bulan sebelumnya" onClick={() => setBulan(new Date(bulan.getFullYear(), bulan.getMonth() - 1, 1))} className="flex h-6 w-6 items-center justify-center rounded-md text-label-2 hover:bg-fill">
+          <button type="button" aria-label="Bulan sebelumnya" title="Bulan sebelumnya" onClick={() => setBulan(new Date(bulan.getFullYear(), bulan.getMonth() - 1, 1))} className="flex h-6 w-6 items-center justify-center rounded-md text-label-2 hover:bg-fill">
             <ChevronLeft className="h-3.5 w-3.5" />
           </button>
-          <button type="button" aria-label="Bulan berikutnya" onClick={() => setBulan(new Date(bulan.getFullYear(), bulan.getMonth() + 1, 1))} className="flex h-6 w-6 items-center justify-center rounded-md text-label-2 hover:bg-fill">
+          <button type="button" aria-label="Bulan berikutnya" title="Bulan berikutnya" onClick={() => setBulan(new Date(bulan.getFullYear(), bulan.getMonth() + 1, 1))} className="flex h-6 w-6 items-center justify-center rounded-md text-label-2 hover:bg-fill">
             <ChevronRight className="h-3.5 w-3.5" />
           </button>
         </span>
@@ -189,6 +189,7 @@ export function DateField({
           id={id}
           type="button"
           aria-label={ariaLabel || (typeof label === "string" ? label : "Pilih tanggal")}
+          title={ariaLabel || (typeof label === "string" ? label : "Pilih tanggal")}
           onClick={(e) => setAnchor((e.currentTarget.parentElement as HTMLElement).getBoundingClientRect())}
           className="absolute inset-0 rounded-[inherit] focus-visible:outline-none"
         />

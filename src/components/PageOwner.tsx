@@ -1,14 +1,15 @@
 import React, { Suspense, lazy, useMemo, useState, useEffect } from "react";
 import { AlertCircle, Activity, ChevronRight, ClipboardEdit, History, Terminal } from "lucide-react";
 import { doc, setDoc, onSnapshot, query, collection, updateDoc, orderBy } from "firebase/firestore";
-import { db } from "../lib/firebase";
+import { onAuthStateChanged } from "firebase/auth";
+import { auth, db } from "../lib/firebase";
 import { HistoryItem, RowSewa } from "../lib/types";
 import { rupiah, formatDateShort, toInt } from "../lib/format";
 import { Amount, Button, Card, ChartTip, EmptyState, Eyebrow, konfirmasi, MOTION, Notice, notify, Pill, Sheet, Spinner, SubTabs, ToolbarSlot, useDesktopMac, useInspector } from "../ui";
 import Filter from "./Filter";
 import { DaftarLog, DaftarRequest } from "./RequestLog";
 import type { RekomendasiRental } from "./AnalitikRental";
-import { bisnisOf, catatLogPembukuan, JenisTransaksi, pemasukanRental, pengeluaranAdminRental, periodRange, ringkasPembukuan, saringPeriode, useTransaksiOwner } from "../lib/keuangan";
+import { bisnisOf, catatLogPembukuan, isExactOwner, pemasukanRental, pengeluaranAdminRental, periodRange, ringkasPembukuan, saringPeriode, TabTransaksi, usePriveOwner, useTransaksiOwner } from "../lib/keuangan";
 import { fmtWaktu, isLamaPilihSendiri, labelLamaBooking, mulaiBooking, simpanBooking, ubahBooking } from "../lib/bookingSewa";
 import { formatWa } from "../lib/wa";
 import { kasUsahaHarian } from "../lib/pemasukanUsaha";
@@ -76,9 +77,17 @@ const PageOwner: React.FC<PageOwnerProps> = ({
   rangeStart, setRangeStart, rangeEnd, setRangeEnd, filteredHistory,
 }) => {
 
-  // Transaksi owner (pengeluaran & pemasukan) — satu sumber: lib/keuangan
+  // Status owner utama (eksklusif owner@gmail.com sesuai aturan R2 Prive)
+  const [exactOwner, setExactOwner] = useState<boolean>(() => isExactOwner(auth.currentUser?.email));
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (u) => setExactOwner(isExactOwner(u?.email)));
+    return () => unsub();
+  }, []);
+
+  // Transaksi owner (pengeluaran, pemasukan & prive) — satu sumber: lib/keuangan
   const ownerExpenses = useTransaksiOwner("PENGELUARAN", filterMode, filterMonth, rangeStart, rangeEnd);
   const ownerIncomes = useTransaksiOwner("PEMASUKAN", filterMode, filterMonth, rangeStart, rangeEnd);
+  const ownerPrive = usePriveOwner(exactOwner, filterMode, filterMonth, rangeStart, rangeEnd);
   const [showAnalitikModal, setShowAnalitikModal] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [showIncomeModal, setShowIncomeModal] = useState(false);
@@ -86,7 +95,10 @@ const PageOwner: React.FC<PageOwnerProps> = ({
 
   // States for Analitik Sub-tabs and Logging
   const [analitikSubTab, setAnalitikSubTab] = useState<"KESELURUHAN" | "PEMBUKUAN" | "USAHA">("KESELURUHAN");
-  const [transaksiSubTab, setTransaksiSubTab] = useState<JenisTransaksi>("PENGELUARAN");
+  const [transaksiSubTab, setTransaksiSubTab] = useState<TabTransaksi>("PENGELUARAN");
+  useEffect(() => {
+    if (!exactOwner && transaksiSubTab === "PRIVE") setTransaksiSubTab("PENGELUARAN");
+  }, [exactOwner, transaksiSubTab]);
   const [logs, setLogs] = useState<any[]>([]);
   const [loadingLogs, setLoadingLogs] = useState(true);
   const [filterEmail, setFilterEmail] = useState<string>("Semua");
@@ -292,6 +304,17 @@ const PageOwner: React.FC<PageOwnerProps> = ({
 
   const filteredOwnerExpenses = useMemo(() => saringPeriode(ownerExpenses, filterMode, filterMonth, rangeStart, rangeEnd), [filterMode, ownerExpenses, filterMonth, rangeStart, rangeEnd]);
   const filteredOwnerIncomes = useMemo(() => saringPeriode(ownerIncomes, filterMode, filterMonth, rangeStart, rangeEnd), [filterMode, ownerIncomes, filterMonth, rangeStart, rangeEnd]);
+  const filteredOwnerPrive = useMemo(() => saringPeriode(ownerPrive, filterMode, filterMonth, rangeStart, rangeEnd), [filterMode, ownerPrive, filterMonth, rangeStart, rangeEnd]);
+  const riwayatTujuanPrive = useMemo(() => {
+    const freq = new Map<string, number>();
+    ownerPrive.forEach((d) => {
+      const t = (d.tujuan || "").trim();
+      if (t) freq.set(t, (freq.get(t) || 0) + 1);
+    });
+    return Array.from(freq.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([k]) => k);
+  }, [ownerPrive]);
   // Pemisahan model usaha: Analitik Rental hanya menghitung pengeluaran RENTAL
   const pengeluaranOwnerRental = useMemo(() => filteredOwnerExpenses.filter((o) => bisnisOf(o) === "RENTAL"), [filteredOwnerExpenses]);
   const pengeluaranOwnerUsaha = useMemo(() => filteredOwnerExpenses.filter((o) => bisnisOf(o) === "USAHA"), [filteredOwnerExpenses]);
@@ -1062,7 +1085,7 @@ const PageOwner: React.FC<PageOwnerProps> = ({
 
   return (
     <div className={`space-y-4 sm:space-y-6 ${MOTION.panel}`}>
-      {/* Lainnya › Transaksi: pengeluaran & pemasukan owner */}
+      {/* Lainnya › Transaksi: pengeluaran, pemasukan & prive (eksklusif owner) */}
       {bagian === "TRANSAKSI" && (
         <Suspense fallback={OWNER_TAB_FALLBACK}>
           <InputTransaksi
@@ -1070,6 +1093,18 @@ const PageOwner: React.FC<PageOwnerProps> = ({
             onJenisChange={setTransaksiSubTab}
             items={transaksiSubTab === "PENGELUARAN" ? ownerExpenses : ownerIncomes}
             itemsPeriode={transaksiSubTab === "PENGELUARAN" ? filteredOwnerExpenses : filteredOwnerIncomes}
+            canPrive={exactOwner}
+            priveItems={ownerPrive}
+            privePeriode={filteredOwnerPrive}
+            priveContext={{
+              filterMode,
+              filterMonth,
+              rangeStart,
+              rangeEnd,
+              filteredHistory,
+              filteredPengeluaran: filteredOwnerExpenses,
+              filteredPemasukan: filteredOwnerIncomes,
+            }}
             periode={
               <Filter
                 mode={filterMode} setMode={setFilterMode} month={filterMonth} setMonth={setFilterMonth}
@@ -1093,6 +1128,9 @@ const PageOwner: React.FC<PageOwnerProps> = ({
                 filteredHistory={filteredHistory}
                 pengeluaran={filteredOwnerExpenses}
                 pemasukan={filteredOwnerIncomes}
+                prive={filteredOwnerPrive}
+                canPrive={exactOwner}
+                riwayatTujuanPrive={riwayatTujuanPrive}
               />
             ) : analitikSubTab === "USAHA" ? (
               <AnalitikUsaha
@@ -1119,8 +1157,9 @@ const PageOwner: React.FC<PageOwnerProps> = ({
                   unitLaris={topUnitsData}
                   jamRamai={peakHoursData}
                   rekomendasi={aiInsights}
-                  onBukaPemasukan={(k) => { setSelectedIncomeCategory(k || null); setShowIncomeModal(true); }}
-                  onBukaPengeluaran={(k) => { setSelectedCategory(k || null); setShowAnalitikModal(true); }}
+                  onBukaPemasukan={(k) => { setShowAnalitikModal(false); setSelectedIncomeCategory(k || null); setShowIncomeModal(true); }}
+                  onBukaPengeluaran={(k) => { setShowIncomeModal(false); setSelectedCategory(k || null); setShowAnalitikModal(true); }}
+                  onTutupRincianLuar={() => { setShowIncomeModal(false); setShowAnalitikModal(false); }}
                 />
 
                 {/* Riwayat pembukuan ada di Pembukuan › Riwayat (tidak digandakan di Analitik) */}

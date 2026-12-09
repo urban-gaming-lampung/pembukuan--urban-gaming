@@ -18,7 +18,7 @@ import { useModalProduk, useProdukJualan, useSemuaStokMasuk } from "../lib/baran
 import { useSemuaTukarTambah } from "../lib/tukarTambah";
 import { alokasiProporsional, arusKasNota, hitungFifoHppPenjualan, ringkasanTukarUntukLaba } from "../lib/akuntansiUsaha";
 import { Kondisi, kondisiProduk } from "../lib/posSales";
-import { isBelanjaStok, periodRange, TransaksiOwner } from "../lib/keuangan";
+import { isBelanjaStok, metodeOwner, periodRange, TransaksiOwner } from "../lib/keuangan";
 import { tebakModalBaris, useBarisUsahaManual } from "../lib/pemasukanUsaha";
 import { pad, persen, rpShort, rupiah } from "../lib/format";
 import { dariYmd, tanggalHariKerja, toLocalYmd } from "../lib/dateLocal";
@@ -27,6 +27,7 @@ import { HeroArus } from "./analitik/HeroArus";
 import { PanelKunci, usePanelKanan } from "./analitik/PanelKunci";
 import { hitungLabaBarang, hitungUntungUsaha } from "../lib/labaUsaha";
 import RincianBiayaSheet from "./analitik/RincianBiayaSheet";
+import { ItemArusRincian, RincianArusSheet, RincianArusSpec } from "./analitik/RincianArusSheet";
 
 type FilterProps = {
   mode: string;
@@ -76,6 +77,7 @@ export default function AnalitikUsaha(props: FilterProps) {
   const [showN, setShowN] = useState(20);
   const [selected, setSelected] = useState<PosSale | null>(null);
   const [bukaBiaya, setBukaBiaya] = useState(false);
+  const [rincianSpec, setRincianSpec] = useState<RincianArusSpec | null>(null);
   // Tab dalam: Ringkasan (analisis) · Nota (riwayat nota) — halaman tidak lagi sepanjang 5 ribu px
   const [tab, setTab] = useState<"ringkasan" | "nota">("ringkasan");
   const mac = useDesktopMac();
@@ -205,7 +207,491 @@ export default function AnalitikUsaha(props: FilterProps) {
   }, [props.pengeluaran, props.pemasukan, st.posKasMasuk, st.tukarKasKeluar, st.manualOmzet, dp.berjalan, dp.hangus]);
   // Transaksi penyusun "Biaya operasional" (sumber yang sama dengan uang.operasional)
   const biayaOperasional = useMemo(() => (props.pengeluaran || []).filter((e) => !isBelanjaStok(e)), [props.pengeluaran]);
+  const belanjaStokItems = useMemo(() => (props.pengeluaran || []).filter((e) => isBelanjaStok(e)), [props.pengeluaran]);
   const lihatBiaya = uang.operasional > 0 ? () => setBukaBiaya(true) : undefined;
+
+  // ===== Builder Drill-Down Universal Usaha =====
+  const notaKeItem = (s: PosSale, opts?: { nominal?: number; arah?: "masuk" | "keluar" | "netral"; kategori?: string; subExtra?: string }): ItemArusRincian => {
+    const kas = arusKasNota(s);
+    const h = hppMap.get(s.id || s.noNota);
+    const qtyTotal = (s.items || []).reduce((a, i) => a + i.qty, 0);
+    const hppNota = h?.hppTotal || 0;
+    const labaNota = s.total - hppNota;
+    const subParts = [
+      opts?.subExtra || `${qtyTotal} barang`,
+      hppNota > 0 ? `Modal ${rpShort(hppNota)} · Laba ${labaNota >= 0 ? "+" : "−"}${rpShort(Math.abs(labaNota))}` : null,
+    ].filter(Boolean);
+    return {
+      id: `pos:${s.id || s.noNota}:${opts?.kategori || "all"}`,
+      tanggal: tanggalPenjualan(s),
+      timestamp: waktuPenjualan(s),
+      judul: `${s.noNota} · ${s.pembeli || "Pelanggan"}`,
+      sub: subParts.join(" · "),
+      kategori: opts?.kategori || "Penjualan POS",
+      nominal: opts?.nominal ?? kas.kasMasuk,
+      arah: opts?.arah ?? "masuk",
+      metode: s.metode === "CASH" ? "CASH" : "TRANSFER",
+      badge: s.batal ? "Batal" : isDpTerbuka(s) ? "DP" : "POS",
+      posSale: s,
+    };
+  };
+
+  const bukaRincianUangMasuk = (initialCategory?: string | null) => {
+    const items: ItemArusRincian[] = [];
+    cur.forEach((s) => {
+      const kas = arusKasNota(s);
+      if (kas.kasMasuk > 0) items.push(notaKeItem(s, { nominal: kas.kasMasuk, kategori: "Penjualan POS" }));
+    });
+    manualCur.forEach((r, idx) => {
+      items.push({
+        id: `man:${r.tanggal}:${idx}`,
+        tanggal: r.tanggal,
+        timestamp: r.ts,
+        judul: r.ket || r.tipe || r.kategori || "Rincian usaha",
+        sub: r.kategori,
+        kategori: "Rincian pembukuan",
+        nominal: r.harga,
+        arah: "masuk",
+        metode: r.metode === "TRANSFER" ? "TRANSFER" : "CASH",
+        badge: "Pembukuan",
+      });
+    });
+    inPeriod.forEach((s) => {
+      if (isDpTerbuka(s)) {
+        const v = bayarNota(s) > 0 ? Number(s.dp || 0) : 0;
+        const paid = (s.pembayaran || []).reduce((a, p) => a + (Number(p.jumlah) || 0), 0) || v;
+        if (paid > 0) items.push(notaKeItem(s, { nominal: paid, kategori: "DP belum lunas", subExtra: `DP · sisa ${rpShort(Math.max(0, s.total - paid))}` }));
+      } else if (s.status === "BATAL_PEMBELI") {
+        const paid = (s.pembayaran || []).reduce((a, p) => a + (Number(p.jumlah) || 0), 0) || Number(s.dp || 0);
+        if (paid > 0) items.push(notaKeItem(s, { nominal: paid, kategori: "DP hangus", subExtra: "Pembeli batal" }));
+      }
+    });
+    (props.pemasukan || []).forEach((o) => {
+      items.push({
+        id: `oin:${o.id}`,
+        tanggal: o.tanggal,
+        timestamp: o.timestamp,
+        judul: o.nama || o.kategori || "Pemasukan lain",
+        sub: o.kategori || "Lainnya",
+        kategori: "Pemasukan lain",
+        nominal: o.harga,
+        arah: "masuk",
+        metode: metodeOwner(o),
+        badge: "Owner",
+      });
+    });
+    setRincianSpec({
+      title: initialCategory || "Uang masuk usaha",
+      subtitle: `${period.label} · ${items.length} transaksi`,
+      totalAmount: uang.masuk,
+      totalTone: "positive",
+      totalLabel: "Total uang masuk usaha",
+      initialCategory: initialCategory ?? null,
+      items,
+      emptyLabel: "Belum ada uang masuk usaha di periode ini.",
+    });
+  };
+
+  const bukaRincianUangKeluar = (initialCategory?: string | null) => {
+    const items: ItemArusRincian[] = [];
+    belanjaStokItems.forEach((o) => {
+      items.push({
+        id: `stk:${o.id}`,
+        tanggal: o.tanggal,
+        timestamp: o.timestamp,
+        judul: o.nama || "Belanja stok",
+        sub: o.kategori || "Stok Jualan",
+        kategori: "Belanja stok",
+        nominal: o.harga,
+        arah: "keluar",
+        metode: metodeOwner(o),
+        badge: "Stok",
+      });
+    });
+    biayaOperasional.forEach((o) => {
+      items.push({
+        id: `ops:${o.id}`,
+        tanggal: o.tanggal,
+        timestamp: o.timestamp,
+        judul: o.nama || o.kategori || "Biaya operasional",
+        sub: o.kategori || "Operasional",
+        kategori: "Biaya operasional",
+        nominal: o.harga,
+        arah: "keluar",
+        metode: metodeOwner(o),
+        badge: "Owner",
+      });
+    });
+    cur.forEach((s) => {
+      const kas = arusKasNota(s);
+      if (kas.kasKeluar > 0) {
+        items.push(notaKeItem(s, { nominal: kas.kasKeluar, arah: "keluar", kategori: "Selisih tukar tambah", subExtra: "Kas dibayar ke pembeli" }));
+      }
+    });
+    setRincianSpec({
+      title: initialCategory || "Uang keluar usaha",
+      subtitle: `${period.label} · ${items.length} transaksi`,
+      totalAmount: uang.keluar,
+      totalTone: "negative",
+      totalLabel: "Total uang keluar usaha",
+      initialCategory: initialCategory ?? null,
+      items,
+      emptyLabel: "Belum ada uang keluar usaha di periode ini.",
+    });
+  };
+
+  const bukaRincianLaba = (modeLaba: "kotor" | "bersih" | "penjualan" | "modal" | "lain" | "BARU" | "SEKEN") => {
+    const byId = new Map(produkJualan.map((p) => [p.id, p]));
+    const items: ItemArusRincian[] = [];
+    if (modeLaba === "BARU" || modeLaba === "SEKEN") {
+      cur.forEach((s) => {
+        const h = hppMap.get(s.id || s.noNota);
+        const matchItems = (s.items || [])
+          .map((it, idx) => ({ it, hItem: h?.items.find((x) => x.itemIndex === idx) }))
+          .filter(({ it }) => {
+            if (it.kategori !== "JUALAN") return false;
+            const prod = byId.get(it.id);
+            const kd: Kondisi = it.kondisi || (prod ? kondisiProduk(prod) : kondisiProduk({ name: it.nama, stokRef: it.stokRef }));
+            return kd === modeLaba;
+          });
+        if (!matchItems.length) return;
+        const jual = matchItems.reduce((a, x) => a + (Number(x.it.subtotal) || 0), 0);
+        const modal = matchItems.reduce((a, x) => a + (x.hItem?.hpp || 0), 0);
+        items.push({
+          id: `kd:${s.id || s.noNota}`,
+          tanggal: tanggalPenjualan(s),
+          timestamp: waktuPenjualan(s),
+          judul: `${s.noNota} · ${s.pembeli || "Pelanggan"}`,
+          sub: `${matchItems.map((x) => x.it.nama).join(", ")} · Modal ${rpShort(modal)} · Laba ${rpShort(jual - modal)}`,
+          kategori: modeLaba === "BARU" ? "Barang baru" : "Barang seken",
+          nominal: jual,
+          arah: "masuk",
+          metode: s.metode === "CASH" ? "CASH" : "TRANSFER",
+          badge: "POS",
+          posSale: s,
+        });
+      });
+      setRincianSpec({
+        title: modeLaba === "BARU" ? "Penjualan barang baru" : "Penjualan barang seken",
+        subtitle: `${period.label} · ${laba.perKondisi[modeLaba].qty} terjual · laba ${rupiah(laba.perKondisi[modeLaba].laba)}`,
+        totalAmount: laba.perKondisi[modeLaba].penjualan,
+        totalTone: "positive",
+        totalLabel: `Penjualan ${modeLaba === "BARU" ? "barang baru" : "barang seken"}`,
+        items,
+      });
+      return;
+    }
+
+    if (modeLaba === "modal") {
+      cur.forEach((s) => {
+        const h = hppMap.get(s.id || s.noNota);
+        if (!h || h.hppTotal <= 0) return;
+        items.push({
+          id: `hpp:${s.id || s.noNota}`,
+          tanggal: tanggalPenjualan(s),
+          timestamp: waktuPenjualan(s),
+          judul: `${s.noNota} · ${s.pembeli || "Pelanggan"}`,
+          sub: `Jual ${rpShort(s.total)} · Laba kotor ${rpShort(s.total - h.hppTotal)}`,
+          kategori: "Modal nota POS",
+          nominal: h.hppTotal,
+          arah: "keluar",
+          metode: s.metode === "CASH" ? "CASH" : "TRANSFER",
+          badge: "HPP",
+          posSale: s,
+        });
+      });
+      manualCur.forEach((r, idx) => {
+        if (!r.barang) return;
+        const t = tebakModalBaris(r, produkJualan, modalMap);
+        if (!t || t.modal <= 0) return;
+        items.push({
+          id: `hppm:${r.tanggal}:${idx}`,
+          tanggal: r.tanggal,
+          timestamp: r.ts,
+          judul: r.ket || r.tipe || t.produk.name,
+          sub: `Jual ${rpShort(r.harga)} · perkiraan modal`,
+          kategori: "Modal pembukuan",
+          nominal: t.modal,
+          arah: "keluar",
+          metode: r.metode === "TRANSFER" ? "TRANSFER" : "CASH",
+          badge: "Pembukuan",
+        });
+      });
+      setRincianSpec({
+        title: "Modal barang terjual (HPP)",
+        subtitle: `${period.label} · ${items.length} transaksi`,
+        totalAmount: laba.hpp,
+        totalTone: "negative",
+        totalLabel: "Total modal barang terjual",
+        items,
+        emptyLabel: "Belum ada modal barang terjual di periode ini.",
+      });
+      return;
+    }
+
+    if (modeLaba === "lain") {
+      (props.pemasukan || []).forEach((o) => {
+        items.push({
+          id: `olain:${o.id}`,
+          tanggal: o.tanggal,
+          timestamp: o.timestamp,
+          judul: o.nama || o.kategori || "Pemasukan lain usaha",
+          sub: o.kategori || "Lainnya",
+          kategori: o.kategori || "Pemasukan lain",
+          nominal: o.harga,
+          arah: "masuk",
+          metode: metodeOwner(o),
+          badge: "Owner",
+        });
+      });
+      setRincianSpec({
+        title: "Pemasukan lain usaha",
+        subtitle: `${period.label} · ${items.length} transaksi`,
+        totalAmount: untung.lain,
+        totalTone: "positive",
+        totalLabel: "Total pemasukan lain",
+        items,
+      });
+      return;
+    }
+
+    // Penjualan / Laba kotor / Laba bersih
+    cur.forEach((s) => {
+      const h = hppMap.get(s.id || s.noNota);
+      const hppN = h?.hppTotal || 0;
+      const val = modeLaba === "penjualan" ? s.total : s.total - hppN;
+      items.push({
+        id: `lb:${s.id || s.noNota}`,
+        tanggal: tanggalPenjualan(s),
+        timestamp: waktuPenjualan(s),
+        judul: `${s.noNota} · ${s.pembeli || "Pelanggan"}`,
+        sub: hppN > 0 ? `Omzet ${rpShort(s.total)} · Modal ${rpShort(hppN)}` : `Omzet ${rpShort(s.total)} · jasa tanpa modal`,
+        kategori: "Nota POS",
+        nominal: val,
+        arah: val >= 0 ? "masuk" : "keluar",
+        metode: s.metode === "CASH" ? "CASH" : "TRANSFER",
+        badge: "POS",
+        posSale: s,
+      });
+    });
+    manualCur.forEach((r, idx) => {
+      const t = r.barang ? tebakModalBaris(r, produkJualan, modalMap) : null;
+      const modal = t?.modal || 0;
+      const val = modeLaba === "penjualan" ? r.harga : r.harga - modal;
+      items.push({
+        id: `lbm:${r.tanggal}:${idx}`,
+        tanggal: r.tanggal,
+        timestamp: r.ts,
+        judul: r.ket || r.tipe || r.kategori || "Rincian usaha",
+        sub: modal > 0 ? `Omzet ${rpShort(r.harga)} · Modal ${rpShort(modal)}` : r.kategori,
+        kategori: "Rincian pembukuan",
+        nominal: val,
+        arah: val >= 0 ? "masuk" : "keluar",
+        metode: r.metode === "TRANSFER" ? "TRANSFER" : "CASH",
+        badge: "Pembukuan",
+      });
+    });
+    if (modeLaba === "bersih") {
+      biayaOperasional.forEach((o) => {
+        items.push({
+          id: `lbo:${o.id}`,
+          tanggal: o.tanggal,
+          timestamp: o.timestamp,
+          judul: o.nama || o.kategori || "Biaya operasional",
+          sub: o.kategori || "Operasional",
+          kategori: "Biaya operasional",
+          nominal: o.harga,
+          arah: "keluar",
+          metode: metodeOwner(o),
+          badge: "Biaya",
+        });
+      });
+      (props.pemasukan || []).forEach((o) => {
+        items.push({
+          id: `lbi:${o.id}`,
+          tanggal: o.tanggal,
+          timestamp: o.timestamp,
+          judul: o.nama || o.kategori || "Pemasukan lain",
+          sub: o.kategori || "Lainnya",
+          kategori: "Pemasukan lain",
+          nominal: o.harga,
+          arah: "masuk",
+          metode: metodeOwner(o),
+          badge: "Owner",
+        });
+      });
+    }
+    const splitSegments =
+      modeLaba === "bersih" && untung.terhitung > 0
+        ? [
+            { key: "modal", label: "Modal", value: laba.hpp, color: tema.modal, note: persen((laba.hpp / untung.terhitung) * 100) },
+            { key: "biaya", label: "Biaya", value: uang.operasional, color: MARK.keluar, note: persen((uang.operasional / untung.terhitung) * 100) },
+            { key: "laba", label: "Laba", value: Math.max(0, untung.bersih), color: MARK.masuk, note: persen((Math.max(0, untung.bersih) / untung.terhitung) * 100) },
+          ]
+        : undefined;
+    setRincianSpec({
+      title: modeLaba === "penjualan" ? "Rincian penjualan usaha" : modeLaba === "kotor" ? "Rincian laba kotor usaha" : "Rincian laba bersih usaha",
+      subtitle: `${period.label} · ${items.length} transaksi & nota`,
+      totalAmount: modeLaba === "penjualan" ? untung.terhitung : modeLaba === "kotor" ? untung.kotor : untung.bersih,
+      totalTone: modeLaba === "penjualan" ? "positive" : "auto",
+      totalLabel: modeLaba === "penjualan" ? "Penjualan terhitung" : modeLaba === "kotor" ? "Laba kotor" : "Laba bersih usaha",
+      splitSegments,
+      items,
+    });
+  };
+
+  const bukaRincianPenjualan = (filter: "tunai" | "transfer" | "diskon" | "nego" | "semua" | "batal") => {
+    const items: ItemArusRincian[] = [];
+    if (filter === "batal") {
+      inPeriod.filter((s) => s.batal).forEach((s) => {
+        items.push({
+          id: `btl:${s.id || s.noNota}`,
+          tanggal: tanggalHariKerja(s.ts),
+          timestamp: s.ts,
+          judul: `${s.noNota} · ${s.pembeli || "Pelanggan"}`,
+          sub: s.batalAlasan || (s.status === "BATAL_PEMBELI" ? "Dibatalkan pembeli (DP hangus)" : "Dibatalkan"),
+          kategori: s.status === "BATAL_PEMBELI" ? "DP hangus" : "Nota batal",
+          nominal: s.total,
+          arah: "netral",
+          badge: "Batal",
+          posSale: s,
+        });
+      });
+      setRincianSpec({
+        title: "Nota dibatalkan",
+        subtitle: `${period.label} · ${items.length} nota`,
+        totalAmount: items.reduce((a, x) => a + x.nominal, 0),
+        totalTone: "neutral",
+        totalLabel: "Total nilai nota batal (tidak dihitung omzet)",
+        items,
+        emptyLabel: "Tidak ada nota batal pada periode ini.",
+      });
+      return;
+    }
+
+    cur.forEach((s) => {
+      const kas = arusKasNota(s);
+      const ng = infoNego(s);
+      if (filter === "tunai" && kas.cash <= 0) return;
+      if (filter === "transfer" && kas.transfer <= 0) return;
+      if (filter === "diskon" && !(s.diskon > 0)) return;
+      if (filter === "nego" && !ng.ada) return;
+      const val =
+        filter === "tunai"
+          ? kas.cash
+          : filter === "transfer"
+          ? kas.transfer
+          : filter === "diskon"
+          ? s.diskon || 0
+          : filter === "nego"
+          ? Math.abs(ng.total)
+          : s.total;
+      items.push(
+        notaKeItem(s, {
+          nominal: val,
+          arah: filter === "diskon" ? "keluar" : filter === "nego" ? (ng.total >= 0 ? "keluar" : "masuk") : "masuk",
+          kategori: "Nota POS",
+          subExtra:
+            filter === "diskon"
+              ? `Omzet ${rpShort(s.total)}`
+              : filter === "nego"
+              ? `Harga ${ng.total >= 0 ? "turun" : "naik"} · total ${rpShort(s.total)}`
+              : undefined,
+        })
+      );
+    });
+    if (filter === "tunai" || filter === "transfer" || filter === "semua") {
+      manualCur.forEach((r, idx) => {
+        if (filter === "tunai" && r.metode === "TRANSFER") return;
+        if (filter === "transfer" && r.metode !== "TRANSFER") return;
+        items.push({
+          id: `pj:${filter}:${idx}`,
+          tanggal: r.tanggal,
+          timestamp: r.ts,
+          judul: r.ket || r.tipe || r.kategori || "Rincian usaha",
+          sub: r.kategori,
+          kategori: "Rincian pembukuan",
+          nominal: r.harga,
+          arah: "masuk",
+          metode: r.metode === "TRANSFER" ? "TRANSFER" : "CASH",
+          badge: "Pembukuan",
+        });
+      });
+    }
+    const titles: Record<Exclude<typeof filter, "batal">, string> = {
+      tunai: "Penjualan tunai",
+      transfer: "Penjualan transfer / QRIS",
+      diskon: "Nota dengan diskon promo",
+      nego: "Nota dengan nego kasir",
+      semua: "Semua transaksi penjualan",
+    };
+    setRincianSpec({
+      title: titles[filter],
+      subtitle: `${period.label} · ${items.length} transaksi`,
+      totalAmount:
+        filter === "tunai"
+          ? st.cash
+          : filter === "transfer"
+          ? st.transfer
+          : filter === "diskon"
+          ? st.diskon
+          : filter === "nego"
+          ? Math.abs(st.nego)
+          : st.omzet,
+      totalTone: filter === "diskon" ? "negative" : filter === "nego" ? "neutral" : "positive",
+      totalLabel: titles[filter],
+      items,
+      emptyLabel: "Tidak ada transaksi yang cocok pada periode ini.",
+    });
+  };
+
+  const bukaRincianBarUsaha = (jenisBar: "kategori" | "produk" | "kasir", kunci: string, total: number) => {
+    const items: ItemArusRincian[] = [];
+    cur.forEach((s) => {
+      if (jenisBar === "kasir") {
+        const kasirKey = s.kasirNama || s.kasir?.split("@")[0] || "-";
+        if (kasirKey !== kunci) return;
+        items.push(notaKeItem(s, { nominal: s.total, kategori: "Nota POS" }));
+        return;
+      }
+      const cocok = (s.items || []).filter((it) => {
+        if (jenisBar === "kategori") return catLabel(it) === kunci;
+        if (it.bonusUntukProdukId) return false;
+        const pn = it.kategori === "ISI GAME" && it.platform ? `${it.nama} (${it.platform})` : it.kategori === "JUALAN" ? String(it.nama || "").toUpperCase() : it.nama;
+        return pn === kunci;
+      });
+      if (!cocok.length) return;
+      const subOmzet = cocok.reduce((a, it) => a + (Number(it.subtotal) || 0), 0);
+      const subQty = cocok.reduce((a, it) => a + (Number(it.qty) || 0), 0);
+      items.push(notaKeItem(s, { nominal: subOmzet, kategori: "Nota POS", subExtra: `${subQty}× · ${cocok.map((c) => c.nama).join(", ")}` }));
+    });
+    if (jenisBar === "kategori") {
+      manualCur
+        .filter((r) => r.kategori === kunci)
+        .forEach((r, idx) => {
+          items.push({
+            id: `catm:${idx}`,
+            tanggal: r.tanggal,
+            timestamp: r.ts,
+            judul: r.ket || r.tipe || r.kategori,
+            sub: "Rincian pembukuan",
+            kategori: "Rincian pembukuan",
+            nominal: r.harga,
+            arah: "masuk",
+            metode: r.metode === "TRANSFER" ? "TRANSFER" : "CASH",
+            badge: "Pembukuan",
+          });
+        });
+    }
+    setRincianSpec({
+      title: jenisBar === "kasir" ? `Penjualan kasir · ${kunci}` : kunci,
+      subtitle: `${period.label} · ${items.length} transaksi`,
+      totalAmount: total,
+      totalTone: "positive",
+      totalLabel: jenisBar === "kasir" ? `Omzet kasir ${kunci}` : "Total omzet",
+      items,
+    });
+  };
 
   // ===== Laba & margin usaha =====
   // Penjualan terhitung = omzet POS + penyesuaian modal tukar tambah (kas + modal diakui) - barang tanpa harga modal + DP hangus.
@@ -389,6 +875,8 @@ export default function AnalitikUsaha(props: FilterProps) {
               loading={loading}
               masukSub="uang didapat"
               keluarSub="uang dikeluarkan"
+              onMasuk={() => bukaRincianUangMasuk()}
+              onKeluar={() => bukaRincianUangKeluar()}
             >
               <LineList className="mt-3 border-t border-sep">
                 <LineItem
@@ -401,13 +889,14 @@ export default function AnalitikUsaha(props: FilterProps) {
                   ].filter(Boolean).join(" · ")}
                   value={rupiah(st.posKasMasuk)}
                   muted={st.posKasMasuk === 0}
+                  onClick={st.posKasMasuk > 0 ? () => bukaRincianUangMasuk("Penjualan POS") : undefined}
                 />
-                {st.manualOmzet > 0 && <LineItem dot={MARK.masuk} label="Rincian pembukuan" note={`${st.manualN} input admin`} value={rupiah(st.manualOmzet)} />}
-                {dp.berjalan > 0 && <LineItem dot={MARK.masuk} label="DP belum lunas" note={`${dp.berjalanN} nota · sisa ${rpShort(dp.sisa)}`} value={rupiah(dp.berjalan)} />}
-                {dp.hangus > 0 && <LineItem dot={MARK.masuk} label="DP hangus" note={`${dp.hangusN} nota batal`} value={rupiah(dp.hangus)} />}
-                <LineItem dot={MARK.masuk} label="Pemasukan lain" note="modal dll." value={rupiah(uang.lain)} muted={uang.lain === 0} />
-                <LineItem dot={MARK.keluar} label="Belanja stok" value={`${uang.belanjaStok > 0 ? "−" : ""}${rupiah(uang.belanjaStok)}`} muted={uang.belanjaStok === 0} />
-                {uang.tukarKeluar > 0 && <LineItem dot={MARK.keluar} label="Selisih tukar tambah" note="kas dibayar ke pembeli" value={`−${rupiah(uang.tukarKeluar)}`} />}
+                {st.manualOmzet > 0 && <LineItem dot={MARK.masuk} label="Rincian pembukuan" note={`${st.manualN} input admin`} value={rupiah(st.manualOmzet)} onClick={() => bukaRincianUangMasuk("Rincian pembukuan")} />}
+                {dp.berjalan > 0 && <LineItem dot={MARK.masuk} label="DP belum lunas" note={`${dp.berjalanN} nota · sisa ${rpShort(dp.sisa)}`} value={rupiah(dp.berjalan)} onClick={() => bukaRincianUangMasuk("DP belum lunas")} />}
+                {dp.hangus > 0 && <LineItem dot={MARK.masuk} label="DP hangus" note={`${dp.hangusN} nota batal`} value={rupiah(dp.hangus)} onClick={() => bukaRincianUangMasuk("DP hangus")} />}
+                <LineItem dot={MARK.masuk} label="Pemasukan lain" note="modal dll." value={rupiah(uang.lain)} muted={uang.lain === 0} onClick={uang.lain > 0 ? () => bukaRincianUangMasuk("Pemasukan lain") : undefined} />
+                <LineItem dot={MARK.keluar} label="Belanja stok" value={`${uang.belanjaStok > 0 ? "−" : ""}${rupiah(uang.belanjaStok)}`} muted={uang.belanjaStok === 0} onClick={uang.belanjaStok > 0 ? () => bukaRincianUangKeluar("Belanja stok") : undefined} />
+                {uang.tukarKeluar > 0 && <LineItem dot={MARK.keluar} label="Selisih tukar tambah" note="kas dibayar ke pembeli" value={`−${rupiah(uang.tukarKeluar)}`} onClick={() => bukaRincianUangKeluar("Selisih tukar tambah")} />}
                 <LineItem dot={MARK.keluar} label="Biaya operasional" note={biayaOperasional.length ? `${biayaOperasional.length} transaksi` : undefined} value={`${uang.operasional > 0 ? "−" : ""}${rupiah(uang.operasional)}`} muted={uang.operasional === 0} onClick={lihatBiaya} />
               </LineList>
               {growth !== null && !loading && (
@@ -434,8 +923,8 @@ export default function AnalitikUsaha(props: FilterProps) {
           <Card className="flex-1" title="Laba & margin" subtitle="Sesudah modal barang & biaya operasional" icon={<Coins />} iconColor="green">
             <div className="grid grid-cols-2 gap-2">
               {[
-                { l: "Laba kotor", v: untung.kotor, m: untung.marginKotor, s: "penjualan − modal" },
-                { l: "Laba bersih", v: untung.bersih, m: untung.marginBersih, s: untung.lain > 0 ? "kotor + lain − biaya" : "laba kotor − biaya" },
+                { l: "Laba kotor", k: "kotor" as const, v: untung.kotor, m: untung.marginKotor },
+                { l: "Laba bersih", k: "bersih" as const, v: untung.bersih, m: untung.marginBersih },
               ].map((x) => (
                 <StatTile
                   key={x.l}
@@ -446,6 +935,8 @@ export default function AnalitikUsaha(props: FilterProps) {
                       <b className="font-semibold tabular-nums text-label">{untung.terhitung > 0 ? persen(x.m) : "–"}</b> margin
                     </span>
                   }
+                  onClick={() => bukaRincianLaba(x.k)}
+                  ariaLabel={`Lihat rincian ${x.l.toLowerCase()}`}
                 />
               ))}
             </div>
@@ -485,12 +976,13 @@ export default function AnalitikUsaha(props: FilterProps) {
                   dp.hangus > 0 && "termasuk DP hangus",
                 ].filter(Boolean).join(" · ") || undefined}
                 value={rupiah(untung.terhitung)}
+                onClick={() => bukaRincianLaba("penjualan")}
               />
-              <LineItem label="Modal barang terjual" value={`−${rupiah(laba.hpp)}`} />
-              <LineItem label="Laba kotor" total value={<Amount value={untung.kotor} tone="auto" className="font-bold" />} />
+              <LineItem label="Modal barang terjual" value={`−${rupiah(laba.hpp)}`} onClick={laba.hpp > 0 ? () => bukaRincianLaba("modal") : undefined} />
+              <LineItem label="Laba kotor" total value={<Amount value={untung.kotor} tone="auto" className="font-bold" />} onClick={() => bukaRincianLaba("kotor")} />
               <LineItem label="Biaya operasional usaha" note={biayaOperasional.length ? `${biayaOperasional.length} transaksi · ketuk untuk rincian` : undefined} value={`−${rupiah(uang.operasional)}`} onClick={lihatBiaya} />
-              {untung.lain > 0 && <LineItem label="Pemasukan lain usaha" note="Lainnya › Transaksi" value={`+${rupiah(untung.lain)}`} />}
-              <LineItem label="Laba bersih" total value={<Amount value={untung.bersih} tone="auto" className="font-bold" />} />
+              {untung.lain > 0 && <LineItem label="Pemasukan lain usaha" note="Lainnya › Transaksi" value={`+${rupiah(untung.lain)}`} onClick={() => bukaRincianLaba("lain")} />}
+              <LineItem label="Laba bersih" total value={<Amount value={untung.bersih} tone="auto" className="font-bold" />} onClick={() => bukaRincianLaba("bersih")} />
             </LineList>
 
             {(laba.penjualan > 0 || laba.penjualanTanpaModal > 0) && (
@@ -501,6 +993,8 @@ export default function AnalitikUsaha(props: FilterProps) {
                     label={k === "BARU" ? "Barang baru" : "Barang seken"}
                     value={<TileValue>{rpShort(laba.perKondisi[k].penjualan)}</TileValue>}
                     sub={<>{laba.perKondisi[k].qty} terjual · laba <b className="font-semibold text-label">{rpShort(laba.perKondisi[k].laba)}</b></>}
+                    onClick={laba.perKondisi[k].qty > 0 ? () => bukaRincianLaba(k) : undefined}
+                    ariaLabel={`Rincian penjualan barang ${k.toLowerCase()}`}
                   />
                 ))}
               </div>
@@ -534,17 +1028,18 @@ export default function AnalitikUsaha(props: FilterProps) {
           <SectionHeader title="Penjualan" className="lg:hidden" />
           <Card className="flex-1" title="Ringkasan penjualan" accessory={<span className="tabular-nums">{st.transaksi} transaksi</span>}>
             <div className="grid grid-cols-2 gap-2">
-              <StatTile label="Tunai" dot={MARK.tunai} value={<TileValue>{rpShort(st.cash)}</TileValue>} sub={`${st.cashN} transaksi`} />
-              <StatTile label="Transfer / QRIS" dot={MARK.transfer} value={<TileValue>{rpShort(st.transfer)}</TileValue>} sub={`${st.transferN} transaksi`} />
-              <StatTile label="Diskon promo" icon={<BadgePercent />} value={<TileValue>{rpShort(st.diskon)}</TileValue>} sub={totalKotor > 0 ? `${persen((st.diskon / totalKotor) * 100)} dari harga normal` : "tidak ada"} />
+              <StatTile label="Tunai" dot={MARK.tunai} value={<TileValue>{rpShort(st.cash)}</TileValue>} sub={`${st.cashN} transaksi`} onClick={st.cashN > 0 ? () => bukaRincianPenjualan("tunai") : undefined} />
+              <StatTile label="Transfer / QRIS" dot={MARK.transfer} value={<TileValue>{rpShort(st.transfer)}</TileValue>} sub={`${st.transferN} transaksi`} onClick={st.transferN > 0 ? () => bukaRincianPenjualan("transfer") : undefined} />
+              <StatTile label="Diskon promo" icon={<BadgePercent />} value={<TileValue>{rpShort(st.diskon)}</TileValue>} sub={totalKotor > 0 ? `${persen((st.diskon / totalKotor) * 100)} dari harga normal` : "tidak ada"} onClick={st.diskon > 0 ? () => bukaRincianPenjualan("diskon") : undefined} />
               <StatTile
                 label="Nego kasir"
                 icon={<Handshake />}
                 value={<TileValue>{`${st.nego < 0 ? "+" : ""}${rpShort(Math.abs(st.nego))}`}</TileValue>}
                 sub={st.negoN ? `${st.negoN} nota harga diubah` : "tidak ada nego"}
+                onClick={st.negoN > 0 ? () => bukaRincianPenjualan("nego") : undefined}
               />
-              <StatTile label="Rata-rata" icon={<Receipt />} value={<TileValue>{rpShort(st.avg)}</TileValue>} sub={st.manualN ? `${st.nota} nota · ${st.manualN} pembukuan` : `${st.nota} nota · ${st.qty} barang`} />
-              <StatTile label="Nota batal" icon={<Ban />} value={<TileValue>{batalCount}</TileValue>} sub="tidak dihitung" />
+              <StatTile label="Rata-rata" icon={<Receipt />} value={<TileValue>{rpShort(st.avg)}</TileValue>} sub={st.manualN ? `${st.nota} nota · ${st.manualN} pembukuan` : `${st.nota} nota · ${st.qty} barang`} onClick={st.transaksi > 0 ? () => bukaRincianPenjualan("semua") : undefined} />
+              <StatTile label="Nota batal" icon={<Ban />} value={<TileValue>{batalCount}</TileValue>} sub="tidak dihitung" onClick={batalCount > 0 ? () => bukaRincianPenjualan("batal") : undefined} />
             </div>
             {st.tukar > 0 && (
               <p className="mt-2.5 text-caption text-label-2">
@@ -598,10 +1093,18 @@ export default function AnalitikUsaha(props: FilterProps) {
           )}
 
           {/* Kategori */}
-          <Card title="Omzet per kategori" accessory="sebelum diskon">
+          <Card title="Omzet per kategori" subtitle="Ketuk untuk lihat nota" accessory="sebelum diskon">
             <div className="space-y-3.5">
               {cats.map((c) => (
-                <BarRow key={c.label} label={c.label} value={rpShort(c.omzet)} fraction={c.omzet / Math.max(1, cats[0]?.omzet || 1)} color={tema.tint} sub={`${c.qty} terjual · ${persen((c.omzet / Math.max(1, totalKotor)) * 100)}`} />
+                <BarRow
+                  key={c.label}
+                  label={c.label}
+                  value={rpShort(c.omzet)}
+                  fraction={c.omzet / Math.max(1, cats[0]?.omzet || 1)}
+                  color={tema.tint}
+                  sub={`${c.qty} terjual · ${persen((c.omzet / Math.max(1, totalKotor)) * 100)}`}
+                  onClick={() => bukaRincianBarUsaha("kategori", c.label, c.omzet)}
+                />
               ))}
             </div>
           </Card>
@@ -609,6 +1112,7 @@ export default function AnalitikUsaha(props: FilterProps) {
           {/* Produk terlaris */}
           <Card
             title="Produk terlaris"
+            subtitle="Ketuk untuk lihat nota"
             accessory={
               <SubTabs
                 size="sm"
@@ -629,6 +1133,7 @@ export default function AnalitikUsaha(props: FilterProps) {
                   fraction={produkSort === "qty" ? x.qty / Math.max(1, produk[0]?.qty || 1) : x.omzet / Math.max(1, produk[0]?.omzet || 1)}
                   color={i < 3 ? tema.tint : tema.netral}
                   sub={`${x.kategori} · ${produkSort === "qty" ? rupiah(x.omzet) : `${x.qty} terjual`}${laba.perProduk.has(x.nama) ? ` · laba ${rpShort(laba.perProduk.get(x.nama)!)}` : ""}`}
+                  onClick={() => bukaRincianBarUsaha("produk", x.nama, x.omzet)}
                 />
               ))}
             </div>
@@ -636,10 +1141,18 @@ export default function AnalitikUsaha(props: FilterProps) {
 
           <div className="grid gap-3 sm:grid-cols-2 lg:contents">
             {/* Kasir */}
-            <Card title="Per kasir" icon={<Users />} iconColor="purple">
+            <Card title="Per kasir" subtitle="Ketuk untuk lihat nota" icon={<Users />} iconColor="purple">
               <div className="space-y-3.5">
                 {kasir.map((k) => (
-                  <BarRow key={k.nama} label={k.nama} value={rpShort(k.omzet)} fraction={k.omzet / Math.max(1, kasir[0]?.omzet || 1)} color={tema.tint} sub={`${k.nota} nota`} />
+                  <BarRow
+                    key={k.nama}
+                    label={k.nama}
+                    value={rpShort(k.omzet)}
+                    fraction={k.omzet / Math.max(1, kasir[0]?.omzet || 1)}
+                    color={tema.tint}
+                    sub={`${k.nota} nota`}
+                    onClick={() => bukaRincianBarUsaha("kasir", k.nama, k.omzet)}
+                  />
                 ))}
               </div>
             </Card>
@@ -745,6 +1258,13 @@ export default function AnalitikUsaha(props: FilterProps) {
       </Card>
       ))}
 
+      <RincianArusSheet
+        spec={rincianSpec}
+        onClose={() => setRincianSpec(null)}
+        onOpenPosSale={(s) => setSelected(s)}
+        suppressed={mac && (Boolean(selected) || bukaBiaya)}
+      />
+
       <NotaDetailSheet sale={selected} live={semua.find((s) => s.id && s.id === selected?.id) || selected} onClose={() => setSelected(null)} />
 
       <RincianBiayaSheet
@@ -762,7 +1282,7 @@ export default function AnalitikUsaha(props: FilterProps) {
 // ============================================================
 // Detail nota: cetak ulang / unduh / kirim / batalkan
 // ============================================================
-const NotaDetailSheet: React.FC<{ sale: PosSale | null; live: PosSale | null; onClose: () => void }> = ({ sale, live, onClose }) => {
+export const NotaDetailSheet: React.FC<{ sale: PosSale | null; live: PosSale | null; onClose: () => void }> = ({ sale, live, onClose }) => {
   const actions = useNotaActions(live);
   const dalamPanel = usePanelKanan();
   const [busy, setBusy] = useState<"" | "batal" | "hapus">("");

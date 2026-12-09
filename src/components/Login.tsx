@@ -3,10 +3,11 @@ import { signInWithEmailAndPassword, signOut } from "firebase/auth";
 import { doc, getDoc } from "firebase/firestore";
 import { auth, db } from "../lib/firebase";
 import { Eye, EyeOff } from "lucide-react";
-import { Button, Notice } from "../ui";
+import { Button, Notice, useDesktopMac } from "../ui";
 import logoUrban from "../assets/urban-emblem.png";
 
 export default function Login({ deactivatedError }: { deactivatedError?: string }) {
+  const mac = useDesktopMac();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState(deactivatedError || "");
@@ -49,7 +50,13 @@ export default function Login({ deactivatedError }: { deactivatedError?: string 
 
   return (
     <div className="fixed inset-0 flex items-center justify-center overflow-y-auto apple-canvas p-4 text-label sm:p-6" style={{ minHeight: "100dvh" }}>
-      <div className="relative z-10 w-full max-w-sm animate-in fade-in zoom-in-95 duration-300 desk:max-w-[360px] desk:rounded-[12px] desk:p-6 desk:apple-card desk:shadow-float desk:ring-1 desk:ring-edge">
+      <div
+        className={
+          mac
+            ? "relative z-10 w-full max-w-[360px] animate-in fade-in zoom-in-95 duration-300 rounded-[14px] p-6 apple-card shadow-float ring-1 ring-edge"
+            : "relative z-10 w-full max-w-sm animate-in fade-in zoom-in-95 duration-300"
+        }
+      >
         {/* Logo URBAN (ikon aplikasi) */}
         <div className="mb-5 flex justify-center desk:mb-4">
           <div className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-[22px] bg-black shadow-float ring-1 ring-white/10 desk:h-16 desk:w-16 desk:rounded-[16px]">
@@ -60,8 +67,8 @@ export default function Login({ deactivatedError }: { deactivatedError?: string 
         <p className="mb-7 mt-1 text-center text-footnote text-label-2 desk:mb-5 desk:text-callout">Masuk ke pembukuan digital</p>
 
         <form onSubmit={handleLogin} className="space-y-4 desk:space-y-3">
-          {/* iOS: satu grup isian (Email / Password) — macOS: label kiri, isian 26px */}
-          <div className="overflow-hidden rounded-card apple-card ring-1 ring-edge desk:space-y-2 desk:overflow-visible desk:rounded-none desk:bg-transparent desk:shadow-none desk:ring-0">
+          {/* iOS: satu grup isian (Email / Password) — macOS: label kiri, isian 26px langsung di atas kartu induk */}
+          <div className={mac ? "space-y-2.5" : "overflow-hidden rounded-card apple-card ring-1 ring-edge"}>
             <div className={baris}>
               <label htmlFor="login-email" className={label}>Email</label>
               <input
@@ -77,7 +84,7 @@ export default function Login({ deactivatedError }: { deactivatedError?: string 
                 className={kolom}
               />
             </div>
-            <div className="ml-4 h-px bg-sep desk:hidden" />
+            {!mac && <div className="ml-4 h-px bg-sep" />}
             <div className={baris}>
               <label htmlFor="login-password" className={label}>Password</label>
               <div className="relative flex min-w-0 flex-1 items-center">
@@ -95,6 +102,7 @@ export default function Login({ deactivatedError }: { deactivatedError?: string 
                   type="button"
                   onClick={() => setLihatSandi((v) => !v)}
                   aria-label={lihatSandi ? "Sembunyikan password" : "Tampilkan password"}
+                  title={lihatSandi ? "Sembunyikan password" : "Tampilkan password"}
                   aria-pressed={lihatSandi}
                   className="hit-44 absolute right-1.5 flex h-8 w-8 items-center justify-center rounded-full text-label-2 hover:text-label desk:right-0.5 desk:h-5 desk:w-5"
                 >

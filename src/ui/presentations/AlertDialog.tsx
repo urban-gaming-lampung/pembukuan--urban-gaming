@@ -89,6 +89,7 @@ export const AlertDialog: React.FC<{
             type="button"
             onClick={onClose}
             aria-label="Tutup"
+            title="Tutup (Esc)"
             className="absolute top-3 right-3 z-10 flex hit-44 h-8 w-8 items-center justify-center rounded-full bg-fill text-label-2 transition-[color,transform,opacity] hover:text-label active:scale-95 active:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tint"
           >
             <X className="h-4 w-4" />

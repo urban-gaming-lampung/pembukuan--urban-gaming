@@ -20,6 +20,9 @@
   --ui-surface-elevated: 255 255 255;    /* Backgrounds Grouped/Light/Secondary #FFFFFF */
   --ui-chrome: rgba(255, 255, 255, 0.84); /* Materials Light Regular / Chrome Bar */
   --ui-card: rgba(255, 255, 255, 0.90);   /* Liquid Glass kartu jernih (ringan di mobile) */
+  --ui-card-desktop: rgba(255, 255, 255, 0.78); /* Liquid Glass kartu desktop (adaptif via CSS var) */
+  --ui-card-rim: inset 0 1px 0 rgba(255, 255, 255, 0.90), inset 0 -1px 0 rgba(255, 255, 255, 0.36);
+  --ui-glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.85), inset 0 0 0 0.5px rgba(255, 255, 255, 0.72);
   --ui-glass-border: rgba(255, 255, 255, 0.86); /* Bezel specular kaca */
   --ui-tile: rgba(246, 246, 250, 0.74);   /* Tile nested jernih di dalam kartu */
   --ui-tile-hover: rgba(255, 255, 255, 0.94);
@@ -57,6 +60,9 @@
   --ui-surface-elevated: 44 44 46;       /* Backgrounds Grouped/Dark - Elevated/Secondary #2C2C2E */
   --ui-chrome: rgba(28, 28, 30, 0.82);   /* Materials Dark Regular / Chrome Bar */
   --ui-card: rgba(28, 28, 30, 0.82);     /* Liquid Glass Dark kartu (ringan di mobile) */
+  --ui-card-desktop: rgba(28, 28, 30, 0.74); /* Liquid Glass Dark kartu desktop (adaptif via CSS var) */
+  --ui-card-rim: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 -1px 0 rgba(255, 255, 255, 0.04);
+  --ui-glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 0 0 0.5px rgba(255, 255, 255, 0.08);
   --ui-glass-border: rgba(255, 255, 255, 0.14); /* Bezel specular kaca dark */
   --ui-tile: rgba(44, 44, 46, 0.64);     /* Grays/Dark/Gray 5 translucency */
   --ui-tile-hover: rgba(58, 58, 60, 0.80);
@@ -143,26 +149,18 @@
       radial-gradient(60% 45% at 85% 92%, rgba(0, 210, 224, 0.07), transparent 60%);
   }
 
-  /* Permukaan kartu utama (Smart Liquid Glass: translucent specular ringan di mobile, backdrop-blur penuh di desktop GPU) */
+  /* Permukaan kartu utama (Smart Liquid Glass: token adaptif light/dark sehingga aman dipakai bersama prefix varian seperti desk:) */
   .apple-card {
     background-color: var(--ui-card);
     border: 1px solid var(--ui-glass-border);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.90), inset 0 -1px 0 rgba(255, 255, 255, 0.36);
-  }
-
-  .dark .apple-card {
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 -1px 0 rgba(255, 255, 255, 0.04);
+    box-shadow: var(--ui-card-rim);
   }
 
   @media (min-width: 768px) and (hover: hover) {
     .apple-card {
-      background-color: rgba(255, 255, 255, 0.78);
+      background-color: var(--ui-card-desktop);
       backdrop-filter: saturate(180%) blur(20px);
       -webkit-backdrop-filter: saturate(180%) blur(20px);
-    }
-
-    .dark .apple-card {
-      background-color: rgba(28, 28, 30, 0.74);
     }
   }
 
@@ -181,13 +179,9 @@
   /* Material kaca Apple (Liquid Glass Regular — khusus floating chrome: toolbar, dock, popover, sidebar) */
   .apple-glass {
     background-color: var(--ui-chrome);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), inset 0 0 0 0.5px rgba(255, 255, 255, 0.72);
+    box-shadow: var(--ui-glass-rim);
     backdrop-filter: saturate(180%) blur(18px);
     -webkit-backdrop-filter: saturate(180%) blur(18px);
-  }
-
-  .dark .apple-glass {
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 0 0 0.5px rgba(255, 255, 255, 0.08);
   }
 
   .apple-bar {
@@ -648,14 +642,15 @@ body,
 [data-platform="mac"] .rounded-control { border-radius: 6px; }
 /* macOS: label huruf kalimat (bukan KAPITAL) di area aplikasi; stiker/PDF/nota tetap */
 [data-platform="mac"] main .uppercase:not(.keep-case .uppercase):not([data-keep-case] .uppercase):not(.keep-case),
-[data-platform="mac"] #mac-inspector .uppercase,
+[data-platform="mac"] #mac-inspector .uppercase:not(.keep-case .uppercase):not([data-keep-case] .uppercase):not(.keep-case),
 [data-platform="mac"] #mac-toolbar .uppercase,
 [data-platform="mac"] [aria-modal="true"] .uppercase:not(.keep-case .uppercase):not([data-keep-case] .uppercase):not(.keep-case) {
   text-transform: none;
   letter-spacing: normal;
 }
-/* macOS: inspector disembunyikan → tidak memakan ruang */
-#mac-inspector[data-tersembunyi="1"] { display: none; }
+/* macOS & iPad mendatar: inspector disembunyikan / kosong → tidak memakan ruang */
+#mac-inspector[data-tersembunyi="1"],
+#mac-inspector[data-tablet-split="1"]:empty { display: none; }
 /* Isi bawaan inspector hanya tampil bila tidak ada detail lain */
 #mac-inspector:has(> :not([data-inspector-bawaan])) > [data-inspector-bawaan] { display: none; }
 

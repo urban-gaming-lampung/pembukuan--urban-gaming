@@ -3,7 +3,7 @@ import { X, ShoppingCart, Plus, Minus, Trash2, PlusCircle, Sparkles, Pencil, Rec
 import { collection, onSnapshot, query, addDoc, serverTimestamp, doc, setDoc, deleteDoc, deleteField } from "firebase/firestore";
 import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { db, storage, listGameDb } from "../lib/firebase";
-import { Button, Card, ContextMenu, PickerRow, EmptyState, Eyebrow, IconBadge, IconButton, konfirmasi, MenuButton, Notice, Pill, PopUpButton, SearchField, Sheet, SubTabs, Toast, useDesktopMac, useLebarMinimal, type MenuEntry } from "../ui";
+import { Button, Card, ContextMenu, PickerRow, EmptyState, Eyebrow, IconBadge, IconButton, konfirmasi, MenuButton, Notice, notify, Pill, PopUpButton, SearchField, Sheet, SubTabs, Toast, useDesktopMac, useLebarMinimal, type MenuEntry } from "../ui";
 import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
 import useStokData from "../hooks/useStokData";
 import type { StokItemValue } from "../hooks/useStokData";
@@ -389,7 +389,7 @@ const POSModal = React.memo(function POSModal({ open, onClose, isSuperAdminOrOwn
   const handleAddProductSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newProdName.trim() || newProdPrice === "" || newProdPrice < 0) {
-      alert("Masukkan nama produk dan harga yang valid!");
+      notify("Masukkan nama produk dan harga yang valid.", "warning");
       return;
     }
     
@@ -398,12 +398,12 @@ const POSModal = React.memo(function POSModal({ open, onClose, isSuperAdminOrOwn
       let downloadURL = "";
       if (newProdImage) {
         if (!newProdImage.type.startsWith("image/")) {
-          alert("File harus bertipe gambar (PNG/JPEG)!");
+          notify("File harus bertipe gambar (PNG/JPEG).", "warning");
           setIsUploading(false);
           return;
         }
         if (newProdImage.size > 2 * 1024 * 1024) {
-          alert("Ukuran file maksimal 2MB!");
+          notify("Ukuran file maksimal 2MB.", "warning");
           setIsUploading(false);
           return;
         }
@@ -437,10 +437,10 @@ const POSModal = React.memo(function POSModal({ open, onClose, isSuperAdminOrOwn
       setNewProdStokRef(undefined);
       setNewProdImage(null);
       setOpenAddProduct(false);
-      alert("Produk berhasil ditambahkan!");
+      notify("Produk berhasil ditambahkan.", "positive");
     } catch (err: any) {
       console.error("Failed to add product:", err);
-      alert("Gagal menambahkan produk: " + err.message);
+      notify("Gagal menambahkan produk: " + err.message, "negative");
     } finally {
       setIsUploading(false);
     }
@@ -462,7 +462,7 @@ const POSModal = React.memo(function POSModal({ open, onClose, isSuperAdminOrOwn
     e.preventDefault();
     if (!selectedProductForEdit) return;
     if (!editProdName.trim() || editProdPrice === "" || editProdPrice < 0) {
-      alert("Masukkan nama produk dan harga yang valid!");
+      notify("Masukkan nama produk dan harga yang valid.", "warning");
       return;
     }
 
@@ -471,12 +471,12 @@ const POSModal = React.memo(function POSModal({ open, onClose, isSuperAdminOrOwn
       let downloadURL = editProdImageUrl;
       if (editProdImage) {
         if (!editProdImage.type.startsWith("image/")) {
-          alert("File harus bertipe gambar (PNG/JPEG)!");
+          notify("File harus bertipe gambar (PNG/JPEG).", "warning");
           setIsUploading(false);
           return;
         }
         if (editProdImage.size > 2 * 1024 * 1024) {
-          alert("Ukuran file maksimal 2MB!");
+          notify("Ukuran file maksimal 2MB.", "warning");
           setIsUploading(false);
           return;
         }
@@ -546,10 +546,10 @@ const POSModal = React.memo(function POSModal({ open, onClose, isSuperAdminOrOwn
       setOpenEditProduct(false);
       setSelectedProductForEdit(null);
       setEditProdImage(null);
-      alert("Produk berhasil diperbarui!");
+      notify("Produk berhasil diperbarui.", "positive");
     } catch (err: any) {
       console.error("Failed to update product:", err);
-      alert("Gagal memperbarui produk: " + err.message);
+      notify("Gagal memperbarui produk: " + err.message, "negative");
     } finally {
       setIsUploading(false);
     }
@@ -569,10 +569,10 @@ const POSModal = React.memo(function POSModal({ open, onClose, isSuperAdminOrOwn
       setSelectedProductForEdit(null);
       // Remove from cart if present
       setCart((prev) => prev.filter((item) => item.id !== productId));
-      alert("Produk berhasil dihapus!");
+      notify("Produk berhasil dihapus.", "positive");
     } catch (err: any) {
       console.error("Failed to delete product:", err);
-      alert("Gagal menghapus produk: " + err.message);
+      notify("Gagal menghapus produk: " + err.message, "negative");
     }
   };
 
@@ -583,7 +583,7 @@ const POSModal = React.memo(function POSModal({ open, onClose, isSuperAdminOrOwn
       const existing = new Set(products.map((x) => String(x.name || "").trim().toLowerCase()));
       const toAdd = DEFAULT_PRODUCTS.filter((p) => !existing.has(String(p.name || "").trim().toLowerCase()));
       if (toAdd.length === 0) {
-        alert("Semua produk bawaan sudah ada di database.");
+        notify("Semua produk bawaan sudah ada di database.", "info");
         return;
       }
       for (const p of toAdd) {
@@ -592,10 +592,10 @@ const POSModal = React.memo(function POSModal({ open, onClose, isSuperAdminOrOwn
           createdAt: serverTimestamp()
         });
       }
-      alert("Produk bawaan awal berhasil dimuat!");
+      notify("Produk bawaan awal berhasil dimuat.", "positive");
     } catch (err: any) {
       console.error("Failed to load default products:", err);
-      alert("Gagal memuat produk bawaan: " + err.message);
+      notify("Gagal memuat produk bawaan: " + err.message, "negative");
     }
   };
 

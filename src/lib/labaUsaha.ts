@@ -129,6 +129,6 @@ export function useLabaUsaha(from: number, to: number, pengeluaran: TransaksiOwn
     const omzet = cur.reduce((s, x) => s + (Number(x.total) || 0), 0) + manualCur.reduce((s, r) => s + r.harga, 0);
     const dp = ringkasanDp(raw.filter((s) => s.ts >= from && s.ts <= to));
     const untung = hitungUntungUsaha({ omzet, laba, dpHangus: dp.hangus, pengeluaran, pemasukan });
-    return { loading: l1 || l2 || l3 || l4 || l5, omzet, hpp: laba.hpp, ...untung };
+    return { loading: l1 || l2 || l3 || l4 || l5, omzet, hpp: laba.hpp, ...untung, cur, manualCur, hppMap, semua };
   }, [raw, lunasRaw, manualRaw, stokMasukList, tukarList, modalMap, produkJualan, from, to, pengeluaran, pemasukan, l1, l2, l3, l4, l5]);
 }

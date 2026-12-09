@@ -354,10 +354,19 @@ function ShellMac<K extends string>({ grup, tab, setTab, judul, isi, akunKey, ak
   const mundur = () => riwayat.i > 0 && (setRiwayat((r) => ({ ...r, i: r.i - 1 })), setTab(riwayat.list[riwayat.i - 1]));
   const maju = () => riwayat.i < riwayat.list.length - 1 && (setRiwayat((r) => ({ ...r, i: r.i + 1 })), setTab(riwayat.list[riwayat.i + 1]));
 
-  // ↑↓ di sidebar pindah kategori (bila fokus tidak di kolom isian)
+  // ↑↓ di sidebar pindah kategori; ⌘F / Ctrl+F fokus ke kolom cari pengaturan
   const navRef = useRef<HTMLElement>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "f") {
+        const el = document.getElementById("cari-pengaturan") as HTMLInputElement | null;
+        if (el) {
+          e.preventDefault();
+          el.focus();
+          el.select();
+          return;
+        }
+      }
       const t = e.target as HTMLElement;
       if (!navRef.current?.contains(t)) return;
       if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;

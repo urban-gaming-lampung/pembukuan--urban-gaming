@@ -9,6 +9,11 @@ Aplikasi pembukuan rental PS & usaha jualan URBAN Gaming (Vite + React + TypeScr
 - Jangan menulis warna hex / ukuran huruf / sudut arbitrer di halaman; tambahkan token dulu bila perlu.
 - Bahasa UI: Indonesia, huruf kalimat.
 
+### Aturan permanen UI, Prototype FigCraft & Detail Mikro (WAJIB)
+- **Tombol aksi utama WAJIB monokrom hitam/putih (BUKAN biru):** Seluruh tombol CTA / aksi utama (`Scan QR`, `Simpan`, `Simpan status`, `Buat stiker`, `Download`, konfirmasi sheet/dialog) **wajib** memakai `Button variant="filled"` (`bg-action text-action-label` — hitam di Light Mode, putih di Dark Mode). Warna biru `tint` hanya untuk tautan, cincin fokus keyboard, seleksi baris/chip aktif, dan lencana kategori — dilarang keras dipakai sebagai latar tombol aksi utama.
+- **Alur Prototype FigCraft sebelum redesign halaman:** Sebelum mengeksekusi perubahan desain halaman/fitur UI besar, buka dan rujuk aset resmi di `E:\DESIGN SYSTEM\apple design resources` (`Apple macOS 27 UI Kit.sketch` & `Apple iOS 27 UI Kit.sketch`) melalui **FigCraft MCP** (`F:\PROJECT USAHA\ALL_CRAFT_SOFTWAREE\artcraft-mcp`), buat prototype matang di FigCraft, lakukan Triple-Check visual, lalu dapatkan `acc` pemilik sebelum mengubah kode React.
+- **Pertahankan seluruh detail mikro eksisting:** Jangan pernah menghapus atau menyederhanakan detail kecil fungsional/visual saat meredesain halaman (mis. legenda kotak persegi membulat & kotak garis putus-putus `Belum didata`, label `OM`/`OP`, riwayat perbaikan unit, tombol senter/torch kamera QR, tooltip & preset warna, dimensi cetak `html2canvas` & `keep-case`).
+
 ## Satu sumber (SSOT)
 - Format angka: `src/lib/format.ts` (`rupiah`, `rupiahTanda`, `rpShort`, `persen`, `toInt`).
 - Tanggal & hari kerja (ganti hari pukul 06.00): `src/lib/dateLocal.ts`.

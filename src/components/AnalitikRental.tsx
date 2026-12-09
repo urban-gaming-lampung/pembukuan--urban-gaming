@@ -3,9 +3,11 @@ import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Toolti
 import { BarChart3, Clock, Gamepad2, Sparkles, Target, Wallet } from "lucide-react";
 import FilterComp from "./Filter";
 import type { HistoryItem } from "../lib/types";
-import { pemasukanRental, periodRange } from "../lib/keuangan";
+import { bayarCash, bayarTransfer, pemasukanRental, periodRange } from "../lib/keuangan";
+import { kasUsahaHarian } from "../lib/pemasukanUsaha";
+import { jenisUnit, ongkirBaris, tanpaUnitKeluar } from "../lib/sewa";
 import { TARGET_HARIAN } from "../lib/laporan";
-import { persen, rpShort, rupiah } from "../lib/format";
+import { persen, rpShort, rupiah, toInt } from "../lib/format";
 import { dariYmd, tanggalHariKerja, toLocalYmd } from "../lib/dateLocal";
 import {
   BarRow, Card, ChartTip, EmptyState, Footnote, IconBadge, Legend, LineItem, LineList, MARK, Meter, Pill, SectionHeader, SplitBar, StatTile, TileValue, sumbu, useTemaGrafik,
@@ -13,6 +15,7 @@ import {
 } from "../ui";
 import { HeroArus } from "./analitik/HeroArus";
 import { PanelKunci } from "./analitik/PanelKunci";
+import { ItemArusRincian, RincianArusSheet, RincianArusSpec } from "./analitik/RincianArusSheet";
 
 /** Satu rekomendasi otomatis (dihitung di PageOwner dari angka yang sama). */
 export type RekomendasiRental = {
@@ -55,9 +58,12 @@ type Props = {
   /** Buka lembar rincian (kategori opsional langsung terpilih) */
   onBukaPemasukan: (kategori?: string) => void;
   onBukaPengeluaran: (kategori?: string) => void;
+  /** Tutup lembar rincian luar di PageOwner agar tidak bertumpuk di Inspector macOS */
+  onTutupRincianLuar?: () => void;
 };
 
 const BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+const LABEL_KONSOL = { PS5: "PlayStation 5", PS4: "PlayStation 4", PS3: "PlayStation 3" } as const;
 const GAYA_REKOMENDASI: Record<RekomendasiRental["severity"], { warna: WarnaIkon; nada: Nada }> = {
   critical: { warna: "red", nada: "negative" },
   warning: { warna: "orange", nada: "warning" },
@@ -148,6 +154,170 @@ export default function AnalitikRental(p: Props) {
     return () => m.removeEventListener("change", f);
   }, []);
 
+  const [rincianSpec, setRincianSpec] = useState<RincianArusSpec | null>(null);
+  const tampilRincian = (spec: RincianArusSpec) => {
+    p.onTutupRincianLuar?.();
+    setRincianSpec(spec);
+  };
+  const bukaPemasukan = (kategori?: string) => {
+    setRincianSpec(null);
+    p.onBukaPemasukan(kategori);
+  };
+  const bukaPengeluaran = (kategori?: string) => {
+    setRincianSpec(null);
+    p.onBukaPengeluaran(kategori);
+  };
+
+  const bukaRiwayatPembukuan = () => {
+    setRincianSpec(null);
+    window.dispatchEvent(new CustomEvent("urban:buka-riwayat-pembukuan"));
+  };
+
+  const bukaCaraBayar = (metode: "CASH" | "TRANSFER") => {
+    const items: ItemArusRincian[] = [];
+    p.filteredHistory.forEach((h, idx) => {
+      const usaha = kasUsahaHarian(h);
+      const nilai = metode === "CASH"
+        ? Math.max(0, toInt(h.totalCash) - usaha.cash)
+        : Math.max(0, toInt(h.totalTransfer) - usaha.transfer);
+      if (nilai <= 0) return;
+      const tgl = String(h.tanggal || "").slice(0, 10);
+      items.push({
+        id: `bayar-${metode}-${tgl}-${idx}`,
+        tanggal: tgl,
+        timestamp: Date.parse(`${tgl}T12:00:00`) || 0,
+        judul: /^\d{4}-\d{2}-\d{2}$/.test(tgl) ? grafik.fmt(tgl) : (h.hari || tgl),
+        sub: h.hari ? `Pembukuan ${h.hari}` : "Pembukuan harian rental",
+        kategori: metode === "CASH" ? "Tunai" : "Transfer",
+        nominal: nilai,
+        arah: "masuk",
+        metode,
+      });
+    });
+    items.sort((a, b) => (b.tanggal || "").localeCompare(a.tanggal || ""));
+    tampilRincian({
+      title: metode === "CASH" ? "Pemasukan bersih tunai · Rental" : "Pemasukan bersih transfer · Rental",
+      subtitle: `${period.label} · ${items.length} hari tercatat`,
+      totalAmount: metode === "CASH" ? p.tunai : p.transfer,
+      totalTone: "positive",
+      totalLabel: metode === "CASH" ? "Total tunai rental" : "Total transfer rental",
+      items,
+      emptyLabel: `Belum ada pemasukan ${metode === "CASH" ? "tunai" : "transfer"} rental di periode ini.`,
+      hint: "Nilai per hari sudah dikurangi pengeluaran admin & rincian pemasukan usaha pada hari tersebut.",
+      extraAction: { label: "Buka riwayat pembukuan", onClick: bukaRiwayatPembukuan },
+    });
+  };
+
+  const bukaPerformaHarian = (fokus: "SEMUA" | "CAPAI" | "TERBAIK") => {
+    const perHari = new Map<string, { total: number; hari: string }>();
+    p.filteredHistory.forEach((h) => {
+      const k = String(h.tanggal || "").slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) return;
+      const cur = perHari.get(k) || { total: 0, hari: h.hari || "" };
+      cur.total += pemasukanRental(h);
+      if (!cur.hari && h.hari) cur.hari = h.hari;
+      perHari.set(k, cur);
+    });
+    const entries = Array.from(perHari.entries()).filter(([, v]) => v.total > 0);
+    if (fokus === "TERBAIK") {
+      entries.sort((a, b) => b[1].total - a[1].total || b[0].localeCompare(a[0]));
+    } else {
+      entries.sort((a, b) => b[0].localeCompare(a[0]));
+    }
+    const items: ItemArusRincian[] = entries.map(([tgl, v], idx) => {
+      const capai = v.total >= TARGET_HARIAN;
+      return {
+        id: `hari-${tgl}`,
+        tanggal: tgl,
+        timestamp: Date.parse(`${tgl}T12:00:00`) || 0,
+        judul: grafik.fmt(tgl),
+        sub: capai
+          ? `Capai target (+${rpShort(v.total - TARGET_HARIAN)})`
+          : `Kurang ${rpShort(TARGET_HARIAN - v.total)} dari target`,
+        kategori: capai ? "Capai target" : "Belum target",
+        nominal: v.total,
+        arah: "masuk",
+        badge: fokus === "TERBAIK" && idx < 3 ? `#${idx + 1}` : undefined,
+      };
+    });
+    const totalSemua = entries.reduce((s, [, v]) => s + v.total, 0);
+    tampilRincian({
+      title:
+        fokus === "CAPAI" ? "Hari capai target · Rental"
+        : fokus === "TERBAIK" ? "Peringkat harian terbaik · Rental"
+        : "Pemasukan per hari · Rental",
+      subtitle: `${period.label} · ${entries.length} hari terisi`,
+      totalAmount:
+        fokus === "TERBAIK" ? (grafik.terbaik?.v || 0)
+        : fokus === "SEMUA" ? Math.round(grafik.rata)
+        : entries.filter(([, v]) => v.total >= TARGET_HARIAN).reduce((s, [, v]) => s + v.total, 0),
+      totalTone: "positive",
+      totalLabel:
+        fokus === "TERBAIK" ? (grafik.terbaik ? `Tertinggi · ${grafik.fmt(grafik.terbaik.tgl)}` : "Tertinggi")
+        : fokus === "SEMUA" ? `Rata-rata / hari (total ${rpShort(totalSemua)})`
+        : `${grafik.capai} dari ${grafik.terisi} hari capai target`,
+      initialCategory: fokus === "CAPAI" ? "Capai target" : null,
+      items,
+      emptyLabel: "Belum ada pemasukan harian tercatat di periode ini.",
+      hint: `Target harian rental ${rupiah(TARGET_HARIAN)} / hari.`,
+      extraAction: { label: "Buka riwayat pembukuan", onClick: bukaRiwayatPembukuan },
+    });
+  };
+
+  const bukaUnitLaris = (unitLabel: string) => {
+    const items: ItemArusRincian[] = [];
+    p.filteredHistory.forEach((h, hIdx) => {
+      const kumpulkan = (rows: any[] | undefined, sumber: "Main di tempat" | "Sewa PS") => {
+        (rows || []).forEach((r: any, rIdx: number) => {
+          const type = String(r.jenisPS || "").trim();
+          if (!type || type.toUpperCase() === "UNDEFINED" || tanpaUnitKeluar(r)) return;
+          const price = toInt(r.harga);
+          if (!(price > 0 || r.isPaid === "TIDAK")) return;
+          const unit = jenisUnit(type);
+          const cleanType = unit.konsol
+            ? LABEL_KONSOL[unit.konsol]
+            : unit.tv
+            ? "TV / Monitor"
+            : unit.portabel
+            ? "Console Portable"
+            : type.toUpperCase();
+          if (cleanType !== unitLabel) return;
+          const actualPrice = price > 0 ? price - Math.min(price, ongkirBaris(r)) : toInt(r._customBase);
+          if (actualPrice <= 0) return;
+          const tgl = String(h.tanggal || "").slice(0, 10);
+          const metode = bayarCash(r.bayar) ? "CASH" : bayarTransfer(r.bayar) ? "TRANSFER" : undefined;
+          const jam = r.jamMulai && r.jamSelesai ? `${r.jamMulai}–${r.jamSelesai}` : (r.jamMasuk || "");
+          items.push({
+            id: `unit-${unitLabel}-${hIdx}-${sumber}-${rIdx}`,
+            tanggal: tgl,
+            timestamp: Date.parse(`${tgl}T12:00:00`) || 0,
+            judul: r.ket ? `${type} · ${r.ket}` : type,
+            sub: [jam, r.isPaid === "TIDAK" ? "Belum bayar" : "", h.hari].filter(Boolean).join(" · "),
+            kategori: sumber,
+            nominal: actualPrice,
+            arah: "masuk",
+            metode,
+          });
+        });
+      };
+      kumpulkan(h.rowsHarian, "Main di tempat");
+      kumpulkan(h.rowsSewa, "Sewa PS");
+    });
+    items.sort((a, b) => (b.tanggal || "").localeCompare(a.tanggal || ""));
+    const total = items.reduce((s, x) => s + x.nominal, 0);
+    tampilRincian({
+      title: `Rincian unit · ${unitLabel}`,
+      subtitle: `${period.label} · ${items.length}× transaksi`,
+      totalAmount: total,
+      totalTone: "positive",
+      totalLabel: `Total pendapatan ${unitLabel}`,
+      items,
+      emptyLabel: `Belum ada transaksi ${unitLabel} di periode ini.`,
+      hint: "Nominal adalah pendapatan sewa/main tanpa ongkir (ongkir tercatat di kategori Ongkir).",
+      extraAction: { label: "Buka riwayat pembukuan", onClick: bukaRiwayatPembukuan },
+    });
+  };
+
   return (
     <div className="space-y-3">
       <FilterComp mode={p.mode} setMode={p.setMode} month={p.month} setMonth={p.setMonth} rangeStart={p.rangeStart} setRangeStart={p.setRangeStart} rangeEnd={p.rangeEnd} setRangeEnd={p.setRangeEnd} />
@@ -164,8 +334,8 @@ export default function AnalitikRental(p: Props) {
               keluar={p.keluar}
               masukSub="pendapatan kotor"
               keluarSub="admin + owner"
-              onMasuk={() => p.onBukaPemasukan()}
-              onKeluar={() => p.onBukaPengeluaran()}
+              onMasuk={() => bukaPemasukan()}
+              onKeluar={() => bukaPengeluaran()}
               kalimat={
                 kosong
                   ? "Belum ada pembukuan rental di periode ini."
@@ -177,11 +347,11 @@ export default function AnalitikRental(p: Props) {
               {(p.masuk > 0 || p.keluar > 0) && (
                 <LineList className="mt-3 border-t border-sep">
                   {p.pemasukanKategori.map((x) => (
-                    <LineItem key={x.name} dot={MARK.masuk} label={x.name} value={rupiah(x.value)} onClick={() => p.onBukaPemasukan(x.name)} />
+                    <LineItem key={x.name} dot={MARK.masuk} label={x.name} value={rupiah(x.value)} onClick={() => bukaPemasukan(x.name)} />
                   ))}
-                  {tanpaRincian !== 0 && <LineItem dot={MARK.masuk} label="Tanpa rincian" note="total pembukuan" value={rupiah(tanpaRincian)} />}
-                  <LineItem dot={MARK.keluar} label="Pengeluaran admin" value={`${p.keluarAdmin > 0 ? "−" : ""}${rupiah(p.keluarAdmin)}`} muted={p.keluarAdmin === 0} onClick={() => p.onBukaPengeluaran()} />
-                  <LineItem dot={MARK.keluar} label="Pengeluaran owner" value={`${p.keluarOwner > 0 ? "−" : ""}${rupiah(p.keluarOwner)}`} muted={p.keluarOwner === 0} onClick={() => p.onBukaPengeluaran()} />
+                  {tanpaRincian !== 0 && <LineItem dot={MARK.masuk} label="Tanpa rincian" note="total pembukuan" value={rupiah(tanpaRincian)} onClick={() => bukaPemasukan()} />}
+                  <LineItem dot={MARK.keluar} label="Pengeluaran admin" value={`${p.keluarAdmin > 0 ? "−" : ""}${rupiah(p.keluarAdmin)}`} muted={p.keluarAdmin === 0} onClick={() => bukaPengeluaran()} />
+                  <LineItem dot={MARK.keluar} label="Pengeluaran owner" value={`${p.keluarOwner > 0 ? "−" : ""}${rupiah(p.keluarOwner)}`} muted={p.keluarOwner === 0} onClick={() => bukaPengeluaran()} />
                 </LineList>
               )}
               {p.tunai + p.transfer > 0 && (
@@ -193,8 +363,8 @@ export default function AnalitikRental(p: Props) {
                   <SplitBar
                     ariaLabel="Pembayaran tunai dan transfer"
                     segments={[
-                      { key: "tunai", label: "Tunai", value: p.tunai, color: MARK.tunai, note: rupiah(p.tunai) },
-                      { key: "tf", label: "Transfer", value: p.transfer, color: MARK.transfer, note: rupiah(p.transfer) },
+                      { key: "tunai", label: "Tunai", value: p.tunai, color: MARK.tunai, note: rupiah(p.tunai), onClick: p.tunai > 0 ? () => bukaCaraBayar("CASH") : undefined },
+                      { key: "tf", label: "Transfer", value: p.transfer, color: MARK.transfer, note: rupiah(p.transfer), onClick: p.transfer > 0 ? () => bukaCaraBayar("TRANSFER") : undefined },
                     ]}
                   />
                 </div>
@@ -240,9 +410,9 @@ export default function AnalitikRental(p: Props) {
               </ResponsiveContainer>
             </div>
             <div className="mt-3 grid grid-cols-3 gap-2 desk:mt-0 desk:grid-cols-1">
-              <StatTile label="Rata-rata" value={<TileValue>{rpShort(grafik.rata)}</TileValue>} sub="per hari terisi" />
-              <StatTile label="Capai target" value={<TileValue tone={grafik.capai > 0 ? "positive" : "neutral"}>{grafik.capai}<span className="text-footnote font-medium text-label-2"> / {grafik.terisi}</span></TileValue>} sub="hari" />
-              <StatTile label="Terbaik" value={<TileValue>{grafik.terbaik ? rpShort(grafik.terbaik.v) : "–"}</TileValue>} sub={grafik.terbaik ? grafik.fmt(grafik.terbaik.tgl) : "belum ada"} />
+              <StatTile label="Rata-rata" value={<TileValue>{rpShort(grafik.rata)}</TileValue>} sub="per hari terisi" onClick={grafik.terisi > 0 ? () => bukaPerformaHarian("SEMUA") : undefined} />
+              <StatTile label="Capai target" value={<TileValue tone={grafik.capai > 0 ? "positive" : "neutral"}>{grafik.capai}<span className="text-footnote font-medium text-label-2"> / {grafik.terisi}</span></TileValue>} sub="hari" onClick={grafik.terisi > 0 ? () => bukaPerformaHarian("CAPAI") : undefined} />
+              <StatTile label="Terbaik" value={<TileValue>{grafik.terbaik ? rpShort(grafik.terbaik.v) : "–"}</TileValue>} sub={grafik.terbaik ? grafik.fmt(grafik.terbaik.tgl) : "belum ada"} onClick={grafik.terbaik ? () => bukaPerformaHarian("TERBAIK") : undefined} />
             </div>
             </div>
           </Card>
@@ -264,7 +434,7 @@ export default function AnalitikRental(p: Props) {
                     fraction={x.value / Math.max(1, p.pengeluaranKategori[0].value)}
                     color={MARK.keluar}
                     sub={persen((x.value / Math.max(1, totalKeluarKategori)) * 100)}
-                    onClick={() => p.onBukaPengeluaran(x.name)}
+                    onClick={() => bukaPengeluaran(x.name)}
                   />
                 ))}
               </div>
@@ -288,13 +458,16 @@ export default function AnalitikRental(p: Props) {
               <p className="mt-0.5 text-caption text-label-2">Perkiraan: {p.utilisasi.unitDihitung} unit PS × 14 jam × {p.utilisasi.hariDihitung} hari tercatat{p.utilisasi.totalMachines === 0 ? " (jumlah unit belum diisi di Master Inventaris, dipakai 10)" : ""}.</p>
 
               <div className="mt-4 border-t border-sep pt-3">
-                <div className="mb-2.5 text-footnote font-medium text-label-2">Unit paling laris</div>
+                <div className="mb-2.5 flex items-center justify-between gap-2">
+                  <span className="text-footnote font-medium text-label-2">Unit paling laris</span>
+                  {p.unitLaris.length > 0 && <span className="text-caption text-label-3">Ketuk untuk rincian</span>}
+                </div>
                 {p.unitLaris.length === 0 ? (
                   <p className="text-footnote text-label-2">Belum ada sewa di periode ini.</p>
                 ) : (
                   <div className="space-y-3">
                     {p.unitLaris.map((u, i) => (
-                      <BarRow key={u.unit} rank={i + 1} label={u.unit} value={rupiah(u.revenue)} fraction={u.revenue / Math.max(1, p.unitLaris[0].revenue)} color={tema.tint} sub={`${u.count}× sewa`} />
+                      <BarRow key={u.unit} rank={i + 1} label={u.unit} value={rupiah(u.revenue)} fraction={u.revenue / Math.max(1, p.unitLaris[0].revenue)} color={tema.tint} sub={`${u.count}× sewa`} onClick={() => bukaUnitLaris(u.unit)} />
                     ))}
                   </div>
                 )}
@@ -365,6 +538,8 @@ export default function AnalitikRental(p: Props) {
           </Footnote>
         </>
       )}
+
+      <RincianArusSheet spec={rincianSpec} onClose={() => setRincianSpec(null)} />
     </div>
   );
 }

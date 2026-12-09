@@ -273,14 +273,17 @@ export const KonfirmasiTukarSheet: React.FC<{
                 </>,
                 pilih === BARU
               )}
-              <label className="relative flex items-center gap-3 px-3.5 h-11">
-                <span className="text-subhead text-tint flex-1">Pilih produk seken lain…</span>
-                <ChevronRight className="w-4 h-4 text-label-3" />
-                <select value="" onChange={(e) => e.target.value && pilihProduk(e.target.value)} aria-label="Pilih produk seken lain" className="absolute inset-0 opacity-0 cursor-pointer text-[16px]">
-                  <option value="">Pilih produk…</option>
-                  {seken.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                </select>
-              </label>
+              {seken.length > 0 && (
+                <div className="px-3.5 py-2.5">
+                  <PilihField<string>
+                    label="Pilih produk seken lain"
+                    placeholder="Pilih produk seken lain…"
+                    value=""
+                    options={seken.map((p) => ({ key: p.id, label: p.name }))}
+                    onChange={(id) => id && pilihProduk(id)}
+                  />
+                </div>
+              )}
             </div>
           </div>
 

@@ -339,6 +339,21 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
   const [bagianDetail, setBagianDetail] = useState<BagianDetail>("RINGKASAN");
   useEffect(() => setBagianDetail("RINGKASAN"), [selectedId]);
   const mac = useDesktopMac();
+  useEffect(() => {
+    if (!mac) return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "f" && !document.querySelector('[aria-modal="true"]')) {
+        const el = document.getElementById("cari-rekrutmen") as HTMLInputElement | null;
+        if (el) {
+          e.preventDefault();
+          el.focus();
+          el.select();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mac]);
   const selectedSession = useMemo(
     () => sessions.find((s) => s.id === selectedId) || null,
     [sessions, selectedId]
@@ -1926,7 +1941,7 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
                 >
                   <div className="space-y-2 border-b border-sep p-2.5">
                     <div className="flex items-center gap-1.5">
-                      <SearchField value={cari} onChange={setCari} placeholder="Cari nama, WA, area" className="min-w-0 flex-1" />
+                      <SearchField value={cari} onChange={setCari} inputId="cari-rekrutmen" placeholder="Cari nama, WA, area" className="min-w-0 flex-1" />
                       <Button variant="gray" size="sm" icon={<Link2 />} onClick={() => setLinkLokerOpen(true)}>Link</Button>
                       <Button variant="filled" size="sm" icon={<Plus />} onClick={() => openInviteModal()}>Undang</Button>
                     </div>

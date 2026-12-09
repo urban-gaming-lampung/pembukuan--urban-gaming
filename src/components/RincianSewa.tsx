@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { collection, onSnapshot } from "firebase/firestore";
 import { db } from "../lib/firebase";
 import TableEditor, { AutoFitInput, AutoFitSelect } from "./TableEditor";
+import { TimeField } from "../ui";
 import { RowSewa } from "../lib/types";
 import { rupiah, toInt, formatRibuanInput } from "../lib/format";
 import { Receipt } from "lucide-react";
@@ -287,18 +288,27 @@ const RincianSewa: React.FC<{
           }
           // Pelunasan & DP booking: uang saja, tanpa jam ambil
           const isPelunasan = row.lamaSewa === "PELUNASAN" || row.lamaSewa === LAMA_DP_BOOKING;
+          if (isPelunasan) {
+            return (
+              <AutoFitInput
+                isMobile={isMobile}
+                type="text"
+                className="text-center tracking-wider bg-fill text-label-3 cursor-not-allowed border-dashed font-bold"
+                value="-"
+                disabled
+                readOnly
+              />
+            );
+          }
           return (
-            <AutoFitInput
-              isMobile={isMobile}
-              type={isPelunasan ? "text" : "time"}
-              className={`text-center tracking-wider ${isPelunasan ? "bg-fill text-label-3 cursor-not-allowed border-dashed font-bold" : "font-mono"}`}
-              value={isPelunasan ? "-" : ((row as any).jamMasukSewa || "")}
-              disabled={isPelunasan}
-              onChange={(e) => {
-                if (!isPelunasan) updateRow(rowIndex, { jamMasukSewa: e.target.value, _addedBy: (row as any)._addedBy || userEmail } as any);
-              }}
-              onKeyDown={onKeyNav}
-            />
+            <div data-fieldid={`table-sewa-${rowIndex}-jamMasukSewa`} className={isMobile ? "w-full" : "min-w-[104px]"}>
+              <TimeField
+                ariaLabel="Jam sewa"
+                placeholder="--.--"
+                value={(row as any).jamMasukSewa || ""}
+                onChange={(v) => updateRow(rowIndex, { jamMasukSewa: v, _addedBy: (row as any)._addedBy || userEmail } as any)}
+              />
+            </div>
           );
         }
 

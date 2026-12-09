@@ -131,18 +131,23 @@ function textFromNode(node: React.ReactNode): string {
   return "";
 }
 
-function collectOptionTexts(children: React.ReactNode): Array<{ value: string; label: string }> {
-  const out: Array<{ value: string; label: string }> = [];
+function collectOptionTexts(children: React.ReactNode): Array<{ value: string; label: string; disabled?: boolean; hidden?: boolean }> {
+  const out: Array<{ value: string; label: string; disabled?: boolean; hidden?: boolean }> = [];
   React.Children.forEach(children, (child) => {
     if (!child) return;
     if (Array.isArray(child)) {
       out.push(...collectOptionTexts(child));
       return;
     }
-    if (React.isValidElement<{ value?: any; children?: React.ReactNode }>(child)) {
+    if (React.isValidElement<{ value?: any; disabled?: boolean; hidden?: boolean; children?: React.ReactNode }>(child)) {
       if (child.type === "option") {
         const val = child.props.value !== undefined ? String(child.props.value) : textFromNode(child.props.children);
-        out.push({ value: val, label: textFromNode(child.props.children) });
+        out.push({
+          value: val,
+          label: textFromNode(child.props.children),
+          disabled: Boolean(child.props.disabled),
+          hidden: Boolean(child.props.hidden),
+        });
       } else if (child.props?.children) {
         out.push(...collectOptionTexts(child.props.children));
       }
@@ -261,40 +266,59 @@ export const AutoFitSelect: React.FC<AutoFitSelectProps> = ({
   const selected = options.find((o) => o.value === valStr) ?? options[0];
   const displayLabel = selected?.label || "Pilih...";
   const extraMirrorCls = extractMirrorClasses(className);
+  const r = rest as any;
+  const placeholderOpt = options.find((o) => o.value === "");
+  const isGenericPlaceholder = (lbl: string) => /^\s*pilih\b/i.test(lbl) || lbl.trim() === "" || lbl.trim() === "-" || lbl.trim() === "—";
+  const pilihOptions = React.useMemo(
+    () =>
+      options
+        .filter((o) => {
+          if (o.hidden) return false;
+          if (o.value === "" && (o.disabled || isGenericPlaceholder(o.label))) return false;
+          return true;
+        })
+        .map((o) => ({ key: o.value, label: o.label, disabled: o.disabled })),
+    [options]
+  );
+  const handlePilih = (v: string) => r.onChange?.({ target: { value: v }, currentTarget: { value: v } });
 
   if (isMobile) {
-    // iOS: menu pilihan ✓ (pengganti <select> bawaan); event onChange tetap berbentuk sama untuk pemanggil
-    const r = rest as any;
+    // Mode kartu HP: menu pilihan ✓ tanpa kontrol bawaan browser
     return (
       <div className={`relative w-full ${containerClassName}`} data-fieldid={r["data-fieldid"]}>
         <PilihField<string>
           label={r["aria-label"] || "Pilih"}
-          placeholder={options.find((o) => o.value === "")?.label || "Pilih…"}
+          placeholder={placeholderOpt?.label || "Pilih…"}
           value={valStr}
           disabled={r.disabled}
-          options={options.filter((o) => o.value !== "").map((o) => ({ key: o.value, label: o.label }))}
-          onChange={(v) => r.onChange?.({ target: { value: v }, currentTarget: { value: v } })}
+          className={className}
+          options={pilihOptions}
+          onChange={handlePilih}
         />
       </div>
     );
   }
 
+  // Mode klasik HP/tablet & tabel desktop: tetap auto-fit lebar kolom memakai PilihField (tanpa kontrol bawaan browser)
   return (
-    <div className={`relative inline-grid items-center min-w-full ${containerClassName}`}>
+    <div className={`relative inline-grid items-center min-w-full ${containerClassName}`} data-fieldid={r["data-fieldid"]}>
       <span
         aria-hidden
-        className={`col-start-1 row-start-1 invisible pointer-events-none whitespace-pre min-h-[44px] flex items-center px-3 desk:min-h-[26px] desk:px-2 border border-transparent text-[16px] sm:text-subhead desk:text-body ${extraMirrorCls} pr-9`}
+        className={`col-start-1 row-start-1 invisible pointer-events-none whitespace-pre min-h-[44px] flex items-center px-3.5 desk:min-h-[26px] desk:px-2 border border-transparent text-[16px] sm:text-footnote desk:text-body ${extraMirrorCls} pr-9`}
       >
         {displayLabel}
       </span>
-      <select
-        value={value}
-        className={`col-start-1 row-start-1 absolute inset-0 w-full h-full ${TABLE_INPUT_VISUAL} appearance-none pr-8 cursor-pointer ${className}`}
-        {...rest}
-      >
-        {children}
-      </select>
-      <ChevronDown className="z-[1] absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-label-3 pointer-events-none" />
+      <div className="col-start-1 row-start-1 absolute inset-0">
+        <PilihField<string>
+          label={r["aria-label"] || "Pilih"}
+          placeholder={placeholderOpt?.label || "Pilih…"}
+          value={valStr}
+          disabled={r.disabled}
+          className={`!h-full ${className}`}
+          options={pilihOptions}
+          onChange={handlePilih}
+        />
+      </div>
     </div>
   );
 };
@@ -937,28 +961,21 @@ export default function TableEditor<T extends AnyRow>(props: {
       );
     }
 
-    if (kind === "time" && isMobile) {
-      return (
-        <div data-fieldid={`table-${title.replace(/\s+/g, "-")}-${i}-${k}`} className={locked ? "pointer-events-none opacity-75" : ""}>
-          <TimeField ariaLabel={String((columns as any)?.find?.((c: any) => c.key === k)?.label || k)} placeholder="--.--" value={value} onChange={(v) => { if (!locked) updateRow(i, { [k]: v } as any); }} />
-        </div>
-      );
-    }
     if (kind === "time") {
       return (
-        <AutoFitInput
-          isMobile={isMobile}
+        <div
           data-fieldid={`table-${title.replace(/\s+/g, "-")}-${i}-${k}`}
-          type="time"
-          readOnly={locked}
-          className={`font-mono ${locked ? "opacity-75 cursor-not-allowed" : ""}`}
-          value={value}
-          onChange={(e) => { if (!locked) updateRow(i, { [k]: e.target.value } as any); }}
-          onKeyDown={onKeyNav}
-          rightAdornment={
-            !value ? <Clock className="z-[1] absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-label-3 pointer-events-none" /> : undefined
-          }
-        />
+          className={`${isMobile ? "w-full" : "min-w-[104px]"} ${locked ? "pointer-events-none opacity-75" : ""}`}
+        >
+          <TimeField
+            ariaLabel={String((columns as any)?.find?.((c: any) => c.key === k)?.label || k)}
+            placeholder="--.--"
+            value={value}
+            onChange={(v) => {
+              if (!locked) updateRow(i, { [k]: v } as any);
+            }}
+          />
+        </div>
       );
     }
 

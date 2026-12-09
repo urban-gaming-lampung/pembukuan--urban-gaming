@@ -106,7 +106,7 @@ export function TimeField({
       <Clock aria-hidden className="h-4 w-4 shrink-0 text-tint desk:h-3.5 desk:w-3.5" />
       <span className={cx("min-w-0 flex-1 truncate text-[16px] tabular-nums sm:text-callout desk:text-body", teks ? "text-label" : "text-label-3")}>{teks || placeholder}</span>
       {mac ? (
-        <button id={id} type="button" aria-label={aria} onClick={(e) => setAnchor((e.currentTarget.parentElement as HTMLElement).getBoundingClientRect())} className="absolute inset-0 rounded-[inherit] focus-visible:outline-none" />
+        <button id={id} type="button" aria-label={aria} title={aria} onClick={(e) => setAnchor((e.currentTarget.parentElement as HTMLElement).getBoundingClientRect())} className="absolute inset-0 rounded-[inherit] focus-visible:outline-none" />
       ) : (
         <input
           id={id}

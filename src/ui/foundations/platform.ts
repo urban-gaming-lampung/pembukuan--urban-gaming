@@ -5,7 +5,7 @@
  *  tablet  : lebar ≥ 768 dan input sentuh (iPad, termasuk landscape)
  *  desktop : lebar ≥ 1024 dan mouse/trackpad (hover + pointer halus); laptop layar sentuh tetap desktop
  *
- * Tampilan macOS hanya aktif bila saklar "Tampilan desktop baru (beta)" menyala (disimpan per browser).
+ * Tampilan macOS aktif bawaan di desktop untuk semua akun (tersedia saklar fallback sementara per browser).
  * Atribut di <html>: data-device = phone|tablet|desktop, data-platform = ios|mac.
  * Varian Tailwind: `phone:` `tablet:` `desk:` (desk = platform mac).
  */
@@ -24,16 +24,15 @@ const mq = (q: string) => (typeof window !== "undefined" && window.matchMedia ? 
 
 export function bacaBetaDesktop(): boolean {
   try {
-    return localStorage.getItem(KUNCI_BETA) === "1";
+    return localStorage.getItem(KUNCI_BETA) !== "0";
   } catch {
-    return false;
+    return true;
   }
 }
 
 export function setBetaDesktop(on: boolean) {
   try {
-    if (on) localStorage.setItem(KUNCI_BETA, "1");
-    else localStorage.removeItem(KUNCI_BETA);
+    localStorage.setItem(KUNCI_BETA, on ? "1" : "0");
   } catch {
     /* penyimpanan tidak tersedia: abaikan */
   }

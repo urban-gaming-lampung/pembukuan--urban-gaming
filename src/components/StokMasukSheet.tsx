@@ -138,6 +138,7 @@ export const BonusStikPicker: React.FC<{
           <button
             type="button"
             aria-label="Kurangi bonus stik"
+            title="Kurangi bonus stik"
             onClick={() => onQtyChange(Math.max(0, qty - 1))}
             className="w-9 hit-44 h-9 rounded-full flex items-center justify-center text-label hover:bg-surface/60 active:bg-surface transition-colors"
           >
@@ -153,6 +154,7 @@ export const BonusStikPicker: React.FC<{
           <button
             type="button"
             aria-label="Tambah bonus stik"
+            title="Tambah bonus stik"
             onClick={() => onQtyChange(Math.min(10, qty + 1))}
             className="w-9 hit-44 h-9 rounded-full flex items-center justify-center text-label hover:bg-surface/60 active:bg-surface transition-colors"
           >
@@ -443,9 +445,9 @@ const StokMasukSheet: React.FC<{
                 <div className="text-caption text-label-2 truncate">{rec.kategori}</div>
               </div>
               <div className="flex items-center gap-1 bg-fill rounded-full p-1 shrink-0">
-                <button type="button" aria-label="Kurangi" onClick={() => setQty((n) => Math.max(1, n - 1))} className="w-9 hit-44 h-9 rounded-full flex items-center justify-center text-label hover:bg-surface/70 transition-colors"><Minus className="w-4 h-4" /></button>
+                <button type="button" aria-label="Kurangi" title="Kurangi" onClick={() => setQty((n) => Math.max(1, n - 1))} className="w-9 hit-44 h-9 rounded-full flex items-center justify-center text-label hover:bg-surface/70 transition-colors"><Minus className="w-4 h-4" /></button>
                 <input inputMode="numeric" aria-label="Jumlah stok masuk" value={qty || ""} onChange={(e) => setQty(Math.min(9999, Number(digits(e.target.value) || 0)))} className="w-10 bg-transparent text-center text-headline font-semibold tabular-nums text-label focus:outline-none" />
-                <button type="button" aria-label="Tambah" onClick={() => setQty((n) => Math.min(9999, n + 1))} className="w-9 hit-44 h-9 rounded-full flex items-center justify-center text-label hover:bg-surface/70 transition-colors"><Plus className="w-4 h-4" /></button>
+                <button type="button" aria-label="Tambah" title="Tambah" onClick={() => setQty((n) => Math.min(9999, n + 1))} className="w-9 hit-44 h-9 rounded-full flex items-center justify-center text-label hover:bg-surface/70 transition-colors"><Plus className="w-4 h-4" /></button>
               </div>
             </div>
             <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3">

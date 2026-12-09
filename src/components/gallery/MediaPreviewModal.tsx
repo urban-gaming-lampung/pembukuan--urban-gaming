@@ -214,6 +214,7 @@ export default function MediaPreviewModal({
             type="button"
             onClick={onClose}
             aria-label="Tutup pratinjau"
+            title="Tutup pratinjau (Esc)"
             className="md:hidden hit-44 absolute top-[max(12px,env(safe-area-inset-top))] right-3.5 z-20 w-9 h-9 rounded-full bg-white/[0.14] hover:bg-white/[0.22] backdrop-blur-xl border border-white/20 flex items-center justify-center text-white active:scale-95 transition"
           >
             <X className="w-4 h-4" />

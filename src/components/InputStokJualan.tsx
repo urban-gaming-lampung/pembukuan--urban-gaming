@@ -1596,6 +1596,7 @@ const BarangJualanSheet: React.FC<{
                     <button
                       type="button"
                       aria-label="Kurangi"
+                      title="Kurangi"
                       onClick={() => setQty((n) => Math.max(0, n - 1))}
                       className="w-9 hit-44 h-9 rounded-full flex items-center justify-center text-label hover:bg-surface/60 active:bg-surface transition-colors"
                     >
@@ -1611,6 +1612,7 @@ const BarangJualanSheet: React.FC<{
                     <button
                       type="button"
                       aria-label="Tambah"
+                      title="Tambah"
                       onClick={() => setQty((n) => Math.min(9999, n + 1))}
                       className="w-9 hit-44 h-9 rounded-full flex items-center justify-center text-label hover:bg-surface/60 active:bg-surface transition-colors"
                     >

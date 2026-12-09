@@ -37,26 +37,34 @@ import {
   Amount,
   Card,
   ChartTip,
+  DataTable,
   EmptyState,
   Eyebrow,
   ImagePreviewModal,
+  InspectorIsi,
   LineItem,
   LineList,
   ListGroup,
   ListRow,
   MARK,
   Meter,
+  PilihField,
   Pill,
+  PopUpButton,
   SectionHeader,
-  SelectField,
+  Spinner,
   SplitBar,
   StatTile,
   SubTabs,
   TileValue,
+  ToolbarSlot,
   cx,
   sumbu,
   tile,
+  useDesktopMac,
+  useInspector,
   useTemaGrafik,
+  type KolomData,
 } from "../ui";
 
 type Props = {
@@ -143,6 +151,8 @@ const labelBulanPendek = (bt: string) => {
 
 const AnalitikPegawai: React.FC<Props> = ({ userEmail, history, absenConfig, ongkirConfig }) => {
   const tema = useTemaGrafik();
+  const mac = useDesktopMac();
+  const { terlihat: inspTerlihat } = useInspector();
   const emailTrimmed = useMemo(() => String(userEmail || "").toLowerCase().trim(), [userEmail]);
   const shortName = useMemo(() => emailTrimmed.split("@")[0] || "pegawai", [emailTrimmed]);
   const namaTampil = useMemo(
@@ -659,81 +669,322 @@ const AnalitikPegawai: React.FC<Props> = ({ userEmail, history, absenConfig, ong
   const deltaPenghasilan =
     active && prevMonth ? active.totalDiterima - prevMonth.totalDiterima : null;
 
+  const opsiBulan = useMemo(
+    () =>
+      bulanList.map((bt) => ({
+        key: bt,
+        label: `${labelBulanPanjang(bt)}${bt === currentBt ? " (Berjalan)" : ""}`,
+      })),
+    [bulanList, currentBt]
+  );
+
+  const pilihBulan = (bt: string) => {
+    setSelectedBt(bt);
+    setShowAllAbsen(false);
+  };
+
+  const kolomAbsen: KolomData<AbsenRow>[] = useMemo(
+    () => [
+      { key: "tanggal", label: "Tanggal", width: "120px", sort: (r) => r.tanggal, render: (r) => <span className="font-medium tabular-nums">{r.tanggal}</span> },
+      { key: "shift", label: "Shift", width: "110px", sort: (r) => r.shift, render: (r) => <span className="text-label-2">{r.shift}</span> },
+      { key: "masuk", label: "Masuk", width: "86px", sort: (r) => r.masuk || "", render: (r) => <span className="tabular-nums">{r.shift === "Libur" ? "—" : r.masuk || "-"}</span> },
+      { key: "pulang", label: "Pulang", width: "100px", sort: (r) => r.pulang || "", render: (r) => <span className="tabular-nums text-label-2">{r.shift === "Libur" ? "—" : r.pulang || (r.lupaPulang ? "Tidak absen" : "Belum")}</span> },
+      {
+        key: "status",
+        label: "Status",
+        align: "right",
+        sort: (r) => (r.lupaPulang ? 3 : r.dendaTelat > 0 ? 2 : r.shift === "Libur" ? 0 : 1),
+        render: (r) =>
+          r.shift === "Libur" ? (
+            <Pill tone="neutral">Libur</Pill>
+          ) : r.lupaPulang ? (
+            <Pill tone="negative">Lupa pulang</Pill>
+          ) : r.dendaTelat > 0 ? (
+            <Pill tone="warning">Telat {r.telatMenit}m</Pill>
+          ) : (
+            <Pill tone="positive">Tepat waktu</Pill>
+          ),
+      },
+    ],
+    []
+  );
+
   if (loading && !active) {
     return (
       <div className="py-16 flex items-center justify-center">
-        <div className="w-8 h-8 border-[3px] border-tint border-t-transparent rounded-full animate-spin" />
+        <Spinner size="lg" />
       </div>
     );
   }
 
-  return (
-    <div className="space-y-4 sm:space-y-5 pb-8 animate-in fade-in slide-in-from-bottom-3 duration-300">
-      {/* 1. FILTER PER BULAN (Apple HIG Header Bar) */}
-      <Card>
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="min-w-0">
-            <Eyebrow icon={<BarChart3 />}>Analitik Kinerja · {namaTampil}</Eyebrow>
-            <h2 className="mt-1 text-title3 text-label truncate">
-              {active?.labelPanjang || labelBulanPanjang(currentBt)}
-            </h2>
-            {active && (
-              <p className="text-caption text-label-2 mt-0.5 flex items-center gap-1.5">
-                <Calendar className="h-3.5 w-3.5 text-label-3 shrink-0" />
-                <span>Siklus {active.labelPeriode}</span>
-              </p>
-            )}
+  const kartuIku = active ? (
+    <KartuIkuKaryawan
+      iku={(gajiDoc as any)?.iku}
+      record={
+        (gajiDoc?.records || []).find(
+          (r: any) => normalizeBulanTahun(r.bulanTahun) === (gajiDoc as any)?.iku?.bulan
+        ) || active.record
+      }
+    />
+  ) : null;
+
+  const kartuRincianGaji = active ? (
+    <Card
+      title="Rincian gaji & bonus"
+      subtitle={`Periode ${active.labelPanjang}`}
+      icon={<Wallet />}
+      iconColor="green"
+      accessory={
+        <Pill tone={active.status === "tutup" ? "positive" : active.status === "arsip" ? "neutral" : "tint"}>
+          {active.status === "tutup" ? "Sudah lunas" : active.status === "arsip" ? "Arsip" : "Berjalan"}
+        </Pill>
+      }
+    >
+      <div className="space-y-4">
+        <SplitBar
+          ariaLabel="Komposisi penghasilan"
+          segments={[
+            { key: "pokok", label: "Pokok", value: active.pokok, color: MARK.masuk, note: rpShort(active.pokok) },
+            { key: "bonus", label: "Bonus", value: active.bonusTotal, color: tema.tint, note: rpShort(active.bonusTotal) },
+            { key: "ongkir", label: "Ongkir", value: active.ongkirNominal, color: AKSEN_TILE.purple.bar, note: rpShort(active.ongkirNominal) },
+          ]}
+        />
+
+        <LineList>
+          <LineItem label="Gaji pokok" value={<Amount value={active.pokok} size="subhead" />} />
+          <LineItem
+            label="Bonus & tambahan"
+            note={
+              active.tbItems.length > 0
+                ? `${active.tbItems.length} item · ${active.bonusSudah > 0 ? `${rpShort(active.bonusSudah)} sudah dibayar` : "menunggu transfer"}`
+                : "Belum ada bonus bulan ini"
+            }
+            value={<Amount value={active.bonusTotal} signed tone={active.bonusTotal > 0 ? "tint" : "neutral"} />}
+          />
+          <LineItem
+            label="Komisi ongkir antar"
+            note={
+              active.ongkirCount > 0
+                ? `${active.ongkirCount}× pengantaran · ${ongkirConfig?.masukGaji ? "Masuk transfer gaji" : "Diterima langsung (tidak masuk transfer)"}`
+                : "Belum ada pengantaran bulan ini"
+            }
+            value={<Amount value={active.ongkirNominal} signed tone={active.ongkirNominal > 0 ? "positive" : "neutral"} />}
+          />
+          <LineItem
+            label="Potongan & denda"
+            note={
+              active.potonganAktif === 0
+                ? active.potonganDicoret > 0
+                  ? `Nol potongan aktif (${rpShort(active.potonganDicoret)} dicoret owner)`
+                  : "Nol potongan — pertahankan!"
+                : `${active.pgItems.filter((p) => !p.isDibatalkan && Number(p.nominal) > 0).length} potongan aktif`
+            }
+            value={
+              <Amount
+                value={active.potonganAktif > 0 ? -active.potonganAktif : 0}
+                signed={active.potonganAktif > 0}
+                tone={active.potonganAktif > 0 ? "negative" : "positive"}
+              />
+            }
+          />
+        </LineList>
+
+        <div className={cx("grid gap-2.5", mac && inspTerlihat ? "grid-cols-1" : "grid-cols-1 sm:grid-cols-2")}>
+          <div className={cx("rounded-tile px-3.5 py-3 flex items-center justify-between gap-2", AKSEN_TILE.orange.bg)}>
+            <div className="min-w-0">
+              <div className="text-caption font-semibold text-warning">Yang harus ditransfer</div>
+              <div className="text-caption2 text-label-2 truncate">
+                Pokok + bonus belum dibayar{ongkirConfig?.masukGaji ? " + ongkir" : ""} − potongan
+              </div>
+            </div>
+            <Amount value={active.yangDitransfer} size="headline" tone="warning" />
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className={cx("rounded-tile px-3.5 py-3 flex items-center justify-between gap-2", AKSEN_TILE.green.bg)}>
+            <div className="min-w-0">
+              <div className="text-caption font-semibold text-positive">Total diterima</div>
+              <div className="text-caption2 text-label-2 truncate">Semua gaji, bonus &amp; komisi ongkir</div>
+            </div>
+            <Amount value={active.totalDiterima} size="headline" tone="positive" />
+          </div>
+        </div>
+
+        {active.tbItems.filter((t) => Number(t?.nominal) > 0).length > 0 && (
+          <div className="space-y-2 pt-2 border-t border-sep">
+            <Eyebrow>Detail bonus &amp; tambahan</Eyebrow>
+            <div className="space-y-1.5">
+              {active.tbItems
+                .filter((t) => Number(t?.nominal) > 0)
+                .map((tb: any, idx: number) => (
+                  <div key={tb.id || idx} className={cx(tile, "px-3.5 py-2.5 flex items-center justify-between gap-3")}>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-subhead font-medium text-label truncate">{tb.ket || "Bonus tambahan"}</div>
+                      <div className="mt-0.5 flex items-center gap-1.5 flex-wrap">
+                        <Pill tone={tb.status === "sudah" ? "positive" : "warning"}>
+                          {tb.status === "sudah" ? "Sudah dibayar" : "Belum dibayar"}
+                        </Pill>
+                        {tb.tglDibayar && <span className="text-caption2 text-label-3 tabular-nums">{tb.tglDibayar}</span>}
+                      </div>
+                    </div>
+                    <Amount value={Number(tb.nominal)} signed tone="tint" />
+                  </div>
+                ))}
+            </div>
+          </div>
+        )}
+
+        {active.pgItems.filter((p) => Number(p?.nominal) > 0).length > 0 && (
+          <div className="space-y-2 pt-2 border-t border-sep">
+            <Eyebrow>Detail potongan &amp; denda</Eyebrow>
+            <div className="space-y-1.5">
+              {active.pgItems
+                .filter((p) => Number(p?.nominal) > 0)
+                .map((pg: any, idx: number) => {
+                  const dicoret = Boolean(pg.isDibatalkan);
+                  return (
+                    <div
+                      key={pg.id || idx}
+                      className={cx(tile, "px-3.5 py-2.5 flex items-start justify-between gap-3", dicoret && "opacity-60")}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className={cx("text-footnote font-medium text-label leading-snug", dicoret && "line-through text-label-3")}>
+                          {pg.ket || "Potongan gaji"}
+                        </div>
+                        <div className="mt-1 flex items-center gap-1.5 flex-wrap">
+                          {pg._isAutoSistem && <Pill tone="warning">Auto</Pill>}
+                          {dicoret && <Pill tone="positive">Dicoret owner</Pill>}
+                          {pg.photoUrl && (
+                            <button
+                              type="button"
+                              onClick={() => setPreviewImg({ src: pg.photoUrl, title: `Bukti potongan · ${active.labelPanjang}` })}
+                              className="inline-flex items-center gap-1 text-caption font-semibold text-tint hover:underline"
+                            >
+                              <Camera className="h-3.5 w-3.5" /> Lihat bukti
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      <span className={cx("shrink-0 text-subhead font-semibold tabular-nums", dicoret ? "line-through text-label-3" : "text-negative")}>
+                        −{rupiah(Number(pg.nominal))}
+                      </span>
+                    </div>
+                  );
+                })}
+            </div>
+          </div>
+        )}
+
+        {active.record?.buktiTransfer && (
+          <div className="pt-2 border-t border-sep">
+            <button
+              type="button"
+              onClick={() => setPreviewImg({ src: active.record.buktiTransfer, title: `Bukti transfer gaji · ${active.labelPanjang}` })}
+              className={cx(tile, "w-full p-3 flex items-center gap-3 text-left hover:brightness-95 active:opacity-80")}
+            >
+              <img
+                src={active.record.buktiTransfer}
+                alt="Bukti transfer gaji"
+                className="h-12 w-12 rounded-field object-cover bg-fill shrink-0"
+                loading="lazy"
+                decoding="async"
+              />
+              <div className="min-w-0 flex-1">
+                <div className="text-subhead font-semibold text-label">Bukti transfer gaji</div>
+                <div className="text-caption text-label-2">Ketuk untuk melihat ukuran penuh</div>
+              </div>
+              <ChevronRight className="h-4 w-4 text-label-3 shrink-0" />
+            </button>
+          </div>
+        )}
+      </div>
+    </Card>
+  ) : null;
+
+  return (
+    <div className="space-y-4 sm:space-y-5 pb-8 animate-in fade-in">
+      {/* 1. FILTER PER BULAN — Desktop macOS: di ToolbarSlot; HP/Tablet: kartu iOS dengan PilihField */}
+      {mac ? (
+        <ToolbarSlot>
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               aria-label="Bulan sebelumnya"
+              title="Bulan sebelumnya"
               disabled={activeIdx < 0 || activeIdx + 1 >= bulanList.length}
-              onClick={() => {
-                if (activeIdx >= 0 && activeIdx + 1 < bulanList.length) {
-                  setSelectedBt(bulanList[activeIdx + 1]);
-                  setShowAllAbsen(false);
-                }
-              }}
-              className="hit-44 flex h-10 w-10 items-center justify-center rounded-field bg-fill text-label-2 hover:text-label disabled:opacity-35 transition-colors"
+              onClick={() => activeIdx >= 0 && activeIdx + 1 < bulanList.length && pilihBulan(bulanList[activeIdx + 1])}
+              className="flex h-7 w-7 items-center justify-center rounded-md bg-fill text-label-2 transition-colors hover:text-label disabled:opacity-35"
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
-            <div className="min-w-[160px] flex-1 sm:flex-none">
-              <SelectField
-                aria-label="Filter bulan analitik"
-                value={active?.bt || currentBt}
-                onChange={(e) => {
-                  setSelectedBt(e.target.value);
-                  setShowAllAbsen(false);
-                }}
-              >
-                {bulanList.map((bt) => (
-                  <option key={bt} value={bt}>
-                    {labelBulanPanjang(bt)}
-                    {bt === currentBt ? " (Berjalan)" : ""}
-                  </option>
-                ))}
-              </SelectField>
-            </div>
+            <PopUpButton
+              label="Periode bulan"
+              value={active?.bt || currentBt}
+              options={opsiBulan}
+              onChange={pilihBulan}
+              className="desk:!h-7 desk:!rounded-md desk:!px-2.5"
+            />
             <button
               type="button"
               aria-label="Bulan berikutnya"
+              title="Bulan berikutnya"
               disabled={activeIdx <= 0}
-              onClick={() => {
-                if (activeIdx > 0) {
-                  setSelectedBt(bulanList[activeIdx - 1]);
-                  setShowAllAbsen(false);
-                }
-              }}
-              className="hit-44 flex h-10 w-10 items-center justify-center rounded-field bg-fill text-label-2 hover:text-label disabled:opacity-35 transition-colors"
+              onClick={() => activeIdx > 0 && pilihBulan(bulanList[activeIdx - 1])}
+              className="flex h-7 w-7 items-center justify-center rounded-md bg-fill text-label-2 transition-colors hover:text-label disabled:opacity-35"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
           </div>
-        </div>
-      </Card>
+        </ToolbarSlot>
+      ) : (
+        <Card>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="min-w-0">
+              <Eyebrow icon={<BarChart3 />}>Analitik kinerja · {namaTampil}</Eyebrow>
+              <h2 className="mt-1 text-title3 text-label truncate">
+                {active?.labelPanjang || labelBulanPanjang(currentBt)}
+              </h2>
+              {active && (
+                <p className="text-caption text-label-2 mt-0.5 flex items-center gap-1.5">
+                  <Calendar className="h-3.5 w-3.5 text-label-3 shrink-0" />
+                  <span>Siklus {active.labelPeriode}</span>
+                </p>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                aria-label="Bulan sebelumnya"
+                title="Bulan sebelumnya"
+                disabled={activeIdx < 0 || activeIdx + 1 >= bulanList.length}
+                onClick={() => activeIdx >= 0 && activeIdx + 1 < bulanList.length && pilihBulan(bulanList[activeIdx + 1])}
+                className="hit-44 flex h-10 w-10 items-center justify-center rounded-field bg-fill text-label-2 hover:text-label disabled:opacity-35 transition-colors"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <div className="min-w-[168px] flex-1 sm:flex-none">
+                <PilihField<string>
+                  label="Filter bulan analitik"
+                  placeholder="Pilih bulan"
+                  value={active?.bt || currentBt}
+                  options={opsiBulan}
+                  onChange={pilihBulan}
+                />
+              </div>
+              <button
+                type="button"
+                aria-label="Bulan berikutnya"
+                title="Bulan berikutnya"
+                disabled={activeIdx <= 0}
+                onClick={() => activeIdx > 0 && pilihBulan(bulanList[activeIdx - 1])}
+                className="hit-44 flex h-10 w-10 items-center justify-center rounded-field bg-fill text-label-2 hover:text-label disabled:opacity-35 transition-colors"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        </Card>
+      )}
 
       {!active ? (
         <EmptyState icon={<BarChart3 />} title="Belum ada data kinerja">
@@ -741,14 +992,24 @@ const AnalitikPegawai: React.FC<Props> = ({ userEmail, history, absenConfig, ong
         </EmptyState>
       ) : (
         <>
+          {/* Panel kanan macOS: ringkasan IKU & rincian gaji selalu terlihat di samping grafik & riwayat */}
+          {mac && inspTerlihat && (
+            <InspectorIsi bawaan>
+              <div className="space-y-4 p-3">
+                {kartuIku}
+                {kartuRincianGaji}
+              </div>
+            </InspectorIsi>
+          )}
+
           {/* 2. HERO PERFORMA & MOTIVASI */}
           <Card variant="hero" accent="indigo">
             <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-              <CincinSkor skor={active.skorPerforma} size={84} />
+              <CincinSkor skor={active.skorPerforma} size={mac ? 72 : 84} />
               <div className="min-w-0 flex-1 space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-caption font-semibold uppercase tracking-[0.06em] text-label-2">
-                    Skor Kinerja Bulanan
+                  <span className="text-caption font-semibold text-label-2">
+                    Skor kinerja · {active.labelPanjang}
                   </span>
                   <Pill tone={motivasi.tone} icon={<Award />}>
                     {motivasi.tier}
@@ -757,12 +1018,18 @@ const AnalitikPegawai: React.FC<Props> = ({ userEmail, history, absenConfig, ong
                   {active.status === "arsip" && <Pill tone="neutral">Arsip</Pill>}
                 </div>
                 <p className="text-subhead text-label leading-snug">{motivasi.pesan}</p>
+                {mac && (
+                  <p className="text-caption text-label-2 flex items-center gap-1.5">
+                    <Calendar className="h-3.5 w-3.5 text-label-3 shrink-0" />
+                    <span>{namaTampil} · Siklus {active.labelPeriode}</span>
+                  </p>
+                )}
               </div>
             </div>
 
             <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <StatTile
-                label="Estimasi Diterima"
+                label="Estimasi diterima"
                 icon={<Wallet />}
                 accent="green"
                 badge={
@@ -781,7 +1048,7 @@ const AnalitikPegawai: React.FC<Props> = ({ userEmail, history, absenConfig, ong
               />
 
               <StatTile
-                label="Disiplin Tepat Waktu"
+                label="Disiplin tepat waktu"
                 icon={<Clock />}
                 accent={active.tingkatTepatWaktu >= 90 ? "blue" : "orange"}
                 value={
@@ -798,7 +1065,7 @@ const AnalitikPegawai: React.FC<Props> = ({ userEmail, history, absenConfig, ong
               />
 
               <StatTile
-                label="Aktivitas Layanan"
+                label="Aktivitas layanan"
                 icon={<Sparkles />}
                 accent="purple"
                 value={<TileValue>{active.ongkirCount + active.posNotaCount} aksi</TileValue>}
@@ -807,251 +1074,26 @@ const AnalitikPegawai: React.FC<Props> = ({ userEmail, history, absenConfig, ong
             </div>
           </Card>
 
-          {/* 3. INDEKS KESEJAHTERAAN (IKU) — SSOT KesejahteraanGaji */}
-          <KartuIkuKaryawan
-            iku={(gajiDoc as any)?.iku}
-            record={
-              (gajiDoc?.records || []).find(
-                (r: any) => normalizeBulanTahun(r.bulanTahun) === (gajiDoc as any)?.iku?.bulan
-              ) || active.record
-            }
-          />
-
-          {/* 4. RINCIAN GAJI, BONUS, ONGKIR & POTONGAN */}
-          <Card
-            title="Rincian Gaji & Bonus"
-            subtitle={`Periode ${active.labelPanjang}`}
-            icon={<Wallet />}
-            iconColor="green"
-            accessory={
-              <Pill tone={active.status === "tutup" ? "positive" : active.status === "arsip" ? "neutral" : "tint"}>
-                {active.status === "tutup" ? "Sudah lunas" : active.status === "arsip" ? "Arsip" : "Berjalan"}
-              </Pill>
-            }
-          >
-            <div className="space-y-4">
-              {/* Proporsi komponen penghasilan */}
-              <SplitBar
-                ariaLabel="Komposisi penghasilan"
-                segments={[
-                  { key: "pokok", label: "Pokok", value: active.pokok, color: MARK.masuk, note: rpShort(active.pokok) },
-                  {
-                    key: "bonus",
-                    label: "Bonus",
-                    value: active.bonusTotal,
-                    color: tema.tint,
-                    note: rpShort(active.bonusTotal),
-                  },
-                  {
-                    key: "ongkir",
-                    label: "Ongkir",
-                    value: active.ongkirNominal,
-                    color: "#CB30E0",
-                    note: rpShort(active.ongkirNominal),
-                  },
-                ]}
-              />
-
-              <LineList>
-                <LineItem
-                  label="Gaji Pokok"
-                  value={<Amount value={active.pokok} size="subhead" />}
-                />
-                <LineItem
-                  label="Bonus & Tambahan"
-                  note={
-                    active.tbItems.length > 0
-                      ? `${active.tbItems.length} item · ${active.bonusSudah > 0 ? `${rpShort(active.bonusSudah)} sudah dibayar` : "menunggu transfer"}`
-                      : "Belum ada bonus bulan ini"
-                  }
-                  value={<Amount value={active.bonusTotal} signed tone={active.bonusTotal > 0 ? "tint" : "neutral"} />}
-                />
-                <LineItem
-                  label="Komisi Ongkir Antar"
-                  note={
-                    active.ongkirCount > 0
-                      ? `${active.ongkirCount}× pengantaran · ${ongkirConfig?.masukGaji ? "Masuk transfer gaji" : "Diterima langsung (tidak masuk transfer)"}`
-                      : "Belum ada pengantaran bulan ini"
-                  }
-                  value={<Amount value={active.ongkirNominal} signed tone={active.ongkirNominal > 0 ? "positive" : "neutral"} />}
-                />
-                <LineItem
-                  label="Potongan & Denda"
-                  note={
-                    active.potonganAktif === 0
-                      ? active.potonganDicoret > 0
-                        ? `Nol potongan aktif (${rpShort(active.potonganDicoret)} dicoret owner)`
-                        : "Nol potongan — pertahankan!"
-                      : `${active.pgItems.filter((p) => !p.isDibatalkan && Number(p.nominal) > 0).length} potongan aktif`
-                  }
-                  value={
-                    <Amount
-                      value={active.potonganAktif > 0 ? -active.potonganAktif : 0}
-                      signed={active.potonganAktif > 0}
-                      tone={active.potonganAktif > 0 ? "negative" : "positive"}
-                    />
-                  }
-                />
-              </LineList>
-
-              {/* Highlight Transfer vs Total Diterima */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div className={cx("rounded-tile px-3.5 py-3 flex items-center justify-between gap-2", AKSEN_TILE.orange.bg)}>
-                  <div className="min-w-0">
-                    <div className="text-caption font-semibold text-warning uppercase tracking-wide">
-                      Yang Harus Ditransfer
-                    </div>
-                    <div className="text-caption2 text-label-2 truncate">
-                      Pokok + bonus belum dibayar{ongkirConfig?.masukGaji ? " + ongkir" : ""} − potongan
-                    </div>
-                  </div>
-                  <Amount value={active.yangDitransfer} size="headline" tone="warning" />
-                </div>
-
-                <div className={cx("rounded-tile px-3.5 py-3 flex items-center justify-between gap-2", AKSEN_TILE.green.bg)}>
-                  <div className="min-w-0">
-                    <div className="text-caption font-semibold text-positive uppercase tracking-wide">
-                      Total Diterima
-                    </div>
-                    <div className="text-caption2 text-label-2 truncate">
-                      Semua gaji, bonus &amp; komisi ongkir
-                    </div>
-                  </div>
-                  <Amount value={active.totalDiterima} size="headline" tone="positive" />
-                </div>
-              </div>
-
-              {/* Detail Item Bonus & Tambahan */}
-              {active.tbItems.filter((t) => Number(t?.nominal) > 0).length > 0 && (
-                <div className="space-y-2 pt-2 border-t border-sep">
-                  <Eyebrow>Detail Bonus &amp; Tambahan</Eyebrow>
-                  <div className="space-y-1.5">
-                    {active.tbItems
-                      .filter((t) => Number(t?.nominal) > 0)
-                      .map((tb: any, idx: number) => (
-                        <div
-                          key={tb.id || idx}
-                          className={cx(tile, "px-3.5 py-2.5 flex items-center justify-between gap-3")}
-                        >
-                          <div className="min-w-0 flex-1">
-                            <div className="text-subhead font-medium text-label truncate">
-                              {tb.ket || "Bonus tambahan"}
-                            </div>
-                            <div className="mt-0.5 flex items-center gap-1.5 flex-wrap">
-                              <Pill tone={tb.status === "sudah" ? "positive" : "warning"}>
-                                {tb.status === "sudah" ? "Sudah dibayar" : "Belum dibayar"}
-                              </Pill>
-                              {tb.tglDibayar && (
-                                <span className="text-caption2 text-label-3 tabular-nums">{tb.tglDibayar}</span>
-                              )}
-                            </div>
-                          </div>
-                          <Amount value={Number(tb.nominal)} signed tone="tint" />
-                        </div>
-                      ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Detail Potongan / Denda */}
-              {active.pgItems.filter((p) => Number(p?.nominal) > 0).length > 0 && (
-                <div className="space-y-2 pt-2 border-t border-sep">
-                  <Eyebrow>Detail Potongan &amp; Denda</Eyebrow>
-                  <div className="space-y-1.5">
-                    {active.pgItems
-                      .filter((p) => Number(p?.nominal) > 0)
-                      .map((pg: any, idx: number) => {
-                        const dicoret = Boolean(pg.isDibatalkan);
-                        return (
-                          <div
-                            key={pg.id || idx}
-                            className={cx(
-                              tile,
-                              "px-3.5 py-2.5 flex items-start justify-between gap-3",
-                              dicoret && "opacity-60"
-                            )}
-                          >
-                            <div className="min-w-0 flex-1">
-                              <div className={cx("text-footnote font-medium text-label leading-snug", dicoret && "line-through text-label-3")}>
-                                {pg.ket || "Potongan gaji"}
-                              </div>
-                              <div className="mt-1 flex items-center gap-1.5 flex-wrap">
-                                {pg._isAutoSistem && <Pill tone="warning">Auto</Pill>}
-                                {dicoret && <Pill tone="positive">Dicoret Owner</Pill>}
-                                {pg.photoUrl && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setPreviewImg({
-                                        src: pg.photoUrl,
-                                        title: `Bukti Potongan · ${active.labelPanjang}`,
-                                      })
-                                    }
-                                    className="inline-flex items-center gap-1 text-caption font-semibold text-tint hover:underline"
-                                  >
-                                    <Camera className="h-3.5 w-3.5" /> Lihat bukti
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-                            <span
-                              className={cx(
-                                "shrink-0 text-subhead font-semibold tabular-nums",
-                                dicoret ? "line-through text-label-3" : "text-negative"
-                              )}
-                            >
-                              −{rupiah(Number(pg.nominal))}
-                            </span>
-                          </div>
-                        );
-                      })}
-                  </div>
-                </div>
-              )}
-
-              {/* Bukti Transfer Gaji */}
-              {active.record?.buktiTransfer && (
-                <div className="pt-2 border-t border-sep">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setPreviewImg({
-                        src: active.record.buktiTransfer,
-                        title: `Bukti Transfer Gaji · ${active.labelPanjang}`,
-                      })
-                    }
-                    className={cx(tile, "w-full p-3 flex items-center gap-3 text-left hover:brightness-95 active:opacity-80")}
-                  >
-                    <img
-                      src={active.record.buktiTransfer}
-                      alt="Bukti transfer gaji"
-                      className="h-12 w-12 rounded-field object-cover bg-fill shrink-0"
-                      loading="lazy"
-                      decoding="async"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="text-subhead font-semibold text-label">Bukti transfer gaji</div>
-                      <div className="text-caption text-label-2">Ketuk untuk melihat ukuran penuh</div>
-                    </div>
-                    <ChevronRight className="h-4 w-4 text-label-3 shrink-0" />
-                  </button>
-                </div>
-              )}
-            </div>
-          </Card>
+          {/* 3 & 4. IKU & RINCIAN GAJI — tampil di halaman bila bukan macOS atau panel kanan disembunyikan */}
+          {!(mac && inspTerlihat) && (
+            <>
+              {kartuIku}
+              {kartuRincianGaji}
+            </>
+          )}
 
           {/* 5. ANALISIS KEDISIPLINAN & KONTRIBUSI OPERASIONAL */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <Card title="Kedisiplinan Absensi" subtitle="Berdasarkan log absensi siklus terpilih" icon={<CheckCircle2 />} iconColor="blue">
+            <Card title="Kedisiplinan absensi" subtitle="Berdasarkan log absensi siklus terpilih" icon={<CheckCircle2 />} iconColor="blue">
               <div className="space-y-3.5">
                 <div className="grid grid-cols-3 gap-2">
                   <div className={cx(tile, "p-3 text-center")}>
-                    <div className="text-caption2 text-label-3 font-semibold uppercase">Hadir</div>
+                    <div className="text-caption2 text-label-3 font-semibold">Hadir</div>
                     <div className="mt-1 text-title3 font-bold tabular-nums text-label">{active.totalMasuk}</div>
                     <div className="text-caption2 text-label-2">Pagi {active.shiftPagi} · Sore {active.shiftSore}</div>
                   </div>
                   <div className={cx(tile, "p-3 text-center")}>
-                    <div className="text-caption2 text-label-3 font-semibold uppercase">Telat</div>
+                    <div className="text-caption2 text-label-3 font-semibold">Telat</div>
                     <div className={cx("mt-1 text-title3 font-bold tabular-nums", active.jumlahTelat > 0 ? "text-warning" : "text-positive")}>
                       {active.jumlahTelat}×
                     </div>
@@ -1060,7 +1102,7 @@ const AnalitikPegawai: React.FC<Props> = ({ userEmail, history, absenConfig, ong
                     </div>
                   </div>
                   <div className={cx(tile, "p-3 text-center")}>
-                    <div className="text-caption2 text-label-3 font-semibold uppercase">Lupa Pulang</div>
+                    <div className="text-caption2 text-label-3 font-semibold">Lupa pulang</div>
                     <div className={cx("mt-1 text-title3 font-bold tabular-nums", active.lupaPulang > 0 ? "text-negative" : "text-positive")}>
                       {active.lupaPulang}×
                     </div>
@@ -1076,7 +1118,7 @@ const AnalitikPegawai: React.FC<Props> = ({ userEmail, history, absenConfig, ong
                     </div>
                     <Meter
                       fraction={active.tingkatTepatWaktu / 100}
-                      color={active.tingkatTepatWaktu >= 90 ? MARK.masuk : "#FF8D28"}
+                      color={active.tingkatTepatWaktu >= 90 ? MARK.masuk : AKSEN_TILE.orange.bar}
                       label="Ketepatan waktu masuk"
                     />
                   </div>
@@ -1087,7 +1129,7 @@ const AnalitikPegawai: React.FC<Props> = ({ userEmail, history, absenConfig, ong
                     </div>
                     <Meter
                       fraction={active.kelengkapanAbsen / 100}
-                      color={active.kelengkapanAbsen >= 95 ? tema.tint : "#FF8D28"}
+                      color={active.kelengkapanAbsen >= 95 ? tema.tint : AKSEN_TILE.orange.bar}
                       label="Kelengkapan absen"
                     />
                   </div>
@@ -1095,11 +1137,11 @@ const AnalitikPegawai: React.FC<Props> = ({ userEmail, history, absenConfig, ong
               </div>
             </Card>
 
-            <Card title="Kontribusi Operasional" subtitle="Pengantaran sewa & pelayanan kasir POS" icon={<TrendingUp />} iconColor="purple">
+            <Card title="Kontribusi operasional" subtitle="Pengantaran sewa & pelayanan kasir POS" icon={<TrendingUp />} iconColor="purple">
               <div className="space-y-3">
                 <div className="grid grid-cols-2 gap-2.5">
                   <StatTile
-                    label="Antar Sewa"
+                    label="Antar sewa"
                     icon={<Truck />}
                     accent="purple"
                     value={<TileValue>{active.ongkirCount}×</TileValue>}
@@ -1124,7 +1166,7 @@ const AnalitikPegawai: React.FC<Props> = ({ userEmail, history, absenConfig, ong
           {/* 6. GRAFIK TREN 6 BULAN TERAKHIR */}
           {trendData.length > 1 && (
             <Card
-              title={trendMode === "penghasilan" ? "Tren Penghasilan 6 Bulan" : "Tren Ketepatan Waktu 6 Bulan"}
+              title={trendMode === "penghasilan" ? "Tren penghasilan 6 bulan" : "Tren ketepatan waktu 6 bulan"}
               subtitle="Pantau perkembangan kinerja Anda dari bulan ke bulan"
               icon={<BarChart3 />}
               iconColor="indigo"
@@ -1193,11 +1235,25 @@ const AnalitikPegawai: React.FC<Props> = ({ userEmail, history, absenConfig, ong
           )}
 
           {/* 7. RIWAYAT ABSENSI BULAN TERPILIH */}
-          <SectionHeader title={`Riwayat Absensi · ${active.labelPanjang}`} />
+          <SectionHeader title={`Riwayat absensi · ${active.labelPanjang}`} />
           {active.absenRows.length === 0 ? (
             <EmptyState icon={<Receipt />} title="Belum ada riwayat absensi">
               Belum ada catatan absen pada siklus {active.labelPanjang}.
             </EmptyState>
+          ) : mac ? (
+            <DataTable<AbsenRow>
+              ariaLabel={`Riwayat absensi ${active.labelPanjang}`}
+              columns={kolomAbsen}
+              groups={[
+                {
+                  key: active.bt,
+                  title: active.labelPanjang,
+                  right: <span className="tabular-nums">{active.absenRows.length} hari</span>,
+                  rows: active.absenRows,
+                },
+              ]}
+              rowKey={(r) => r.id}
+            />
           ) : (
             <div className="space-y-2.5">
               <ListGroup>
@@ -1244,7 +1300,7 @@ const AnalitikPegawai: React.FC<Props> = ({ userEmail, history, absenConfig, ong
         open={Boolean(previewImg)}
         onClose={() => setPreviewImg(null)}
         src={previewImg?.src}
-        title={previewImg?.title || "Pratinjau Foto"}
+        title={previewImg?.title || "Pratinjau foto"}
         alt={previewImg?.title || "Pratinjau"}
         zClassName="z-[700]"
       />

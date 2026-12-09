@@ -19,7 +19,7 @@ export const TEKS_NADA: Record<Nada, string> = {
 export const PILL_NADA: Record<Nada, string> = {
   positive: "bg-[#34C759]/[0.14] text-[#008932] ring-1 ring-inset ring-[#34C759]/[0.24] dark:bg-[#30D158]/[0.20] dark:text-[#4AD968] dark:ring-[#30D158]/[0.32]",
   negative: "bg-[#FF383C]/[0.13] text-[#E0242A] ring-1 ring-inset ring-[#FF383C]/[0.22] dark:bg-[#FF4245]/[0.20] dark:text-[#FF6B6E] dark:ring-[#FF4245]/[0.32]",
-  warning: "bg-[#FF8D28]/[0.15] text-[#C55300] ring-1 ring-inset ring-[#FF8D28]/[0.25] dark:bg-[#FF9230]/[0.20] dark:text-[#FFA952] dark:ring-[#FF9230]/[0.32]",
+  warning: "bg-[#FF8D28]/[0.14] text-[#C55300] ring-1 ring-inset ring-[#FF8D28]/[0.22] dark:bg-[#FF9230]/[0.14] dark:text-[#FFB340] dark:ring-[#FF9230]/[0.22]",
   tint: "bg-[#0088FF]/[0.13] text-[#0066CC] ring-1 ring-inset ring-[#0088FF]/[0.22] dark:bg-[#0091FF]/[0.22] dark:text-[#45ADFF] dark:ring-[#0091FF]/[0.34]",
   neutral: "bg-fill text-label-2 ring-1 ring-inset ring-black/[0.04] dark:ring-white/[0.08]",
 };

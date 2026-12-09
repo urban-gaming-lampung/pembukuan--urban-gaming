@@ -50,6 +50,7 @@ export const Stepper: React.FC<{
       <button
         type="button"
         aria-label={`Kurangi ${ariaLabel}`}
+        title={`Kurangi ${ariaLabel}`}
         disabled={!canDec}
         onClick={() => canDec && onChange(Math.max(min, value - step))}
         className={cx(
@@ -67,6 +68,7 @@ export const Stepper: React.FC<{
       <button
         type="button"
         aria-label={`Tambah ${ariaLabel}`}
+        title={`Tambah ${ariaLabel}`}
         disabled={!canInc}
         onClick={() => canInc && onChange(Math.min(max, value + step))}
         className={cx(

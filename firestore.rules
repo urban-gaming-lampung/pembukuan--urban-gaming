@@ -185,6 +185,11 @@ service cloud.firestore {
       allow read, write: if isSalaryAdmin();
     }
 
+    // Prive / Tarik Profit Owner — eksklusif owner@gmail.com (R2), tidak masuk Pengeluaran & tidak memotong Laba Bersih
+    match /owner_draws/{docId} {
+      allow read, write: if isOwner();
+    }
+
     match /owner_assistants/{docId} {
       allow read, write: if isSalaryAdmin();
     }

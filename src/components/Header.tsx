@@ -161,9 +161,10 @@ export default function Header({
   const namaPendek = userEmail?.split("@")[0] || "User";
   // macOS 27 (desktop beta): header menjadi isi unified toolbar 52pt — tanpa panel kaca, tombol ringkas
   const mac = useDesktopMac();
+  const isAppleOs = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
   const ringkas = scrolled || mac;
 
-  // Desktop macOS: Ctrl+S / ⌘S = tombol Simpan / Tambah Data yang sedang tampil (alur & konfirmasi sama)
+  // Desktop macOS: Ctrl+S / ⌘S = tombol Simpan / Tambah Data yang sedang tampil (hanya saat tidak ada modal di atasnya)
   const simpanRef = useRef<() => void>(() => {});
   simpanRef.current = () => {
     if (hasData && isEditing && hasUnsavedChanges) onSaveEdit();
@@ -173,6 +174,7 @@ export default function Header({
     if (!mac || !aksiPembukuan) return;
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "s") {
+        if (document.querySelector('[aria-modal="true"]')) return;
         e.preventDefault();
         simpanRef.current();
       }
@@ -208,7 +210,7 @@ export default function Header({
         <IconButton
           onClick={onOpenSettings}
           icon={<Settings className="w-[18px] h-[18px] sm:w-[19px] sm:h-[19px]" />}
-          title="Pengaturan"
+          title={mac ? `Pengaturan (${isAppleOs ? "⌘," : "Ctrl+,"})` : "Pengaturan"}
           compact={compact}
         />
       )}
@@ -323,7 +325,7 @@ export default function Header({
         type="button"
         onClick={editBerubah ? onSaveEdit : handleCreateCheck}
         aria-label={editBerubah ? "Simpan" : "Tambah data"}
-        title={editBerubah ? "Simpan" : "Tambah data"}
+        title={mac ? `${editBerubah ? "Simpan" : "Tambah data"} (${isAppleOs ? "⌘S" : "Ctrl+S"})` : editBerubah ? "Simpan" : "Tambah data"}
         className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-action text-action-label transition-[transform,opacity] active:scale-95 active:opacity-80"
       >
         {editBerubah ? <Save className="h-[18px] w-[18px]" /> : <Plus className="h-5 w-5" />}

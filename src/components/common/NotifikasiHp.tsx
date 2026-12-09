@@ -96,7 +96,7 @@ export const AjakanNotifikasi: React.FC<{ wajib?: boolean; dimatikan?: boolean }
       </span>
       {!iphone && !diblokir && <Button size="sm" variant="filled" disabled={n.sibuk} onClick={n.aktifkan}>Aktifkan</Button>}
       {!wajib && (
-        <button type="button" aria-label="Tutup" onClick={() => { setTutup(true); try { localStorage.setItem("urban_push_ajakan_tutup", "1"); } catch { /* */ } }}
+        <button type="button" aria-label="Tutup" title="Tutup" onClick={() => { setTutup(true); try { localStorage.setItem("urban_push_ajakan_tutup", "1"); } catch { /* */ } }}
           className="hit-44 -mr-1 grid h-7 w-7 shrink-0 place-items-center rounded-full text-label-3 active:bg-fill text-lg leading-none">×</button>
       )}
     </div>

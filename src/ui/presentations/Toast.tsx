@@ -106,7 +106,7 @@ export const Toast: React.FC<{
         "pointer-events-none fixed inset-x-0 flex justify-center px-4",
         position === "top"
           ? "top-[max(16px,env(safe-area-inset-top))]"
-          : "bottom-[max(96px,calc(env(safe-area-inset-bottom)+24px))] lg:bottom-8",
+          : "bottom-[max(96px,calc(env(safe-area-inset-bottom)+24px))] md:bottom-8",
         zClassName
       )}
     >

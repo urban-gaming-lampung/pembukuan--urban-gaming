@@ -468,6 +468,7 @@ const AbsenPopup: React.FC<AbsenPopupProps> = ({ jenisAbsen, isOpen, onClose, on
                       type="button"
                       onClick={capturePhoto}
                       aria-label="Ambil foto"
+                      title="Ambil foto"
                       className="w-16 h-16 bg-white/30 backdrop-blur-md flex items-center justify-center rounded-full active:scale-90 transition-transform"
                     >
                       <div className="w-[52px] h-[52px] bg-white rounded-full shadow-card" />

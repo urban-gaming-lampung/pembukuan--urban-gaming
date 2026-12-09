@@ -198,6 +198,7 @@ export const ListRow: React.FC<{
       type="button"
       onClick={onClick}
       aria-label={ariaLabel}
+      title={ariaLabel}
       className={cx(
         base,
         "transition-colors hover:bg-fill/55 active:bg-fill focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-tint"

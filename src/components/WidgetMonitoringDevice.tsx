@@ -1,14 +1,20 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
-import { 
-  QrCode, Camera, Gamepad2, Monitor, Smartphone, 
-  Trash2, Edit, Save, CheckCircle2, XCircle, AlertCircle, 
-  Upload, History, Sparkles, Download, Eye,
-  Flashlight, FlashlightOff
+import {
+  QrCode, Camera, Gamepad2, Monitor, Smartphone,
+  Trash2, Edit, Save, CheckCircle2, XCircle, AlertCircle,
+  Upload, Sparkles, Download, Plus, ChevronRight, Check,
+  Flashlight, FlashlightOff, SlidersHorizontal
 } from "lucide-react";
 import { doc, setDoc, onSnapshot, deleteDoc, updateDoc } from "firebase/firestore";
 import { db, auth } from "../lib/firebase";
-import { Button, Card, cx, kelasTombol, EmptyState, Eyebrow, IconBadge, konfirmasi, ListGroup, MOTION, Pill, PilihField, Sheet, Stepper, TextAreaField, tile, type WarnaIkon } from "../ui";
+import {
+  Button, Card, cx, DataTable, EmptyState, Eyebrow, Footnote,
+  IconBadge, InspectorIsi, kartu, kelasTombol, konfirmasi, ListGroup,
+  MOTION, PickerRow, Pill, PilihField, SearchField, SectionHeader,
+  Sheet, Stepper, SubTabs, TextAreaField, tile, useDesktopMac,
+  useInspector, type KolomData, type MenuEntry, type WarnaIkon
+} from "../ui";
 
 import useStokData, { RegisteredDevice, DeviceType } from "../hooks/useStokData";
 import { toLocalYmd } from "../lib/dateLocal";
@@ -29,7 +35,7 @@ const DEVICE_LABELS: Record<DeviceType, string> = {
   playbox: "PLAYBOX / PORTABEL"
 };
 
-/** Tampilan ringkas di halaman Kondisi (label stiker & PDF tetap DEVICE_LABELS). */
+/** Tampilan ringkas di halaman Kondisi & grup Stiker (label cetak stiker & PDF tetap DEVICE_LABELS). */
 const JENIS_ALAT: { type: DeviceType; label: string; color: WarnaIkon }[] = [
   { type: "ps3", label: "PS3", color: "gray" },
   { type: "ps4", label: "PS4", color: "blue" },
@@ -50,6 +56,28 @@ const PRESET_COLORS = [
   { name: "Crimson Red", bg: "#b91c1c", text: "#ffffff" },
   { name: "Gaming Purple", bg: "#6d28d9", text: "#ffffff" },
 ];
+
+const KELUHAN_CEPAT = [
+  "Analog drift",
+  "Tombol macet",
+  "Baterai drop",
+  "Port USB longgar",
+  "Tidak bisa konek",
+] as const;
+
+const UKURAN_STIKER_LABEL: Record<"stik_ps4" | "stik_ps3" | "square", string> = {
+  stik_ps4: "4,5 × 0,65 cm",
+  stik_ps3: "2,25 × 1,28 cm",
+  square: "3,2 × 3,2 cm",
+};
+
+const formatWaktuSingkat = (ts?: number) => {
+  if (!ts) return "—";
+  const d = new Date(ts);
+  const tgl = d.toLocaleDateString("id-ID", { day: "2-digit", month: "2-digit" });
+  const jam = d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", hour12: false });
+  return `${tgl} ${jam}`;
+};
 
 const preloadQrCode = (id: string): Promise<string> => {
   return new Promise((resolve) => {
@@ -82,7 +110,24 @@ const preloadQrCode = (id: string): Promise<string> => {
 const WidgetMonitoringDevice: React.FC<WidgetMonitoringDeviceProps> = ({ isOwner = false, halaman = "kondisi" }) => {
   // Satu lapis navigasi: segmen dipilih di halaman Monitoring, bukan tab di dalam kartu ini
   const hal = isOwner ? halaman : "kondisi";
+  const mac = useDesktopMac();
+  const { terlihat: inspTerlihat } = useInspector();
+  const pakaiInspector = mac && inspTerlihat;
   const formStikerRef = useRef<HTMLFormElement>(null);
+
+  // Filter & pencarian Kondisi / Stiker + Studio Sheet (HP/tablet/inspector tertutup)
+  const [kondisiFilter, setKondisiFilter] = useState<"semua" | "baik" | "rusak">("semua");
+  const [kondisiSearch, setKondisiSearch] = useState("");
+  const [stikerSearch, setStikerSearch] = useState("");
+  const [stikerTypeFilter, setStikerTypeFilter] = useState<"semua" | DeviceType>("semua");
+  const [stickerStudioOpen, setStickerStudioOpen] = useState(false);
+  const [mobileSelectMode, setMobileSelectMode] = useState(false);
+
+  // Tutup editor unit / studio sheet saat berpindah tab Kondisi ↔ Stiker agar tidak menyisakan pop-up nyasar
+  useEffect(() => {
+    setUpdatingDevice(null);
+    setStickerStudioOpen(false);
+  }, [hal]);
 
   // Auth State
   const [currentUserEmail, setCurrentUserEmail] = useState<string | null>(null);
@@ -592,16 +637,49 @@ const WidgetMonitoringDevice: React.FC<WidgetMonitoringDeviceProps> = ({ isOwner
     }
   };
 
-  // Open sticker editor from History
-  const startEditSticker = (dev: RegisteredDevice) => {
+  // Open sticker editor from list (Mac: langsung di Inspector kanan; HP/inspector tertutup: buka Sheet Studio)
+  const startEditSticker = (dev: RegisteredDevice, bukaSheetJikaPerlu = true) => {
     setGenType(dev.type);
     setGenNumber(dev.number);
-    setGenStikType(dev.stikType);
+    setGenStikType(dev.stikType || (dev.type.startsWith("stik") ? "OM" : ""));
     setGenBgColor(dev.stickerColor);
     setGenTextColor(dev.fontColor);
     setEditingStickerId(dev.id);
-    // Form & daftar ada di halaman yang sama → gulir ke form
-    requestAnimationFrame(() => formStikerRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    if (!pakaiInspector && bukaSheetJikaPerlu) {
+      setStickerStudioOpen(true);
+    }
+  };
+
+  // Start creating a new sticker (auto-next number for current type)
+  const startCreateSticker = (typeOverride?: DeviceType) => {
+    const tipe = typeOverride ?? (stikerTypeFilter !== "semua" ? stikerTypeFilter : genType);
+    const maxNum = devices
+      .filter((d) => d.type === tipe)
+      .reduce((m, d) => Math.max(m, d.number), 0);
+    setGenType(tipe);
+    setGenNumber(maxNum + 1);
+    setGenStikType(tipe.startsWith("stik") ? "OM" : "");
+    setEditingStickerId(null);
+    if (!pakaiInspector) {
+      setStickerStudioOpen(true);
+    }
+  };
+
+  // Toggle 1-tap complaint preset into updateKeterangan
+  const toggleKeluhanCepat = (label: string) => {
+    setUpdateKeterangan((prev) => {
+      const parts = prev
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const idx = parts.findIndex((p) => p.toLowerCase() === label.toLowerCase());
+      if (idx >= 0) {
+        parts.splice(idx, 1);
+      } else {
+        parts.push(label);
+      }
+      return parts.join(", ");
+    });
   };
 
   // Delete device registration
@@ -613,6 +691,7 @@ const WidgetMonitoringDevice: React.FC<WidgetMonitoringDeviceProps> = ({ isOwner
       await deleteDoc(doc(db, "monitoring_devices", id));
       if (editingStickerId === id) {
         setEditingStickerId(null);
+        setStickerStudioOpen(false);
       }
     } catch (e) {
       console.error(e);
@@ -821,10 +900,46 @@ const WidgetMonitoringDevice: React.FC<WidgetMonitoringDeviceProps> = ({ isOwner
     devices.forEach((d) => { const k = `${d.type}#${d.number}`; if (!m.has(k)) m.set(k, d); });
     return m;
   }, [devices]);
-  const statsJenis = JENIS_ALAT.map((j) => ({ ...j, stats: getDeviceStats(j.type) }));
+  const statsJenis = useMemo(
+    () => JENIS_ALAT.map((j) => ({ ...j, stats: getDeviceStats(j.type) })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [devices, masterCapacities]
+  );
   const totalAlat = statsJenis.reduce((a, j) => a + j.stats.total, 0);
   const totalBaik = statsJenis.reduce((a, j) => a + j.stats.baik, 0);
   const totalRusak = statsJenis.reduce((a, j) => a + j.stats.rusak, 0);
+  const persenSiap = totalAlat > 0 ? Math.round((totalBaik / totalAlat) * 100) : 0;
+
+  const totalBelumDidata = useMemo(() => {
+    let n = 0;
+    for (const j of statsJenis) {
+      for (let i = 1; i <= j.stats.total; i++) {
+        if (!perNomor.has(`${j.type}#${i}`)) n++;
+      }
+    }
+    return n;
+  }, [statsJenis, perNomor]);
+
+  const rusakDevices = useMemo(() => {
+    const out: { deviceId: string; type: DeviceType; label: string; number: number; stikType: string; keterangan: string }[] = [];
+    for (const j of statsJenis) {
+      for (let i = 1; i <= j.stats.total; i++) {
+        const reg = perNomor.get(`${j.type}#${i}`);
+        if (reg && reg.status === "rusak") {
+          out.push({
+            deviceId: reg.id,
+            type: j.type,
+            label: j.label,
+            number: i,
+            stikType: reg.stikType || "",
+            keterangan: reg.keterangan || "Belum ada keterangan kerusakan",
+          });
+        }
+      }
+    }
+    return out;
+  }, [statsJenis, perNomor]);
+
   /** Tutup lembar kapasitas tanpa menyimpan: isian kembali ke angka tersimpan. */
   const batalEditMaster = () => {
     setTempCapacities({
@@ -839,733 +954,1428 @@ const WidgetMonitoringDevice: React.FC<WidgetMonitoringDeviceProps> = ({ isOwner
     setIsEditingMaster(false);
   };
 
-  // QR Code creation string helper
+  // QR Code creation string helper — selalu sinkron dengan tipe & nomor aktif
+  const activeStickerId = `${genType}_${String(genNumber === "" ? 1 : genNumber).padStart(2, "0")}`;
   const qrUrl = useMemo(() => {
-    const numValue = genNumber === "" ? 1 : genNumber;
-    const deviceId = editingStickerId || `${genType}_${String(numValue).padStart(2, "0")}`;
-    return `https://api.qrserver.com/v1/create-qr-code/?size=500x500&data=${encodeURIComponent(deviceId)}&ecc=M`;
-  }, [editingStickerId, genType, genNumber]);
+    return `https://api.qrserver.com/v1/create-qr-code/?size=500x500&data=${encodeURIComponent(activeStickerId)}&ecc=M`;
+  }, [activeStickerId]);
+
+  // Filter & grup daftar Stiker
+  const filteredStickerDevices = useMemo(() => {
+    const q = stikerSearch.trim().toLowerCase();
+    return sortedDevicesAll.filter((d) => {
+      if (stikerTypeFilter !== "semua" && d.type !== stikerTypeFilter) return false;
+      if (!q) return true;
+      const numPad = String(d.number).padStart(2, "0");
+      return (
+        d.id.toLowerCase().includes(q) ||
+        DEVICE_LABELS[d.type].toLowerCase().includes(q) ||
+        numPad.includes(q) ||
+        String(d.number).includes(q) ||
+        (d.stikType || "").toLowerCase().includes(q) ||
+        (d.status === "rusak" ? "rusak" : "normal baik").includes(q) ||
+        (d.keterangan || "").toLowerCase().includes(q) ||
+        (d.stickerColor || "").toLowerCase().includes(q) ||
+        (d.updatedBy || "").toLowerCase().includes(q)
+      );
+    });
+  }, [sortedDevicesAll, stikerTypeFilter, stikerSearch]);
+
+  const stickerGroups = useMemo(() => {
+    return JENIS_ALAT.map((j) => {
+      const rows = filteredStickerDevices.filter((d) => d.type === j.type);
+      const rusak = rows.filter((d) => d.status === "rusak").length;
+      return { ...j, rows, rusak };
+    }).filter((g) => g.rows.length > 0);
+  }, [filteredStickerDevices]);
+
+  const countByType = useMemo(() => {
+    const m: Partial<Record<DeviceType, number>> = {};
+    for (const d of devices) m[d.type] = (m[d.type] || 0) + 1;
+    return m;
+  }, [devices]);
+
+  // Keyboard shortcuts macOS: ⌘F cari & ⌘S simpan (hanya saat tidak ada modal di atasnya)
+  useEffect(() => {
+    if (!mac) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+      const k = e.key.toLowerCase();
+      const adaModal = Boolean(document.querySelector('[aria-modal="true"]'));
+      if (k === "f" && !adaModal) {
+        const id = hal === "stiker" ? "cari-stiker" : "cari-kondisi";
+        const el = document.getElementById(id) as HTMLInputElement | null;
+        if (el) {
+          e.preventDefault();
+          el.focus();
+          el.select();
+        }
+      } else if (k === "s" && !adaModal) {
+        if (hal === "kondisi" && updatingDevice && pakaiInspector) {
+          e.preventDefault();
+          handleSaveStatusUpdate();
+        } else if (hal === "stiker" && pakaiInspector && formStikerRef.current) {
+          e.preventDefault();
+          formStikerRef.current.requestSubmit();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  // 2-Tier pemisahan Kondisi (Tier 1: Konsol & Layar pas tinggi isi; Tier 2: Stik 2 kolom seimbang)
+  const kondisiQuery = kondisiSearch.trim().toLowerCase();
+  const filterSlotKondisi = (type: DeviceType, label: string, total: number) => {
+    const items: { badgeNum: number; deviceId: string; registered?: RegisteredDevice }[] = [];
+    for (let index = 0; index < total; index++) {
+      const badgeNum = index + 1;
+      const deviceId = `${type}_${String(badgeNum).padStart(2, "0")}`;
+      const registered = perNomor.get(`${type}#${badgeNum}`);
+      const isRusak = registered?.status === "rusak";
+      if (kondisiFilter === "rusak" && !isRusak) continue;
+      if (kondisiFilter === "baik" && isRusak) continue;
+      if (kondisiQuery) {
+        const numPad = String(badgeNum).padStart(2, "0");
+        const hay = `${deviceId} ${label} ${numPad} ${registered?.stikType || ""} ${registered?.keterangan || ""} ${isRusak ? "rusak" : registered ? "baik normal" : "belum didata"}`.toLowerCase();
+        if (!hay.includes(kondisiQuery)) continue;
+      }
+      items.push({ badgeNum, deviceId, registered });
+    }
+    return items;
+  };
+
+  const activeJenisDenganSlot = useMemo(() => {
+    return statsJenis
+      .filter((j) => j.stats.total > 0)
+      .map((j) => ({ ...j, slots: filterSlotKondisi(j.type, j.label, j.stats.total) }))
+      .filter((j) => (kondisiFilter === "semua" && !kondisiQuery ? true : j.slots.length > 0));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [statsJenis, perNomor, kondisiFilter, kondisiQuery]);
+
+  const tierKonsolLayar = activeJenisDenganSlot.filter((j) => !j.type.startsWith("stik"));
+  const tierStik = activeJenisDenganSlot.filter((j) => j.type.startsWith("stik"));
+
+  const renderKondisiCard = (
+    item: (typeof activeJenisDenganSlot)[number],
+    padatStik: boolean
+  ) => {
+    const { type, label, color, stats, slots } = item;
+    return (
+      <section
+        key={type}
+        className={cx(mac ? kartu : tile, "min-w-0 p-3.5 desk:p-3.5")}
+        aria-label={`${label}: ${stats.baik} baik, ${stats.rusak} rusak`}
+      >
+        <div className="flex items-center gap-2">
+          <IconBadge color={color} size="sm">{ikonAlat(type)}</IconBadge>
+          <h3 className="min-w-0 flex-1 truncate text-subhead font-semibold text-label">{label}</h3>
+          <span className="shrink-0 text-caption font-medium tabular-nums text-label-2">
+            <b className="font-semibold text-positive">{stats.baik}</b> baik
+            {stats.rusak > 0 || padatStik ? (
+              <>
+                {" · "}
+                <b className={cx("font-semibold", stats.rusak ? "text-negative" : "text-label-2")}>{stats.rusak}</b> rusak
+              </>
+            ) : null}
+          </span>
+        </div>
+        <div
+          className={cx(
+            "mt-2.5 grid gap-1.5",
+            padatStik
+              ? "grid-cols-5 sm:grid-cols-6 desk:grid-cols-6"
+              : "grid-cols-[repeat(auto-fill,minmax(42px,1fr))]"
+          )}
+        >
+          {slots.map(({ badgeNum, deviceId, registered }) => {
+            const dipilih = updatingDevice?.id === deviceId;
+            const gaya = !registered
+              ? "border border-dashed border-sep text-label-3 hover:border-label-3/70"
+              : registered.status === "rusak"
+                ? "bg-negative/10 text-negative ring-1 ring-inset ring-negative/30 hover:bg-negative/15"
+                : "bg-positive/10 text-positive ring-1 ring-inset ring-positive/25 hover:bg-positive/15";
+            return (
+              <button
+                type="button"
+                key={deviceId}
+                onClick={() => handleScannedId(deviceId)}
+                aria-pressed={dipilih || undefined}
+                className={cx(
+                  "flex hit-44 h-10 desk:h-9 min-w-0 flex-col items-center justify-center rounded-control font-mono text-footnote font-semibold leading-none tabular-nums transition-[transform,background-color,box-shadow] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tint",
+                  gaya,
+                  dipilih && "ring-2 ring-tint ring-offset-1 ring-offset-surface"
+                )}
+                title={
+                  registered?.status === "rusak"
+                    ? `Rusak: ${registered.keterangan || "Tanpa keterangan"}`
+                    : registered
+                      ? "Kondisi normal"
+                      : "Belum didata"
+                }
+                aria-label={`${label} nomor ${badgeNum}${registered?.stikType ? ` ${registered.stikType}` : ""}: ${registered ? (registered.status === "rusak" ? "rusak" : "baik") : "belum didata"}`}
+              >
+                <span>{String(badgeNum).padStart(2, "0")}</span>
+                {registered?.stikType && (
+                  <span className="mt-0.5 text-caption2 font-semibold leading-none opacity-80">{registered.stikType}</span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+    );
+  };
+
+  /** Legenda resmi kondisi (detail kotak persegi membulat & kotak garis putus-putus Belum didata dipertahankan 100%). */
+  const legendaKondisi = (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-0.5 text-caption text-label-2" aria-hidden>
+      <span className="inline-flex items-center gap-1.5">
+        <span className="h-2.5 w-2.5 rounded-sm bg-positive/25 ring-1 ring-inset ring-positive/40" />
+        Baik{totalAlat > 0 ? ` (${totalBaik})` : ""}
+      </span>
+      <span className="inline-flex items-center gap-1.5">
+        <span className="h-2.5 w-2.5 rounded-sm bg-negative/20 ring-1 ring-inset ring-negative/40" />
+        Rusak{totalAlat > 0 ? ` (${totalRusak})` : ""}
+      </span>
+      <span className="inline-flex items-center gap-1.5">
+        <span className="h-2.5 w-2.5 rounded-sm border border-dashed border-label-3" />
+        Belum didata{totalBelumDidata > 0 ? ` (${totalBelumDidata})` : ""}
+      </span>
+      <span className="text-label-3">
+        {pakaiInspector ? "Klik nomor untuk ubah kondisi di panel kanan." : "Ketuk nomor untuk ubah kondisi."}
+      </span>
+    </div>
+  );
+
+  // Kolom DataTable macOS 27 untuk halaman Stiker (kolom Keterangan fleksibel, Warna & Diperbarui rata kanan ke tepi)
+  const kolomStiker: KolomData<RegisteredDevice>[] = [
+    {
+      key: "sel",
+      label: "✓",
+      width: "36px",
+      align: "center",
+      render: (dev) => (
+        <input
+          type="checkbox"
+          aria-label={`Pilih stiker ${dev.id}`}
+          checked={selectedStickerIds.includes(dev.id)}
+          onClick={(e) => e.stopPropagation()}
+          onChange={() => toggleStickerSelect(dev.id)}
+          className="h-3.5 w-3.5 cursor-pointer accent-tint"
+        />
+      ),
+    },
+    {
+      key: "id",
+      label: "ID unit",
+      width: "136px",
+      sort: (d) => d.id,
+      render: (d) => <span className="font-mono font-semibold text-label">{d.id}</span>,
+    },
+    {
+      key: "no",
+      label: "No",
+      width: "48px",
+      align: "right",
+      sort: (d) => d.number,
+      render: (d) => <span className="font-mono tabular-nums text-label-2">{String(d.number).padStart(2, "0")}</span>,
+    },
+    {
+      key: "kat",
+      label: "Kategori",
+      width: "76px",
+      sort: (d) => d.stikType || "",
+      render: (d) =>
+        d.stikType ? (
+          <Pill tone={d.stikType === "OM" ? "tint" : "positive"}>{d.stikType}</Pill>
+        ) : (
+          <span className="text-label-3">—</span>
+        ),
+    },
+    {
+      key: "kondisi",
+      label: "Kondisi",
+      width: "84px",
+      sort: (d) => (d.status === "rusak" ? 0 : 1),
+      render: (d) => (
+        <Pill tone={d.status === "baik" ? "positive" : "negative"}>
+          {d.status === "baik" ? "Normal" : "Rusak"}
+        </Pill>
+      ),
+    },
+    {
+      key: "keterangan",
+      label: "Keterangan",
+      sort: (d) => (d.status === "rusak" ? d.keterangan || "" : ""),
+      render: (d) =>
+        d.status === "rusak" && d.keterangan ? (
+          <span className="block truncate text-caption text-label-2" title={d.keterangan}>
+            {d.keterangan}
+          </span>
+        ) : (
+          <span className="text-label-3">—</span>
+        ),
+    },
+    {
+      key: "warna",
+      label: "Warna stiker",
+      width: "124px",
+      render: (d) => (
+        <span className="inline-flex items-center gap-2">
+          <span
+            className="h-3.5 w-3.5 shrink-0 rounded-full ring-1 ring-inset ring-black/20 dark:ring-white/30"
+            style={{ backgroundColor: d.stickerColor }}
+          />
+          <span className="font-mono text-caption text-label-2">{d.stickerColor.toUpperCase()}</span>
+        </span>
+      ),
+    },
+    {
+      key: "upd",
+      label: "Diperbarui",
+      width: "168px",
+      align: "right",
+      sort: (d) => d.updatedAt || 0,
+      render: (d) => (
+        <span className="block truncate text-caption text-label-2" title={d.updatedAt ? new Date(d.updatedAt).toLocaleString("id-ID") : undefined}>
+          {d.updatedBy.split("@")[0]} · {formatWaktuSingkat(d.updatedAt)}
+        </span>
+      ),
+    },
+  ];
+
+  const menuBarisStiker = (dev: RegisteredDevice): MenuEntry[] => {
+    const dipilih = selectedStickerIds.includes(dev.id);
+    return [
+      { label: "Ubah desain di Studio", icon: <Edit className="h-3.5 w-3.5" />, onSelect: () => startEditSticker(dev, true) },
+      { label: dipilih ? "Batal pilih untuk PDF" : "Pilih untuk cetak PDF", icon: <Check className="h-3.5 w-3.5" />, onSelect: () => toggleStickerSelect(dev.id) },
+      { label: "Cetak PDF unit ini", icon: <QrCode className="h-3.5 w-3.5" />, onSelect: () => handleDownloadAllStickersPDF([dev.id]) },
+      "separator",
+      { label: "Hapus unit", icon: <Trash2 className="h-3.5 w-3.5" />, destructive: true, onSelect: () => handleDeleteDevice(dev.id) },
+    ];
+  };
+
+  const activePresetName = PRESET_COLORS.find(
+    (c) => c.bg.toLowerCase() === genBgColor.toLowerCase() && c.text.toLowerCase() === genTextColor.toLowerCase()
+  )?.name;
+
+  const ukuranStikerSaatIni =
+    genType === "stik_ps4"
+      ? UKURAN_STIKER_LABEL.stik_ps4
+      : genType === "stik_ps3"
+        ? UKURAN_STIKER_LABEL.stik_ps3
+        : UKURAN_STIKER_LABEL.square;
+
+  /** DOM Live Preview Stiker (ukuran & struktur html2canvas 100% dipertahankan; hanya pembungkus skalanya adaptif). */
+  const renderStickerPreviewElement = (untukInspector: boolean) => {
+    const scaleCls = untukInspector
+      ? genType === "stik_ps4"
+        ? "scale-[0.46]"
+        : genType === "stik_ps3"
+          ? "scale-[0.82]"
+          : "scale-[0.43]"
+      : genType === "stik_ps4"
+        ? "scale-[0.52] min-[400px]:scale-[0.60]"
+        : genType === "stik_ps3"
+          ? "scale-[0.78] min-[400px]:scale-[0.88]"
+          : "scale-[0.42] min-[400px]:scale-[0.48]";
+    const stageH = untukInspector
+      ? genType === "stik_ps4"
+        ? "h-[86px]"
+        : genType === "stik_ps3"
+          ? "h-[150px]"
+          : "h-[188px]"
+      : genType === "stik_ps4"
+        ? "h-[84px]"
+        : genType === "stik_ps3"
+          ? "h-[150px]"
+          : "h-[196px]";
+
+    return (
+      <div className={cx("relative flex w-full items-center justify-center overflow-hidden rounded-tile border border-dashed border-sep bg-surface-2/80 p-3", stageH)}>
+        <div className={cx(scaleCls, "origin-center shrink-0")}>
+          <div
+            ref={stickerPreviewRef}
+            className={`keep-case flex ${genType === "stik_ps4" || genType === "stik_ps3" ? "flex-row" : "flex-col"} items-center justify-between ${
+              genType === "stik_ps4" ? "p-2.5" : (genType === "stik_ps3" ? "p-3.5" : "p-6")
+            } relative select-none shadow-2xl`}
+            style={{
+              width: genType === "stik_ps4" ? "529px" : (genType === "stik_ps3" ? "265px" : "378px"),
+              height: genType === "stik_ps4" ? "76px" : (genType === "stik_ps3" ? "151px" : "378px"),
+              backgroundColor: genBgColor,
+              color: genTextColor,
+              fontFamily: "Inter, Roboto, sans-serif",
+              borderRadius: genType === "stik_ps4" ? "8px" : (genType === "stik_ps3" ? "12px" : "24px"),
+              boxSizing: "border-box",
+              textAlign: genType === "stik_ps4" || genType === "stik_ps3" ? "left" : "center",
+              border: genBgColor.toLowerCase() === "#ffffff" || genBgColor.toLowerCase() === "#fff"
+                ? "2px dashed #cbd5e1"
+                : "none"
+            }}
+          >
+            {genType === "stik_ps4" && (
+              <>
+                {/* Left side details */}
+                <div className="flex flex-col justify-center items-start h-full text-left gap-0.5">
+                  <h2 className="text-[12px] font-black tracking-wide leading-tight select-none uppercase">URBAN GAMING</h2>
+                  <p className="text-[8px] font-black tracking-widest opacity-85 uppercase select-none">STIK PS4</p>
+                  <div className="flex items-center gap-1.5 mt-0.5 select-none">
+                    {/* OM Badge */}
+                    <svg width="24" height="12" style={{ display: "inline-block" }}>
+                      <rect width="24" height="12" rx="3" fill="#000000" />
+                      <text
+                        x="12"
+                        y="9"
+                        textAnchor="middle"
+                        fontFamily="Inter, Roboto, sans-serif"
+                        fontWeight="900"
+                        fontSize="7"
+                        fill="#ffffff"
+                      >OM</text>
+                    </svg>
+                    {/* OP Badge */}
+                    <svg width="24" height="12" style={{ display: "inline-block" }}>
+                      <rect x="0.5" y="0.5" width="23" height="11" rx="2.5" fill="#ffffff" stroke="#000000" strokeWidth="0.75" />
+                      <text
+                        x="12"
+                        y="9"
+                        textAnchor="middle"
+                        fontFamily="Inter, Roboto, sans-serif"
+                        fontWeight="900"
+                        fontSize="7"
+                        fill="#000000"
+                      >OP</text>
+                    </svg>
+                  </div>
+                </div>
+
+                {/* Right side: Number and QR Code */}
+                <div className="flex items-center gap-3">
+                  <h1 className="text-[32px] font-black font-mono tracking-tighter select-none leading-none">
+                    {genNumber === "" ? "00" : String(genNumber).padStart(2, "0")}
+                  </h1>
+                  <div
+                    className={`p-1 bg-white rounded-lg shadow-inner flex items-center justify-center shrink-0 border ${
+                      genBgColor.toLowerCase() === "#ffffff" || genBgColor.toLowerCase() === "#fff"
+                        ? "border-zinc-200"
+                        : "border-white/20"
+                    }`}
+                  >
+                    <img
+                      src={qrUrl}
+                      alt="QR Code"
+                      className="w-11 h-11 object-contain select-none"
+                      crossOrigin="anonymous"
+                    />
+                  </div>
+                </div>
+              </>
+            )}
+
+            {genType === "stik_ps3" && (
+              <>
+                {/* Left side details */}
+                <div className="flex-1 flex flex-col justify-between items-start h-full text-left pr-3">
+                  <div className="flex flex-col items-start">
+                    <h2 className="text-[10px] font-black tracking-[0.2em] leading-tight select-none uppercase">URBAN GAMING</h2>
+                    <p className="text-[7px] font-black tracking-widest opacity-85 mt-0.5 uppercase select-none">STIK PS3</p>
+                  </div>
+
+                  <div className="flex flex-col items-start gap-1 mt-1">
+                    <div className="flex items-center gap-1 select-none my-0.5" style={{ display: "flex", flexDirection: "row", alignItems: "center" }}>
+                      <svg width="24" height="12" style={{ display: "inline-block", verticalAlign: "middle" }}>
+                        <rect width="24" height="12" rx="3" fill="#000000" />
+                        <text
+                          x="12"
+                          y="9"
+                          textAnchor="middle"
+                          fontFamily="Inter, Roboto, sans-serif"
+                          fontWeight="900"
+                          fontSize="7"
+                          fill="#ffffff"
+                        >OM</text>
+                      </svg>
+                      <svg width="24" height="12" style={{ display: "inline-block", verticalAlign: "middle" }}>
+                        <rect x="0.5" y="0.5" width="23" height="11" rx="2.5" fill="#ffffff" stroke="#000000" strokeWidth="0.75" />
+                        <text
+                          x="12"
+                          y="9"
+                          textAnchor="middle"
+                          fontFamily="Inter, Roboto, sans-serif"
+                          fontWeight="900"
+                          fontSize="7"
+                          fill="#000000"
+                        >OP</text>
+                      </svg>
+                    </div>
+                    <h1 className="text-3xl font-black font-mono tracking-tighter select-none leading-none">
+                      {genNumber === "" ? "00" : String(genNumber).padStart(2, "0")}
+                    </h1>
+                  </div>
+                </div>
+
+                {/* Right side: QR Code */}
+                <div
+                  className={`p-1.5 rounded-xl shadow-inner flex items-center justify-center shrink-0 border ${
+                    genBgColor.toLowerCase() === "#ffffff" || genBgColor.toLowerCase() === "#fff"
+                      ? "bg-white border-zinc-200"
+                      : "bg-white border-white/20"
+                  }`}
+                >
+                  <img
+                    src={qrUrl}
+                    alt="QR Code"
+                    className="w-16 h-16 object-contain select-none"
+                    crossOrigin="anonymous"
+                  />
+                </div>
+              </>
+            )}
+
+            {genType !== "stik_ps4" && genType !== "stik_ps3" && (
+              <>
+                <div className="flex flex-col items-center text-center">
+                  <h2 className="text-[16px] font-black tracking-[0.25em] leading-tight select-none uppercase">URBAN GAMING</h2>
+                  <p className="text-[10px] font-black tracking-widest opacity-85 mt-1.5 uppercase select-none">
+                    {genType === "tv" ? "TV MONITOR" : DEVICE_LABELS[genType]}
+                  </p>
+                </div>
+
+                <h1 className="text-7xl font-black font-mono tracking-tighter select-none leading-none my-4">
+                  {genNumber === "" ? "00" : String(genNumber).padStart(2, "0")}
+                </h1>
+
+                {/* QR Code */}
+                <div
+                  className={`p-2.5 rounded-2xl shadow-inner flex items-center justify-center shrink-0 border ${
+                    genBgColor.toLowerCase() === "#ffffff" || genBgColor.toLowerCase() === "#fff"
+                      ? "bg-white border-zinc-200"
+                      : "bg-white border-white/20"
+                  }`}
+                >
+                  <img
+                    src={qrUrl}
+                    alt="QR Code"
+                    className="w-24 h-24 object-contain select-none"
+                    crossOrigin="anonymous"
+                  />
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  /** Isi Studio Stiker (Apple macOS 27 Grouped Form + Apple Color Wells — dipakai di Inspector kanan & Bottom Sheet iOS). */
+  const renderStickerStudioForm = (untukInspector: boolean) => (
+    <form
+      ref={formStikerRef}
+      onSubmit={handleSaveSticker}
+      aria-label="Desain stiker unit"
+      className="flex flex-col gap-3.5"
+    >
+      {/* Live Preview Stage */}
+      {renderStickerPreviewElement(untukInspector)}
+
+      {/* Aksi Ekspor Cepat (monokrom) */}
+      <div className="grid grid-cols-2 gap-2">
+        <Button
+          type="button"
+          variant="gray"
+          size={untukInspector ? "sm" : "md"}
+          icon={<Download />}
+          onClick={handleDownloadSticker}
+          className="w-full"
+        >
+          Unduh PNG
+        </Button>
+        <Button
+          type="button"
+          variant="tinted"
+          size={untukInspector ? "sm" : "md"}
+          icon={<QrCode />}
+          disabled={isGeneratingPdf || (!editingStickerId && devices.length === 0)}
+          onClick={() =>
+            editingStickerId
+              ? handleDownloadAllStickersPDF([editingStickerId])
+              : handleDownloadAllStickersPDF()
+          }
+          className="w-full"
+        >
+          {editingStickerId ? "PDF unit" : "Semua PDF"}
+        </Button>
+      </div>
+
+      {/* Grouped Form ala Apple macOS 27 / iOS 27 Settings */}
+      <ListGroup className="rounded-tile">
+        <PickerRow<DeviceType>
+          title="Tipe alat"
+          value={genType}
+          onChange={(v) => {
+            setGenType(v);
+            if (v.startsWith("stik") && !genStikType) setGenStikType("OM");
+          }}
+          options={JENIS_ALAT.map((j) => ({ key: j.type, label: j.label, desc: DEVICE_LABELS[j.type] }))}
+        />
+
+        {/* Nomor unit: Stepper + input angka langsung */}
+        <div className="flex min-h-[52px] items-center justify-between gap-3 border-b border-sep px-4 py-2.5 desk:min-h-[40px] desk:py-1.5">
+          <label htmlFor="stiker-nomor-unit" className="text-callout font-medium text-label">
+            Nomor unit
+          </label>
+          <div className="flex items-center gap-2">
+            <input
+              id="stiker-nomor-unit"
+              type="text"
+              inputMode="numeric"
+              autoCorrect="off"
+              spellCheck={false}
+              aria-label="Nomor unit stiker"
+              value={genNumber === "" ? "" : String(genNumber)}
+              onChange={(e) => {
+                const raw = e.target.value.replace(/\D/g, "");
+                if (raw === "") {
+                  setGenNumber("");
+                } else {
+                  const parsed = Math.min(999, Math.max(1, parseInt(raw, 10)));
+                  setGenNumber(parsed);
+                }
+              }}
+              className="w-12 rounded-md bg-fill px-2 py-1 text-center font-mono text-[16px] font-semibold tabular-nums text-label ring-1 ring-inset ring-edge/70 focus:bg-surface focus:outline-none focus:ring-2 focus:ring-tint desk:text-callout"
+            />
+            <Stepper
+              size="sm"
+              hideValue
+              value={genNumber === "" ? 1 : genNumber}
+              min={1}
+              max={999}
+              onChange={(n) => setGenNumber(n)}
+              ariaLabel="nomor unit"
+            />
+          </div>
+        </div>
+
+        {/* Kategori Stik (khusus Stik PS3 / PS4) */}
+        {genType.startsWith("stik") && (
+          <div className="flex min-h-[52px] items-center justify-between gap-3 border-b border-sep px-4 py-2.5 desk:min-h-[40px] desk:py-1.5">
+            <span className="text-callout font-medium text-label">Kategori stik</span>
+            <div className="inline-flex rounded-full bg-fill p-0.5 ring-1 ring-inset ring-edge/60 desk:rounded-lg">
+              {(["OM", "OP"] as const).map((kat) => {
+                const aktif = (genStikType || "OM") === kat;
+                return (
+                  <button
+                    key={kat}
+                    type="button"
+                    aria-pressed={aktif}
+                    onClick={() => setGenStikType(kat)}
+                    title={kat === "OM" ? "Original Mesin (OM)" : "Original Pabrik (OP)"}
+                    className={cx(
+                      "hit-44 rounded-full px-3 py-1 text-caption font-semibold transition-colors desk:rounded-md desk:px-2.5 desk:py-0.5",
+                      aktif
+                        ? kat === "OM"
+                          ? "bg-tint/15 text-tint ring-1 ring-inset ring-tint/40"
+                          : "bg-positive/15 text-positive ring-1 ring-inset ring-positive/40"
+                        : "text-label-2 hover:text-label"
+                    )}
+                  >
+                    {kat}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Preset warna — Apple Circular Color Wells */}
+        <div className="flex min-h-[54px] flex-wrap items-center justify-between gap-2 border-b border-sep px-4 py-2.5 desk:min-h-[44px] desk:py-2">
+          <div className="min-w-0">
+            <span className="block text-callout font-medium text-label">Preset warna</span>
+            {activePresetName && (
+              <span className="block text-caption2 text-label-3">{activePresetName}</span>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2 desk:gap-1.5" role="group" aria-label="Preset warna stiker">
+            {PRESET_COLORS.map((color) => {
+              const isSelected =
+                genBgColor.toLowerCase() === color.bg.toLowerCase() &&
+                genTextColor.toLowerCase() === color.text.toLowerCase();
+              return (
+                <button
+                  key={color.name}
+                  type="button"
+                  aria-label={`Preset ${color.name}`}
+                  aria-pressed={isSelected}
+                  title={color.name}
+                  onClick={() => {
+                    setGenBgColor(color.bg);
+                    setGenTextColor(color.text);
+                  }}
+                  className={cx(
+                    "hit-44 relative h-6 w-6 shrink-0 rounded-full transition-transform active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tint desk:h-5 desk:w-5",
+                    isSelected
+                      ? "ring-2 ring-tint ring-offset-2 ring-offset-surface"
+                      : "ring-1 ring-inset ring-black/20 dark:ring-white/30 hover:scale-110"
+                  )}
+                  style={{ backgroundColor: color.bg }}
+                />
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Warna latar custom */}
+        <div className="flex min-h-[52px] items-center justify-between gap-3 border-b border-sep px-4 py-2.5 desk:min-h-[40px] desk:py-1.5">
+          <label htmlFor="stiker-bg-hex" className="text-callout font-medium text-label">
+            Warna latar
+          </label>
+          <div className="flex items-center gap-1.5 rounded-control bg-fill p-1 pr-2 ring-1 ring-inset ring-edge/60">
+            <input
+              type="color"
+              aria-label="Pilih warna latar stiker"
+              value={/^#[0-9a-fA-F]{6}$/.test(genBgColor) ? genBgColor : "#1e1b4b"}
+              onChange={(e) => setGenBgColor(e.target.value)}
+              className="h-6 w-7 shrink-0 cursor-pointer rounded bg-transparent p-0 border-0"
+            />
+            <input
+              id="stiker-bg-hex"
+              type="text"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              aria-label="Kode hex warna latar"
+              value={genBgColor.toUpperCase()}
+              onChange={(e) => setGenBgColor(e.target.value)}
+              className="w-[74px] bg-transparent font-mono text-[16px] font-medium text-label focus:outline-none desk:text-caption"
+            />
+          </div>
+        </div>
+
+        {/* Warna teks custom */}
+        <div className="flex min-h-[52px] items-center justify-between gap-3 px-4 py-2.5 desk:min-h-[40px] desk:py-1.5">
+          <label htmlFor="stiker-text-hex" className="text-callout font-medium text-label">
+            Warna teks
+          </label>
+          <div className="flex items-center gap-1.5 rounded-control bg-fill p-1 pr-2 ring-1 ring-inset ring-edge/60">
+            <input
+              type="color"
+              aria-label="Pilih warna teks stiker"
+              value={/^#[0-9a-fA-F]{6}$/.test(genTextColor) ? genTextColor : "#ffffff"}
+              onChange={(e) => setGenTextColor(e.target.value)}
+              className="h-6 w-7 shrink-0 cursor-pointer rounded bg-transparent p-0 border-0"
+            />
+            <input
+              id="stiker-text-hex"
+              type="text"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              aria-label="Kode hex warna teks"
+              value={genTextColor.toUpperCase()}
+              onChange={(e) => setGenTextColor(e.target.value)}
+              className="w-[74px] bg-transparent font-mono text-[16px] font-medium text-label focus:outline-none desk:text-caption"
+            />
+          </div>
+        </div>
+      </ListGroup>
+
+      {/* Tombol Aksi Utama (WAJIB monokrom hitam/putih — Button variant="filled") */}
+      <div className="flex items-center gap-2 pt-0.5">
+        {editingStickerId ? (
+          <Button
+            type="button"
+            variant="destructive"
+            size={untukInspector ? "md" : "lg"}
+            icon={<Trash2 />}
+            onClick={() => handleDeleteDevice(editingStickerId)}
+          >
+            Hapus
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            variant="gray"
+            size={untukInspector ? "md" : "lg"}
+            onClick={() => {
+              setGenBgColor("#1e1b4b");
+              setGenTextColor("#ffffff");
+              setGenNumber(devices.length + 1);
+            }}
+          >
+            Reset
+          </Button>
+        )}
+        <Button
+          type="submit"
+          variant="filled"
+          size={untukInspector ? "md" : "lg"}
+          icon={<Save />}
+          title={mac ? "Simpan stiker ke database (⌘S)" : "Simpan stiker ke database"}
+          className="flex-1"
+        >
+          Simpan stiker
+        </Button>
+      </div>
+
+      <Footnote className="px-1">
+        Ukuran cetak PDF ({ukuranStikerSaatIni}): Stik PS4 4,5×0,65 cm · Stik PS3 2,25×1,28 cm · Konsol/TV/Playbox 3,2×3,2 cm.
+      </Footnote>
+    </form>
+  );
 
   return (
     <>
-      <Card
-        title={hal === "stiker" ? "Stiker unit" : "Monitoring kondisi alat"}
-        subtitle={
-          hal === "stiker"
-            ? `${devices.length} unit terdaftar`
-            : totalAlat ? `${totalBaik} baik · ${totalRusak} rusak · ${totalAlat} alat` : "Kapasitas alat belum diatur"
-        }
-        icon={hal === "stiker" ? <Sparkles /> : <QrCode />}
-        iconColor={hal === "stiker" ? "indigo" : "teal"}
-      >
-        <div className="flex flex-col gap-4">
-          {/* Kondisi alat (semua akun) — padat untuk mobile */}
-          {hal === "kondisi" && (
-            <div className="flex w-full flex-col gap-3">
-              {/* Aksi scan: kamera / foto QR */}
-              <div className="grid grid-cols-2 gap-2 desk:flex">
-                <Button type="button" variant="filled" size="md" block icon={<Camera />} onClick={startScanning}>
+      {/* ═══════════════════ HALAMAN 1: KONDISI ALAT ═══════════════════ */}
+      {hal === "kondisi" && (
+        <div className="flex w-full flex-col gap-3.5">
+          {/* Toolbar & Ringkasan Kondisi */}
+          {mac ? (
+            <search aria-label="Filter dan aksi kondisi alat" className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <SubTabs<"semua" | "baik" | "rusak">
+                  size="sm"
+                  ariaLabel="Filter status kondisi alat"
+                  value={kondisiFilter}
+                  onChange={setKondisiFilter}
+                  options={[
+                    { key: "semua", label: "Semua", count: totalAlat },
+                    { key: "baik", label: "Baik", count: totalBaik, tone: "text-positive" },
+                    { key: "rusak", label: "Rusak", count: totalRusak, tone: "text-negative" },
+                  ]}
+                />
+                <SearchField
+                  inputId="cari-kondisi"
+                  value={kondisiSearch}
+                  onChange={setKondisiSearch}
+                  placeholder="Cari unit / keterangan…"
+                  className="w-52"
+                />
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Button type="button" variant="filled" size="sm" icon={<Camera />} onClick={startScanning} title="Pindai QR alat lewat kamera">
                   Scan QR
                 </Button>
-                <label className={kelasTombol("gray", "md")}>
+                <label className={kelasTombol("gray", "sm")} title="Unggah foto QR dari komputer">
                   <Upload className="text-label-2" aria-hidden />
                   Unggah foto
                   <input type="file" accept="image/*" onChange={handleUploadScanFile} className="hidden" />
                 </label>
-              </div>
-
-              <div className="flex items-center justify-between gap-2 px-0.5">
-                <Eyebrow>Kondisi per alat</Eyebrow>
                 {isOwner && (
-                  <Button type="button" variant="tinted" size="sm" onClick={() => setIsEditingMaster(true)}>
+                  <Button type="button" variant="tinted" size="sm" icon={<SlidersHorizontal />} onClick={() => setIsEditingMaster(true)}>
                     Atur kapasitas
                   </Button>
                 )}
               </div>
+            </search>
+          ) : (
+            <Card
+              title="Monitoring kondisi alat"
+              subtitle={totalAlat ? `${totalBaik} baik · ${totalRusak} rusak · ${totalAlat} alat` : "Kapasitas alat belum diatur"}
+              icon={<QrCode />}
+              iconColor="teal"
+              accessory={
+                isOwner ? (
+                  <Button type="button" variant="tinted" size="sm" onClick={() => setIsEditingMaster(true)}>
+                    Atur kapasitas
+                  </Button>
+                ) : undefined
+              }
+            >
+              <div className="flex flex-col gap-3">
+                {/* Bar kesiapan ringkas di HP */}
+                {totalAlat > 0 && (
+                  <div className={cx(tile, "p-3")}>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-subhead font-bold tabular-nums text-label">{persenSiap}% siap pakai</span>
+                      <span className="text-caption font-medium tabular-nums text-label-2">
+                        <b className="text-positive">{totalBaik}</b> baik ·{" "}
+                        <b className={totalRusak ? "text-negative" : "text-label-2"}>{totalRusak}</b> rusak
+                      </span>
+                    </div>
+                    <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-negative/25" role="progressbar" aria-valuenow={persenSiap} aria-valuemin={0} aria-valuemax={100} aria-label="Persentase alat siap pakai">
+                      <div className="h-full rounded-full bg-positive transition-[width] duration-300" style={{ width: `${persenSiap}%` }} />
+                    </div>
+                  </div>
+                )}
 
-              {totalAlat === 0 ? (
-                <div className={cx(tile, "px-4 py-5 text-center text-footnote text-label-2")}>
-                  {isOwner ? "Ketuk Atur kapasitas untuk mengisi jumlah alat." : "Kapasitas alat belum diatur owner."}
+                {/* Aksi scan kamera / unggah foto (tombol utama hitam/putih) */}
+                <div className="grid grid-cols-2 gap-2">
+                  <Button type="button" variant="filled" size="md" block icon={<Camera />} onClick={startScanning}>
+                    Scan QR
+                  </Button>
+                  <label className={kelasTombol("gray", "md")}>
+                    <Upload className="text-label-2" aria-hidden />
+                    Unggah foto
+                    <input type="file" accept="image/*" onChange={handleUploadScanFile} className="hidden" />
+                  </label>
                 </div>
-              ) : (
-                <div className="grid gap-2 md:grid-cols-2 lg:grid-cols-3">
-                  {statsJenis.filter((j) => j.stats.total > 0).map(({ type, label, color, stats }) => (
-                    <section key={type} className={cx(tile, "min-w-0 p-3")} aria-label={`${label}: ${stats.baik} baik, ${stats.rusak} rusak`}>
-                      <div className="flex items-center gap-2.5">
-                        <IconBadge color={color} size="sm">{ikonAlat(type)}</IconBadge>
-                        <h3 className="min-w-0 flex-1 truncate text-subhead font-semibold text-label">{label}</h3>
-                        <span className="shrink-0 text-caption font-medium tabular-nums text-label-2">
-                          <b className="font-semibold text-positive">{stats.baik}</b> baik ·{" "}
-                          <b className={cx("font-semibold", stats.rusak ? "text-negative" : "text-label-2")}>{stats.rusak}</b> rusak
-                        </span>
-                      </div>
-                      <div className="mt-2.5 grid grid-cols-[repeat(auto-fill,minmax(44px,1fr))] gap-1.5">
-                        {Array.from({ length: stats.total }, (_, index) => {
-                          const badgeNum = index + 1;
-                          const deviceId = `${type}_${String(badgeNum).padStart(2, "0")}`;
-                          const registered = perNomor.get(`${type}#${badgeNum}`);
-                          const gaya = !registered
-                            ? "border border-dashed border-sep text-label-3"
-                            : registered.status === "rusak"
-                              ? "bg-negative/10 text-negative ring-1 ring-inset ring-negative/30"
-                              : "bg-positive/10 text-positive ring-1 ring-inset ring-positive/25";
-                          return (
-                            <button
-                              type="button"
-                              key={deviceId}
-                              onClick={() => handleScannedId(deviceId)}
-                              className={cx(
-                                "flex hit-44 h-10 min-w-0 flex-col items-center justify-center rounded-control font-mono text-footnote font-semibold leading-none tabular-nums transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tint",
-                                gaya
-                              )}
-                              title={registered?.status === "rusak" ? `Rusak: ${registered.keterangan}` : registered ? "Kondisi normal" : "Belum didata"}
-                              aria-label={`${label} nomor ${badgeNum}: ${registered ? (registered.status === "rusak" ? "rusak" : "baik") : "belum didata"}`}
-                            >
-                              {String(badgeNum).padStart(2, "0")}
-                              {registered?.stikType && <span className="mt-0.5 text-caption2 font-semibold leading-none opacity-80">{registered.stikType}</span>}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </section>
-                  ))}
+
+                {/* Filter status & cari */}
+                <search aria-label="Filter dan cari kondisi alat" className="flex flex-col gap-2">
+                  <SubTabs<"semua" | "baik" | "rusak">
+                    size="sm"
+                    ariaLabel="Filter status kondisi alat"
+                    value={kondisiFilter}
+                    onChange={setKondisiFilter}
+                    options={[
+                      { key: "semua", label: "Semua", count: totalAlat },
+                      { key: "baik", label: "Baik", count: totalBaik, tone: "text-positive" },
+                      { key: "rusak", label: "Rusak", count: totalRusak, tone: "text-negative" },
+                    ]}
+                  />
+                  <SearchField
+                    inputId="cari-kondisi"
+                    value={kondisiSearch}
+                    onChange={setKondisiSearch}
+                    placeholder="Cari nomor alat atau kerusakan…"
+                  />
+                </search>
+              </div>
+            </Card>
+          )}
+
+          {/* Grid Kondisi 2-Tier (Nol ruang kosong vertikal pada Konsol & Layar!) */}
+          {totalAlat === 0 ? (
+            <EmptyState icon={<QrCode />} title="Kapasitas alat belum diatur">
+              <p>{isOwner ? "Atur kapasitas terlebih dahulu untuk memantau kondisi tiap unit." : "Kapasitas alat belum diatur owner."}</p>
+              {isOwner && (
+                <div className="mt-3 flex justify-center">
+                  <Button type="button" variant="filled" size="md" onClick={() => setIsEditingMaster(true)}>
+                    Atur kapasitas
+                  </Button>
+                </div>
+              )}
+            </EmptyState>
+          ) : activeJenisDenganSlot.length === 0 ? (
+            <EmptyState icon={<QrCode />} title="Tidak ada unit yang cocok">
+              <p>Coba ubah filter status atau kata kunci pencarian.</p>
+              <div className="mt-3 flex justify-center">
+                <Button
+                  type="button"
+                  variant="gray"
+                  size="sm"
+                  onClick={() => {
+                    setKondisiFilter("semua");
+                    setKondisiSearch("");
+                  }}
+                >
+                  Reset filter
+                </Button>
+              </div>
+            </EmptyState>
+          ) : (
+            <div className="flex flex-col gap-3.5">
+              {/* Tier 1: Konsol & Layar (tinggi pas isi — 2 col HP, 4 col Mac) */}
+              {tierKonsolLayar.length > 0 && (
+                <div className="flex flex-col gap-2">
+                  <Eyebrow>Konsol & layar</Eyebrow>
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4 items-start">
+                    {tierKonsolLayar.map((item) => renderKondisiCard(item, false))}
+                  </div>
                 </div>
               )}
 
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-0.5 text-caption text-label-2" aria-hidden>
-                <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-positive/25 ring-1 ring-inset ring-positive/40" />Baik</span>
-                <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-negative/20 ring-1 ring-inset ring-negative/40" />Rusak</span>
-                <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm border border-dashed border-label-3" />Belum didata</span>
-                <span className="text-label-3">Ketuk nomor untuk ubah kondisi.</span>
-              </div>
+              {/* Tier 2: Stik Kontroler (2 kolom seimbang di Desktop, 1 kolom lega di HP) */}
+              {tierStik.length > 0 && (
+                <div className="flex flex-col gap-2">
+                  <Eyebrow>Stik kontroler</Eyebrow>
+                  <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-2 items-start">
+                    {tierStik.map((item) => renderKondisiCard(item, true))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
-          {/* Stiker (owner): buat / ubah stiker, lalu daftar unit terdaftar di bawahnya */}
-          {hal === "stiker" && (
-            <div className="flex w-full flex-col gap-6 lg:flex-row animate-in fade-in duration-300">
-              {/* Generator Configuration Panel */}
-              <div className="flex flex-col gap-5 lg:w-1/2">
-                <form ref={formStikerRef} onSubmit={handleSaveSticker} className="flex scroll-mt-[calc(var(--app-header-height,148px)+16px)] flex-col gap-4 rounded-tile apple-tile p-4 ring-1 ring-edge sm:p-5">
-                  <div className="mb-1 flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <Sparkles className="h-4 w-4 text-tint" />
-                      <Eyebrow>Desain stiker unit</Eyebrow>
+          {/* Legenda Kondisi (detail kotak persegi membulat & putus-putus dipertahankan persis) */}
+          {legendaKondisi}
+
+          {/* Inspector Kanan Bawaan macOS (otomatis tersembunyi saat unit diklik & Sheet inspector terbuka) */}
+          {mac && (
+            <InspectorIsi bawaan>
+              <div className="flex flex-col gap-4 p-4">
+                <div className="flex flex-col gap-2">
+                  <Eyebrow>Ringkasan kondisi</Eyebrow>
+                  <div className={cx(tile, "p-3.5")}>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-title3 font-bold tabular-nums text-label">{persenSiap}% siap pakai</span>
+                      <Pill tone={totalRusak === 0 ? "positive" : "neutral"}>
+                        {totalBaik} / {totalAlat}
+                      </Pill>
                     </div>
-                    {editingStickerId && (
-                      <span className="flex items-center gap-1">
-                        <Pill tone="tint">Ubah {editingStickerId}</Pill>
-                        <Button type="button" variant="plain" size="sm" onClick={() => setEditingStickerId(null)}>
-                          Batal
-                        </Button>
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Device Type */}
-                  <div className="flex flex-col gap-1.5 text-left">
-                    <label className="text-footnote font-medium text-label-2">Tipe device</label>
-                    <PilihField<DeviceType>
-                      label="Tipe device"
-                      placeholder="Pilih tipe"
-                      value={genType}
-                      onChange={(v) => {
-                        setGenType(v);
-                        setEditingStickerId(null);
-                      }}
-                      options={(Object.keys(DEVICE_LABELS) as DeviceType[]).map((type) => ({ key: type, label: DEVICE_LABELS[type] }))}
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    {/* Number */}
-                    <div className="flex flex-col gap-1.5 text-left">
-                      <label className="text-footnote font-medium text-label-2">Nomor unit</label>
-                      <input
-                        type="number"
-                        inputMode="numeric"
-                        min="1"
-                        value={genNumber}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          if (val === "") {
-                            setGenNumber("");
-                          } else {
-                            const parsed = parseInt(val);
-                            setGenNumber(isNaN(parsed) ? 1 : parsed);
-                          }
-                          setEditingStickerId(null);
-                        }}
-                        className="min-h-[44px] rounded-control bg-surface px-3.5 py-2 font-mono text-[16px] sm:text-callout font-semibold tabular-nums text-label ring-1 ring-edge focus:outline-none focus:ring-2 focus:ring-tint"
-                      />
-                    </div>
-
-                    {genType.startsWith("stik") && (
-                      <div className="flex flex-col gap-1.5 text-left">
-                        <label className="text-footnote font-medium text-label-2">Kategori stik</label>
-                        <PilihField<"OP" | "OM">
-                          label="Kategori stik"
-                          placeholder="Pilih kategori"
-                          value={genStikType}
-                          onChange={(v) => {
-                            setGenStikType(v);
-                            setEditingStickerId(null);
-                          }}
-                          options={[
-                            { key: "OM", label: "Original Mesin (OM)" },
-                            { key: "OP", label: "Original Pabrik (OP)" },
-                          ]}
-                        />
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Preset Colors */}
-                  <div className="mt-1 flex flex-col gap-2 text-left">
-                    <label className="text-footnote font-medium text-label-2">Preset warna stiker</label>
-                    <div className="grid grid-cols-3 gap-2">
-                      {PRESET_COLORS.map((color, idx) => {
-                        const isSelected = genBgColor === color.bg && genTextColor === color.text;
-                        return (
-                          <button
-                            key={idx}
-                            type="button"
-                            onClick={() => {
-                              setGenBgColor(color.bg);
-                              setGenTextColor(color.text);
-                              setEditingStickerId(null);
-                            }}
-                            className={`flex min-h-[40px] items-center justify-center rounded-control px-2 text-caption font-semibold transition-transform active:scale-95 ${
-                              isSelected ? "ring-2 ring-tint ring-offset-2 ring-offset-surface-2" : "ring-1 ring-edge"
-                            }`}
-                            style={{ backgroundColor: color.bg, color: color.text }}
-                          >
-                            {color.name}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Custom Colors */}
-                  <div className="mt-1 grid grid-cols-2 gap-3">
-                    <div className="flex flex-col gap-1.5 text-left">
-                      <label className="text-footnote font-medium text-label-2">Warna latar</label>
-                      <div className="flex gap-2">
-                        <input
-                          type="color"
-                          value={genBgColor}
-                          onChange={(e) => {
-                            setGenBgColor(e.target.value);
-                            setEditingStickerId(null);
-                          }}
-                          className="h-11 w-11 shrink-0 cursor-pointer rounded-control bg-surface p-0.5 ring-1 ring-edge"
-                        />
-                        <input
-                          type="text"
-                          value={genBgColor.toUpperCase()}
-                          onChange={(e) => {
-                            setGenBgColor(e.target.value);
-                            setEditingStickerId(null);
-                          }}
-                          className="w-full min-h-[44px] rounded-control bg-surface px-3 font-mono text-[16px] sm:text-callout font-medium text-label ring-1 ring-edge focus:outline-none focus:ring-2 focus:ring-tint"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="flex flex-col gap-1.5 text-left">
-                      <label className="text-footnote font-medium text-label-2">Warna teks</label>
-                      <div className="flex gap-2">
-                        <input
-                          type="color"
-                          value={genTextColor}
-                          onChange={(e) => {
-                            setGenTextColor(e.target.value);
-                            setEditingStickerId(null);
-                          }}
-                          className="h-11 w-11 shrink-0 cursor-pointer rounded-control bg-surface p-0.5 ring-1 ring-edge"
-                        />
-                        <input
-                          type="text"
-                          value={genTextColor.toUpperCase()}
-                          onChange={(e) => {
-                            setGenTextColor(e.target.value);
-                            setEditingStickerId(null);
-                          }}
-                          className="w-full min-h-[44px] rounded-control bg-surface px-3 font-mono text-[16px] sm:text-callout font-medium text-label ring-1 ring-edge focus:outline-none focus:ring-2 focus:ring-tint"
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="mt-3 flex gap-2.5">
-                    {editingStickerId && (
-                      <Button
-                        type="button"
-                        variant="gray"
-                        size="lg"
-                        onClick={() => {
-                          setEditingStickerId(null);
-                          setGenNumber(devices.length + 1);
-                        }}
-                      >
-                        Reset
-                      </Button>
-                    )}
-                    <Button
-                      type="submit"
-                      variant="filled"
-                      size="lg"
-                      icon={<Save />}
-                      className="flex-1"
+                    <div
+                      className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-negative/25"
+                      role="progressbar"
+                      aria-valuenow={persenSiap}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-label="Persentase alat siap pakai"
                     >
-                      Simpan stiker ke database
-                    </Button>
+                      <div className="h-full rounded-full bg-positive transition-[width] duration-300" style={{ width: `${persenSiap}%` }} />
+                    </div>
+                    <p className="mt-2 text-caption tabular-nums text-label-2">
+                      {totalBaik} baik · {totalRusak} rusak{totalBelumDidata > 0 ? ` · ${totalBelumDidata} belum didata` : ""}
+                    </p>
                   </div>
-                </form>
-              </div>
-
-              {/* Preview & Download Panel */}
-              <div className="flex flex-col items-center justify-center rounded-tile apple-tile p-5 ring-1 ring-edge lg:w-1/2 sm:p-6">
-                <div className="mb-5 flex items-center gap-1.5">
-                  <Eye className="h-3.5 w-3.5 text-tint" />
-                  <Eyebrow>Preview desain stiker</Eyebrow>
                 </div>
 
-                {/* Sticker Elements Container */}
-                <div className="relative flex min-h-[180px] w-full max-w-[420px] items-center justify-center overflow-hidden rounded-card border-2 border-dashed border-sep bg-surface p-3 sm:min-h-[260px] sm:p-4">
-                  <div className={`${
-                    genType === "stik_ps4" 
-                      ? "scale-[0.55] min-[400px]:scale-[0.65] sm:scale-[0.75]" 
-                      : (genType === "stik_ps3" ? "scale-[0.75] min-[400px]:scale-[0.85] sm:scale-100" : "scale-[0.75] min-[400px]:scale-[0.85] sm:scale-100")
-                  } origin-center shrink-0 my-[-25px] sm:my-0`}>
-                    <div
-                      ref={stickerPreviewRef}
-                      className={`keep-case flex ${genType === "stik_ps4" || genType === "stik_ps3" ? "flex-row" : "flex-col"} items-center justify-between ${
-                        genType === "stik_ps4" ? "p-2.5" : (genType === "stik_ps3" ? "p-3.5" : "p-6")
-                      } relative select-none shadow-2xl`}
-                      style={{
-                        width: genType === "stik_ps4" ? "529px" : (genType === "stik_ps3" ? "265px" : "378px"),
-                        height: genType === "stik_ps4" ? "76px" : (genType === "stik_ps3" ? "151px" : "378px"),
-                        backgroundColor: genBgColor,
-                        color: genTextColor,
-                        fontFamily: "Inter, Roboto, sans-serif",
-                        borderRadius: genType === "stik_ps4" ? "8px" : (genType === "stik_ps3" ? "12px" : "24px"),
-                        boxSizing: "border-box",
-                        textAlign: genType === "stik_ps4" || genType === "stik_ps3" ? "left" : "center",
-                        border: genBgColor.toLowerCase() === "#ffffff" || genBgColor.toLowerCase() === "#fff"
-                          ? "2px dashed #cbd5e1"
-                          : "none"
-                      }}
-                    >
-                      {genType === "stik_ps4" && (
-                        <>
-                          {/* Left side details */}
-                          <div className="flex flex-col justify-center items-start h-full text-left gap-0.5">
-                            <h2 className="text-[12px] font-black tracking-wide leading-tight select-none uppercase">URBAN GAMING</h2>
-                            <p className="text-[8px] font-black tracking-widest opacity-85 uppercase select-none">STIK PS4</p>
-                            <div className="flex items-center gap-1.5 mt-0.5 select-none">
-                              {/* OM Badge */}
-                              <svg width="24" height="12" style={{ display: "inline-block" }}>
-                                <rect width="24" height="12" rx="3" fill="#000000" />
-                                <text 
-                                  x="12" 
-                                  y="9" 
-                                  textAnchor="middle" 
-                                  fontFamily="Inter, Roboto, sans-serif" 
-                                  fontWeight="900" 
-                                  fontSize="7" 
-                                  fill="#ffffff"
-                                >OM</text>
-                              </svg>
-                              {/* OP Badge */}
-                              <svg width="24" height="12" style={{ display: "inline-block" }}>
-                                <rect x="0.5" y="0.5" width="23" height="11" rx="2.5" fill="#ffffff" stroke="#000000" strokeWidth="0.75" />
-                                <text 
-                                  x="12" 
-                                  y="9" 
-                                  textAnchor="middle" 
-                                  fontFamily="Inter, Roboto, sans-serif" 
-                                  fontWeight="900" 
-                                  fontSize="7" 
-                                  fill="#000000"
-                                >OP</text>
-                              </svg>
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <Eyebrow>Perlu perhatian</Eyebrow>
+                    <Pill tone={rusakDevices.length > 0 ? "negative" : "positive"}>
+                      {rusakDevices.length} rusak
+                    </Pill>
+                  </div>
+                  {rusakDevices.length > 0 ? (
+                    <ListGroup className="rounded-tile">
+                      {rusakDevices.map((r) => (
+                        <button
+                          key={r.deviceId}
+                          type="button"
+                          onClick={() => handleScannedId(r.deviceId)}
+                          className="group/row flex w-full items-center justify-between gap-2 border-b border-sep px-3.5 py-2.5 text-left transition-colors last:border-b-0 hover:bg-fill/60 focus-visible:bg-fill focus-visible:outline-none"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <span className="truncate text-callout font-semibold text-label">
+                                {r.label} #{String(r.number).padStart(2, "0")}
+                              </span>
+                              {r.stikType && (
+                                <span className="shrink-0 font-mono text-caption2 font-semibold text-label-3">
+                                  ({r.stikType})
+                                </span>
+                              )}
                             </div>
-                          </div>
-
-                          {/* Right side: Number and QR Code */}
-                          <div className="flex items-center gap-3">
-                            <h1 className="text-[32px] font-black font-mono tracking-tighter select-none leading-none">
-                              {genNumber === "" ? "00" : String(genNumber).padStart(2, "0")}
-                            </h1>
-                            <div
-                              className={`p-1 bg-white rounded-lg shadow-inner flex items-center justify-center shrink-0 border ${
-                                genBgColor.toLowerCase() === "#ffffff" || genBgColor.toLowerCase() === "#fff"
-                                  ? "border-zinc-200"
-                                  : "border-white/20"
-                              }`}
-                            >
-                              <img
-                                src={qrUrl}
-                                alt="QR Code"
-                                className="w-11 h-11 object-contain select-none"
-                                crossOrigin="anonymous"
-                              />
-                            </div>
-                          </div>
-                        </>
-                      )}
-
-                      {genType === "stik_ps3" && (
-                        <>
-                          {/* Left side details */}
-                          <div className="flex-1 flex flex-col justify-between items-start h-full text-left pr-3">
-                            <div className="flex flex-col items-start">
-                              <h2 className="text-[10px] font-black tracking-[0.2em] leading-tight select-none uppercase">URBAN GAMING</h2>
-                              <p className="text-[7px] font-black tracking-widest opacity-85 mt-0.5 uppercase select-none">STIK PS3</p>
-                            </div>
-
-                            <div className="flex flex-col items-start gap-1 mt-1">
-                              <div className="flex items-center gap-1 select-none my-0.5" style={{ display: "flex", flexDirection: "row", alignItems: "center" }}>
-                                <svg width="24" height="12" style={{ display: "inline-block", verticalAlign: "middle" }}>
-                                  <rect width="24" height="12" rx="3" fill="#000000" />
-                                  <text 
-                                    x="12" 
-                                    y="9" 
-                                    textAnchor="middle" 
-                                    fontFamily="Inter, Roboto, sans-serif" 
-                                    fontWeight="900" 
-                                    fontSize="7" 
-                                    fill="#ffffff"
-                                  >OM</text>
-                                </svg>
-                                <svg width="24" height="12" style={{ display: "inline-block", verticalAlign: "middle" }}>
-                                  <rect x="0.5" y="0.5" width="23" height="11" rx="2.5" fill="#ffffff" stroke="#000000" strokeWidth="0.75" />
-                                  <text 
-                                    x="12" 
-                                    y="9" 
-                                    textAnchor="middle" 
-                                    fontFamily="Inter, Roboto, sans-serif" 
-                                    fontWeight="900" 
-                                    fontSize="7" 
-                                    fill="#000000"
-                                  >OP</text>
-                                </svg>
-                              </div>
-                              <h1 className="text-3xl font-black font-mono tracking-tighter select-none leading-none">
-                                {genNumber === "" ? "00" : String(genNumber).padStart(2, "0")}
-                              </h1>
-                            </div>
-                          </div>
-
-                          {/* Right side: QR Code */}
-                          <div
-                            className={`p-1.5 rounded-xl shadow-inner flex items-center justify-center shrink-0 border ${
-                              genBgColor.toLowerCase() === "#ffffff" || genBgColor.toLowerCase() === "#fff"
-                                ? "bg-white border-zinc-200"
-                                : "bg-white border-white/20"
-                            }`}
-                          >
-                            <img
-                              src={qrUrl}
-                              alt="QR Code"
-                              className="w-16 h-16 object-contain select-none"
-                              crossOrigin="anonymous"
-                            />
-                          </div>
-                        </>
-                      )}
-
-                      {genType !== "stik_ps4" && genType !== "stik_ps3" && (
-                        <>
-                          <div className="flex flex-col items-center text-center">
-                            <h2 className="text-[16px] font-black tracking-[0.25em] leading-tight select-none uppercase">URBAN GAMING</h2>
-                            <p className="text-[10px] font-black tracking-widest opacity-85 mt-1.5 uppercase select-none">
-                              {genType === "tv" ? "TV MONITOR" : DEVICE_LABELS[genType]}
+                            <p className="mt-0.5 truncate text-caption text-label-2" title={r.keterangan}>
+                              {r.keterangan}
                             </p>
                           </div>
-
-                          <h1 className="text-7xl font-black font-mono tracking-tighter select-none leading-none my-4">
-                            {genNumber === "" ? "00" : String(genNumber).padStart(2, "0")}
-                          </h1>
-
-                          {/* QR Code */}
-                          <div
-                            className={`p-2.5 rounded-2xl shadow-inner flex items-center justify-center shrink-0 border ${
-                              genBgColor.toLowerCase() === "#ffffff" || genBgColor.toLowerCase() === "#fff"
-                                ? "bg-white border-zinc-200"
-                                : "bg-white border-white/20"
-                            }`}
-                          >
-                            <img
-                              src={qrUrl}
-                              alt="QR Code"
-                              className="w-24 h-24 object-contain select-none"
-                              crossOrigin="anonymous"
-                            />
-                          </div>
-                        </>
-                      )}
+                          <ChevronRight className="h-3.5 w-3.5 shrink-0 text-label-3" aria-hidden />
+                        </button>
+                      ))}
+                    </ListGroup>
+                  ) : (
+                    <div className={cx(tile, "px-3.5 py-4 text-center text-footnote text-label-2")}>
+                      Semua alat dalam kondisi siap pakai.
                     </div>
-                  </div>
+                  )}
                 </div>
 
-                {/* Download Buttons — grid agar size="lg" (50px) selalu sama persis dengan Simpan stiker */}
-                <div className="mt-6 grid w-full grid-cols-1 gap-2.5 sm:grid-cols-2">
-                  <Button
-                    type="button"
-                    variant="filled"
-                    size="lg"
-                    block
-                    icon={<Download />}
-                    onClick={handleDownloadSticker}
-                  >
-                    Download stiker (PNG)
-                  </Button>
+                <Footnote className="px-0.5">
+                  Klik nomor unit di grid untuk ubah kondisi langsung di sini. ⌘F cari · ⌘S simpan.
+                </Footnote>
+              </div>
+            </InspectorIsi>
+          )}
+        </div>
+      )}
+
+      {/* ═══════════════════ HALAMAN 2: STIKER UNIT (OWNER) ═══════════════════ */}
+      {hal === "stiker" && (
+        <div className="flex w-full flex-col gap-3.5">
+          {mac ? (
+            <>
+              {/* Toolbar macOS 27 Stiker */}
+              <search aria-label="Filter dan aksi stiker" className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <PilihField<"semua" | DeviceType>
+                    label="Filter tipe alat"
+                    placeholder="Semua tipe"
+                    value={stikerTypeFilter}
+                    onChange={setStikerTypeFilter}
+                    className="w-44"
+                    options={[
+                      { key: "semua", label: `Semua tipe (${devices.length})` },
+                      ...JENIS_ALAT.filter((j) => (countByType[j.type] || 0) > 0).map((j) => ({
+                        key: j.type,
+                        label: `${j.label} (${countByType[j.type] || 0})`,
+                      })),
+                    ]}
+                  />
+                  <SearchField
+                    inputId="cari-stiker"
+                    value={stikerSearch}
+                    onChange={setStikerSearch}
+                    placeholder="Cari ID / tipe / nomor…"
+                    className="w-52"
+                  />
+                  {filteredStickerDevices.length > 0 && (
+                    <Button
+                      type="button"
+                      variant="plain"
+                      size="sm"
+                      onClick={() => {
+                        const filteredIds = filteredStickerDevices.map((d) => d.id);
+                        const allSelected = filteredIds.every((id) => selectedStickerIds.includes(id));
+                        setSelectedStickerIds(allSelected ? [] : filteredIds);
+                      }}
+                    >
+                      {filteredStickerDevices.every((d) => selectedStickerIds.includes(d.id))
+                        ? "Batal pilih"
+                        : "Pilih semua"}
+                    </Button>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
                   <Button
                     type="button"
                     variant="tinted"
-                    size="lg"
-                    block
+                    size="sm"
                     icon={<QrCode />}
-                    onClick={() => handleDownloadAllStickersPDF()}
+                    disabled={selectedStickerIds.length === 0 || isGeneratingPdf}
+                    onClick={() => handleDownloadAllStickersPDF(selectedStickerIds)}
+                    title="Cetak PDF hanya unit yang dicentang"
                   >
-                    Download semua (PDF)
+                    Cetak ({selectedStickerIds.length})
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="gray"
+                    size="sm"
+                    icon={<QrCode />}
+                    disabled={devices.length === 0 || isGeneratingPdf}
+                    onClick={() => handleDownloadAllStickersPDF()}
+                    title="Unduh semua stiker terdaftar dalam 1 file PDF A4"
+                  >
+                    Semua PDF
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="filled"
+                    size="sm"
+                    icon={<Plus />}
+                    onClick={() => startCreateSticker()}
+                    title="Buat desain stiker unit baru"
+                  >
+                    Stiker baru
                   </Button>
                 </div>
-              </div>
-            </div>
-          )}
+              </search>
 
-          {/* Daftar unit terdaftar (owner) — satu halaman dengan pembuat stiker */}
-          {hal === "stiker" && (
-            <div className="flex w-full flex-col gap-6 animate-in fade-in duration-300">
-              {/* History Section */}
-              <div className="flex flex-col gap-4 text-left">
-                <div className="mb-1 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-                  <div className="flex items-center gap-2">
-                    <History className="h-4 w-4 text-tint" />
-                    <Eyebrow>Daftar unit terdaftar ({devices.length} unit)</Eyebrow>
+              {/* Grouped DataTable macOS 27 */}
+              <DataTable<RegisteredDevice>
+                ariaLabel="Daftar stiker unit terdaftar"
+                columns={kolomStiker}
+                groups={stickerGroups.map((g) => ({
+                  key: g.type,
+                  title: g.label,
+                  right: (
+                    <span>
+                      {g.rows.length} unit{g.rusak > 0 ? ` · ${g.rusak} rusak` : ""}
+                    </span>
+                  ),
+                  rows: g.rows,
+                }))}
+                rowKey={(d) => d.id}
+                selectedKey={editingStickerId}
+                onSelect={(d) => startEditSticker(d, !pakaiInspector)}
+                onOpen={(d) => startEditSticker(d, true)}
+                menu={menuBarisStiker}
+                empty={
+                  devices.length === 0
+                    ? "Belum ada stiker terdaftar. Klik Stiker baru untuk mulai membuat."
+                    : "Tidak ada unit yang cocok dengan filter atau pencarian."
+                }
+              />
+
+              <Footnote className="px-1">
+                {pakaiInspector
+                  ? "Klik baris untuk pratinjau & ubah desain stiker di panel kanan · Klik kanan untuk menu · ↑↓ navigasi · ⌘F cari · ⌘S simpan."
+                  : "Klik dua kali atau klik baris untuk membuka Studio Stiker · Klik kanan untuk menu · ⌘F cari."}
+              </Footnote>
+
+              {/* Inspector Kanan macOS: Studio Stiker Live */}
+              {pakaiInspector && (
+                <InspectorIsi bawaan>
+                  <div className="flex min-h-full flex-col">
+                    <header className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-sep apple-bar px-4 py-2.5">
+                      <div className="min-w-0 flex-1">
+                        <h3 className="truncate text-headline text-label">
+                          {editingStickerId ? `Stiker · ${editingStickerId}` : `Stiker baru · ${activeStickerId}`}
+                        </h3>
+                        <p className="truncate text-caption text-label-2">
+                          Pratinjau langsung · {ukuranStikerSaatIni}
+                        </p>
+                      </div>
+                      {editingStickerId && (
+                        <Button
+                          type="button"
+                          variant="gray"
+                          size="sm"
+                          onClick={() => startCreateSticker()}
+                        >
+                          Baru
+                        </Button>
+                      )}
+                    </header>
+                    <div className="flex-1 p-4">{renderStickerStudioForm(true)}</div>
                   </div>
-                  {devices.length > 0 && (
-                    <div className="grid w-full grid-cols-3 gap-2 sm:flex sm:w-auto sm:items-center">
+                </InspectorIsi>
+              )}
+            </>
+          ) : (
+            /* ═════════ iOS 27 Mobile / iPad Stiker ═════════ */
+            <div className="flex w-full flex-col gap-3">
+              {/* Bar Aksi Utama + Pencarian + Filter Chip */}
+              <Card
+                title="Stiker unit"
+                subtitle={`${devices.length} unit terdaftar`}
+                icon={<Sparkles />}
+                iconColor="indigo"
+                accessory={
+                  devices.length > 0 ? (
+                    <Button
+                      type="button"
+                      variant={mobileSelectMode ? "filled" : "tinted"}
+                      size="sm"
+                      onClick={() => {
+                        setMobileSelectMode((v) => {
+                          if (v) setSelectedStickerIds([]);
+                          return !v;
+                        });
+                      }}
+                    >
+                      {mobileSelectMode ? "Selesai" : "Pilih cetak"}
+                    </Button>
+                  ) : undefined
+                }
+              >
+                <div className="flex flex-col gap-2.5">
+                  {mobileSelectMode ? (
+                    <div className="grid grid-cols-2 gap-2">
                       <Button
                         type="button"
                         variant="gray"
                         size="md"
-                        aria-label={selectedStickerIds.length === devices.length ? "Batal pilih semua stiker" : "Pilih semua stiker"}
-                        onClick={() => setSelectedStickerIds(selectedStickerIds.length === devices.length ? [] : devices.map((d) => d.id))}
-                        className="w-full sm:w-auto !px-2 sm:!px-4 text-footnote sm:text-subhead whitespace-nowrap"
+                        block
+                        onClick={() => {
+                          const filteredIds = filteredStickerDevices.map((d) => d.id);
+                          const allSelected = filteredIds.length > 0 && filteredIds.every((id) => selectedStickerIds.includes(id));
+                          setSelectedStickerIds(allSelected ? [] : filteredIds);
+                        }}
                       >
-                        {selectedStickerIds.length === devices.length ? "Batal" : "Semua"}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="tinted"
-                        size="md"
-                        icon={<QrCode />}
-                        aria-label={`Cetak ${selectedStickerIds.length} stiker terpilih (PDF)`}
-                        disabled={selectedStickerIds.length === 0 || isGeneratingPdf}
-                        onClick={() => handleDownloadAllStickersPDF(selectedStickerIds)}
-                        className="w-full sm:w-auto !px-2 sm:!px-4 text-footnote sm:text-subhead whitespace-nowrap [&>svg]:hidden min-[400px]:[&>svg]:inline"
-                      >
-                        Cetak ({selectedStickerIds.length})
+                        {filteredStickerDevices.length > 0 && filteredStickerDevices.every((d) => selectedStickerIds.includes(d.id))
+                          ? "Batal semua"
+                          : `Pilih semua (${filteredStickerDevices.length})`}
                       </Button>
                       <Button
                         type="button"
                         variant="filled"
                         size="md"
+                        block
                         icon={<QrCode />}
-                        aria-label="Download semua stiker (PDF)"
+                        disabled={selectedStickerIds.length === 0 || isGeneratingPdf}
+                        onClick={() => handleDownloadAllStickersPDF(selectedStickerIds)}
+                      >
+                        Cetak ({selectedStickerIds.length})
+                      </Button>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-2">
+                      <Button
+                        type="button"
+                        variant="filled"
+                        size="md"
+                        block
+                        icon={<Plus />}
+                        onClick={() => startCreateSticker()}
+                      >
+                        Buat stiker
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="gray"
+                        size="md"
+                        block
+                        icon={<QrCode />}
+                        disabled={devices.length === 0 || isGeneratingPdf}
                         onClick={() => handleDownloadAllStickersPDF()}
-                        className="w-full sm:w-auto !px-2 sm:!px-4 text-footnote sm:text-subhead whitespace-nowrap [&>svg]:hidden min-[400px]:[&>svg]:inline"
                       >
                         Semua PDF
                       </Button>
                     </div>
                   )}
-                </div>
 
-                {devices.length > 0 ? (
-                  <>
-                    {/* Desktop Responsive Table (visible on md screens and up) */}
-                    <div className="hidden overflow-x-auto rounded-tile bg-surface ring-1 ring-edge md:block">
-                      <table className="w-full border-collapse text-left text-footnote">
-                        <thead>
-                          <tr className="border-b border-sep bg-surface-2 text-footnote font-medium text-label-2">
-                            <th className="w-10 py-3.5 pl-5 pr-2">
-                              <input
-                                type="checkbox"
-                                aria-label="Pilih semua stiker"
-                                className="h-4 w-4 cursor-pointer accent-tint"
-                                checked={devices.length > 0 && selectedStickerIds.length === devices.length}
-                                onChange={(e) => setSelectedStickerIds(e.target.checked ? devices.map((d) => d.id) : [])}
-                              />
-                            </th>
-                            <th className="px-4 py-3.5">ID unit</th>
-                            <th className="px-4 py-3.5">Tipe alat</th>
-                            <th className="px-4 py-3.5">No</th>
-                            <th className="px-4 py-3.5">Kategori stik</th>
-                            <th className="px-4 py-3.5">Kondisi</th>
-                            <th className="px-4 py-3.5">Warna stiker</th>
-                            <th className="px-4 py-3.5">Diupdate oleh</th>
-                            <th className="px-4 py-3.5 text-right">Aksi</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-sep">
-                          {sortedDevicesAll.map((dev, idx) => (
-                              <tr key={dev.id} className={idx >= 8 ? "transition-colors hover:bg-fill/40 cv-auto-row" : "transition-colors hover:bg-fill/40"}>
-                                <td className="py-3.5 pl-5 pr-2">
-                                  <input
-                                    type="checkbox"
-                                    aria-label={`Pilih stiker ${dev.id}`}
-                                    className="h-4 w-4 cursor-pointer accent-tint"
-                                    checked={selectedStickerIds.includes(dev.id)}
-                                    onChange={() => toggleStickerSelect(dev.id)}
-                                  />
-                                </td>
-                                <td className="px-4 py-3.5 font-mono font-semibold text-label">{dev.id}</td>
-                                <td className="px-4 py-3.5 font-medium text-label-2">{DEVICE_LABELS[dev.type]}</td>
-                                <td className="px-4 py-3.5 font-mono tabular-nums text-label">{String(dev.number).padStart(2, "0")}</td>
-                                <td className="px-4 py-3.5">
-                                  {dev.stikType ? (
-                                    <Pill tone={dev.stikType === "OM" ? "tint" : "positive"}>
-                                      {dev.stikType === "OM" ? "Original Mesin" : "Original Pabrik"}
-                                    </Pill>
-                                  ) : (
-                                    <span className="text-label-3">-</span>
+                  <search aria-label="Cari dan filter stiker" className="flex flex-col gap-2">
+                    <SearchField
+                      inputId="cari-stiker"
+                      value={stikerSearch}
+                      onChange={setStikerSearch}
+                      placeholder="Cari ID, tipe alat, atau nomor…"
+                    />
+                    {devices.length > 0 && (
+                      <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5" role="group" aria-label="Filter tipe alat">
+                        <button
+                          type="button"
+                          aria-pressed={stikerTypeFilter === "semua"}
+                          onClick={() => setStikerTypeFilter("semua")}
+                          className={cx(
+                            "shrink-0 rounded-full px-3 py-1.5 text-caption font-semibold transition-colors",
+                            stikerTypeFilter === "semua"
+                              ? "bg-action text-action-label"
+                              : "bg-fill text-label-2 hover:text-label"
+                          )}
+                        >
+                          Semua ({devices.length})
+                        </button>
+                        {JENIS_ALAT.filter((j) => (countByType[j.type] || 0) > 0).map((j) => {
+                          const aktif = stikerTypeFilter === j.type;
+                          return (
+                            <button
+                              key={j.type}
+                              type="button"
+                              aria-pressed={aktif}
+                              onClick={() => setStikerTypeFilter(j.type)}
+                              className={cx(
+                                "shrink-0 rounded-full px-3 py-1.5 text-caption font-semibold transition-colors",
+                                aktif
+                                  ? "bg-action text-action-label"
+                                  : "bg-fill text-label-2 hover:text-label"
+                              )}
+                            >
+                              {j.label} ({countByType[j.type]})
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </search>
+                </div>
+              </Card>
+
+              {/* Grouped iOS 27 ListGroup per tipe alat */}
+              {devices.length === 0 ? (
+                <EmptyState icon={<QrCode />} title="Belum ada unit terdaftar">
+                  <p>Ketuk Buat stiker untuk mendaftarkan unit dan mencetak stiker QR.</p>
+                  <div className="mt-3 flex justify-center">
+                    <Button type="button" variant="filled" size="md" icon={<Plus />} onClick={() => startCreateSticker()}>
+                      Buat stiker pertama
+                    </Button>
+                  </div>
+                </EmptyState>
+              ) : stickerGroups.length === 0 ? (
+                <EmptyState icon={<QrCode />} title="Stiker tidak ditemukan">
+                  <p>Coba ubah filter tipe alat atau kata kunci pencarian.</p>
+                  <div className="mt-3 flex justify-center">
+                    <Button
+                      type="button"
+                      variant="gray"
+                      size="sm"
+                      onClick={() => {
+                        setStikerTypeFilter("semua");
+                        setStikerSearch("");
+                      }}
+                    >
+                      Reset filter
+                    </Button>
+                  </div>
+                </EmptyState>
+              ) : (
+                <div className="flex flex-col gap-1">
+                  {stickerGroups.map((group) => (
+                    <div key={group.type}>
+                      <SectionHeader
+                        title={`${group.label} · ${group.rows.length} unit`}
+                        accessory={group.rusak > 0 ? <span className="text-negative">{group.rusak} rusak</span> : undefined}
+                      />
+                      <ListGroup>
+                        {group.rows.map((dev, idx) => {
+                          const terpilih = selectedStickerIds.includes(dev.id);
+                          return (
+                            <button
+                              key={dev.id}
+                              type="button"
+                              onClick={() =>
+                                mobileSelectMode ? toggleStickerSelect(dev.id) : startEditSticker(dev, true)
+                              }
+                              className={cx(
+                                "group/row flex w-full items-center gap-3 pl-4 pr-3.5 text-left transition-colors hover:bg-fill/55 active:bg-fill focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-tint",
+                                idx >= 8 && "cv-auto-row"
+                              )}
+                            >
+                              {mobileSelectMode && (
+                                <span
+                                  aria-hidden
+                                  className={cx(
+                                    "flex h-5 w-5 shrink-0 items-center justify-center rounded-full ring-1 transition-colors",
+                                    terpilih
+                                      ? "bg-action text-action-label ring-action"
+                                      : "bg-transparent ring-label-3"
                                   )}
-                                </td>
-                                <td className="px-4 py-3.5">
-                                  <Pill tone={dev.status === "baik" ? "positive" : "negative"}>
-                                    {dev.status === "baik" ? "Normal" : "Rusak"}
-                                  </Pill>
+                                >
+                                  {terpilih && <Check className="h-3 w-3" strokeWidth={3} />}
+                                </span>
+                              )}
+
+                              {/* Lencana warna & nomor stiker */}
+                              <span
+                                aria-hidden
+                                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full font-mono text-caption font-bold ring-1 ring-inset ring-black/20 dark:ring-white/25"
+                                style={{ backgroundColor: dev.stickerColor, color: dev.fontColor || "#ffffff" }}
+                              >
+                                {String(dev.number).padStart(2, "0")}
+                              </span>
+
+                              <div className="flex min-h-[56px] min-w-0 flex-1 items-center gap-2.5 border-b border-sep py-2.5 group-last/row:border-b-0">
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="truncate font-mono text-callout font-semibold text-label">
+                                      {dev.id}
+                                    </span>
+                                    {dev.stikType && (
+                                      <Pill tone={dev.stikType === "OM" ? "tint" : "positive"}>
+                                        {dev.stikType}
+                                      </Pill>
+                                    )}
+                                  </div>
+                                  <p className="truncate text-caption text-label-2">
+                                    {dev.stickerColor.toUpperCase()} · {dev.updatedBy.split("@")[0]} · {formatWaktuSingkat(dev.updatedAt)}
+                                  </p>
                                   {dev.status === "rusak" && dev.keterangan && (
-                                    <p className="mt-1 max-w-xs truncate text-caption text-label-3 italic" title={dev.keterangan}>
+                                    <p className="mt-0.5 truncate text-caption text-negative/90">
                                       {dev.keterangan}
                                     </p>
                                   )}
-                                </td>
-                                <td className="px-4 py-3.5">
-                                  <div className="flex items-center gap-2">
-                                    <div className="h-5 w-5 rounded ring-1 ring-edge" style={{ backgroundColor: dev.stickerColor }} />
-                                    <span className="font-mono text-caption text-label-3">{dev.stickerColor}</span>
-                                  </div>
-                                </td>
-                                <td className="px-4 py-3.5 text-label-2">
-                                  <span>{dev.updatedBy.split("@")[0]}</span>
-                                  <p className="text-caption2 text-label-3">{new Date(dev.updatedAt).toLocaleString("id-ID")}</p>
-                                </td>
-                                <td className="px-4 py-3.5 text-right">
-                                  <div className="flex justify-end gap-1.5">
-                                    <button
-                                      type="button"
-                                      onClick={() => startEditSticker(dev)}
-                                      className="inline-flex hit-44 h-9 w-9 items-center justify-center rounded-full bg-fill text-label-2 transition-colors hover:text-label"
-                                      title="Edit desain stiker"
-                                    >
-                                      <Edit className="h-4 w-4" />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => handleDeleteDevice(dev.id)}
-                                      className="inline-flex hit-44 h-9 w-9 items-center justify-center rounded-full bg-negative/10 text-negative transition-colors hover:bg-negative/20"
-                                      title="Hapus unit"
-                                    >
-                                      <Trash2 className="h-4 w-4" />
-                                    </button>
-                                  </div>
-                                </td>
-                              </tr>
-                            ))}
-                        </tbody>
-                      </table>
-                    </div>
-
-                    {/* Mobile Card-Based History (visible on mobile/tablet below md) */}
-                    <div className="grid grid-cols-1 gap-3 md:hidden">
-                      {sortedDevicesAll.map((dev, idx) => (
-                          <div key={dev.id} className={`flex flex-col gap-3 rounded-tile apple-tile p-4 ring-1 ring-edge${idx >= 6 ? " cv-auto-row" : ""}`}>
-                            <div className="flex items-start justify-between gap-2">
-                              <div className="flex items-center gap-2.5">
-                                <input
-                                  type="checkbox"
-                                  aria-label={`Pilih stiker ${dev.id}`}
-                                  className="h-5 w-5 shrink-0 cursor-pointer accent-tint"
-                                  checked={selectedStickerIds.includes(dev.id)}
-                                  onChange={() => toggleStickerSelect(dev.id)}
-                                />
-                                <div
-                                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control font-mono text-footnote font-bold ring-1 ring-edge"
-                                  style={{ backgroundColor: dev.stickerColor, color: dev.fontColor || "#ffffff" }}
-                                >
-                                  {dev.number}
                                 </div>
-                                <div>
-                                  <h4 className="text-subhead font-semibold text-label">{DEVICE_LABELS[dev.type]}</h4>
-                                  <p className="font-mono text-caption text-label-3">{dev.id}</p>
-                                </div>
-                              </div>
-
-                              <Pill tone={dev.status === "baik" ? "positive" : "negative"}>
-                                {dev.status === "baik" ? "Normal" : "Rusak"}
-                              </Pill>
-                            </div>
-
-                            {dev.stikType && (
-                              <div className="flex items-center gap-2">
-                                <span className="text-caption font-medium text-label-3">Kategori:</span>
-                                <Pill tone={dev.stikType === "OM" ? "tint" : "positive"}>
-                                  {dev.stikType === "OM" ? "Original Mesin" : "Original Pabrik"}
+                                <Pill tone={dev.status === "baik" ? "positive" : "negative"}>
+                                  {dev.status === "baik" ? "Normal" : "Rusak"}
                                 </Pill>
+                                {!mobileSelectMode && (
+                                  <ChevronRight className="h-4 w-4 shrink-0 text-label-3" aria-hidden />
+                                )}
                               </div>
-                            )}
-
-                            {dev.status === "rusak" && dev.keterangan && (
-                              <p className="rounded-control bg-surface p-2.5 text-footnote italic text-label-2 ring-1 ring-edge">
-                                {dev.keterangan}
-                              </p>
-                            )}
-
-                            <div className="mt-1 flex items-center justify-between border-t border-sep pt-3 text-caption text-label-3">
-                              <div>
-                                <span>Oleh: {dev.updatedBy.split("@")[0]}</span>
-                                <span className="block text-caption2">{new Date(dev.updatedAt).toLocaleString("id-ID")}</span>
-                              </div>
-                              <div className="flex gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => startEditSticker(dev)}
-                                  className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-fill text-label-2 transition-opacity active:opacity-75"
-                                  title="Edit desain stiker"
-                                >
-                                  <Edit className="h-4 w-4" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteDevice(dev.id)}
-                                  className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-negative/10 text-negative transition-opacity active:opacity-75"
-                                  title="Hapus unit"
-                                >
-                                  <Trash2 className="h-4 w-4" />
-                                </button>
-                              </div>
-                            </div>
-                          </div>
-                        ))}
+                            </button>
+                          );
+                        })}
+                      </ListGroup>
                     </div>
-                  </>
-                ) : (
-                  <EmptyState icon={<QrCode />} title="Belum ada unit terdaftar">
-                    Gunakan Sticker Generator untuk mendaftarkan dan membuat stiker QR.
-                  </EmptyState>
-                )}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
+
+          {/* Bottom Sheet / iPad Split-View Studio Stiker (HP / iPad / Desktop ketika Inspector kanan disembunyikan) */}
+          {!pakaiInspector && (
+            <Sheet
+              open={stickerStudioOpen}
+              onClose={() => setStickerStudioOpen(false)}
+              inspector={!mac}
+              size="md"
+              variant="grouped"
+              zClassName="z-[260]"
+              icon={<Sparkles />}
+              iconColor="indigo"
+              title={editingStickerId ? `Studio · ${editingStickerId}` : `Stiker baru · ${activeStickerId}`}
+              subtitle={`Pratinjau langsung · ${ukuranStikerSaatIni}`}
+            >
+              {renderStickerStudioForm(false)}
+            </Sheet>
+          )}
         </div>
-      </Card>
+      )}
 
       {/* Hidden container for QR file reader temp scanner initialization */}
       <div id="qr-reader-file-temp" className="hidden" />
@@ -1609,6 +2419,7 @@ const WidgetMonitoringDevice: React.FC<WidgetMonitoringDeviceProps> = ({ isOwner
                 : "border-white/25 bg-black/60 text-white hover:bg-black/80"
             }`}
             title="Nyalakan/matikan lampu kilat"
+            aria-label="Nyalakan atau matikan lampu kilat"
           >
             {isTorchOn ? <Flashlight className="h-5 w-5 fill-current" /> : <FlashlightOff className="h-5 w-5" />}
           </button>
@@ -1672,31 +2483,43 @@ const WidgetMonitoringDevice: React.FC<WidgetMonitoringDeviceProps> = ({ isOwner
         </Sheet>
       )}
 
-      {/* Modal 2: Status Update Modal (UDS Sheet) */}
+      {/* Modal 2 / Inspector Kanan: Ubah Kondisi Unit */}
       <Sheet
         open={Boolean(updatingDevice)}
         onClose={() => setUpdatingDevice(null)}
+        inspector={hal === "kondisi"}
         size="sm"
-        variant="surface"
+        variant="grouped"
         zClassName="z-[9999]"
-        title={updatingDevice ? DEVICE_LABELS[updatingDevice.type as DeviceType] : ""}
-        subtitle={updatingDevice ? `UNIT ${String(updatingDevice.number).padStart(2, "0")}` : undefined}
+        title={
+          updatingDevice
+            ? `${JENIS_ALAT.find((j) => j.type === updatingDevice.type)?.label || DEVICE_LABELS[updatingDevice.type as DeviceType]} · Unit ${String(updatingDevice.number).padStart(2, "0")}`
+            : ""
+        }
+        subtitle={
+          updatingDevice
+            ? updateStatus === "rusak"
+              ? `Sedang rusak${updatingDevice.type?.startsWith("stik") ? ` · Kategori ${updateStikType}` : ""}`
+              : `Kondisi normal${updatingDevice.type?.startsWith("stik") ? ` · Kategori ${updateStikType}` : ""}`
+            : undefined
+        }
         footer={
-          <div className="flex gap-2.5">
+          <div className="flex w-full gap-2">
             <Button
               type="button"
               variant="gray"
-              size="lg"
+              size={pakaiInspector && hal === "kondisi" ? "md" : "lg"}
               onClick={() => setUpdatingDevice(null)}
-              className="flex-1"
+              className="flex-1 desk:flex-none"
             >
               Batal
             </Button>
             <Button
               type="button"
               variant="filled"
-              size="lg"
+              size={pakaiInspector && hal === "kondisi" ? "md" : "lg"}
               onClick={handleSaveStatusUpdate}
+              title={mac ? "Simpan status kondisi (⌘S)" : "Simpan status kondisi"}
               className="flex-1"
             >
               Simpan status
@@ -1706,69 +2529,82 @@ const WidgetMonitoringDevice: React.FC<WidgetMonitoringDeviceProps> = ({ isOwner
       >
         {updatingDevice && (
           <div className="flex flex-col gap-4">
-            {/* Kategori Stik (Khusus Stik PS3 & PS4) */}
-            {updatingDevice.type?.startsWith("stik") && (
-              <div className={`flex flex-col gap-1.5 text-left ${MOTION.panel}`}>
-                <label className="text-footnote font-medium text-label-2">Kategori stik</label>
-                <div className="grid grid-cols-2 gap-2.5">
+            {/* Grouped Form: Kategori Stik & Kondisi Alat */}
+            <ListGroup className="rounded-tile">
+              {updatingDevice.type?.startsWith("stik") && (
+                <div className="flex min-h-[52px] items-center justify-between gap-3 border-b border-sep px-4 py-2.5 desk:min-h-[42px] desk:py-1.5">
+                  <span className="text-callout font-medium text-label">Kategori stik</span>
+                  <div className="inline-flex rounded-full bg-fill p-0.5 ring-1 ring-inset ring-edge/60 desk:rounded-lg">
+                    <button
+                      type="button"
+                      aria-pressed={updateStikType === "OP"}
+                      onClick={() => setUpdateStikType("OP")}
+                      title="Original Pabrik (OP)"
+                      className={cx(
+                        "hit-44 rounded-full px-3.5 py-1 text-caption font-semibold transition-colors desk:rounded-md desk:px-2.5 desk:py-0.5",
+                        updateStikType === "OP"
+                          ? "bg-positive/15 text-positive ring-1 ring-inset ring-positive/40"
+                          : "text-label-2 hover:text-label"
+                      )}
+                    >
+                      OP
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={updateStikType === "OM"}
+                      onClick={() => setUpdateStikType("OM")}
+                      title="Original Mesin (OM)"
+                      className={cx(
+                        "hit-44 rounded-full px-3.5 py-1 text-caption font-semibold transition-colors desk:rounded-md desk:px-2.5 desk:py-0.5",
+                        updateStikType === "OM"
+                          ? "bg-tint/15 text-tint ring-1 ring-inset ring-tint/40"
+                          : "text-label-2 hover:text-label"
+                      )}
+                    >
+                      OM
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex min-h-[52px] items-center justify-between gap-3 px-4 py-2.5 desk:min-h-[42px] desk:py-1.5">
+                <span className="text-callout font-medium text-label">Kondisi alat</span>
+                <div className="inline-flex rounded-full bg-fill p-0.5 ring-1 ring-inset ring-edge/60 desk:rounded-lg">
                   <button
                     type="button"
-                    onClick={() => setUpdateStikType("OP")}
-                    className={`flex min-h-[48px] items-center justify-center rounded-tile px-3 text-footnote font-semibold ring-1 transition-colors ${
-                      updateStikType === "OP"
-                        ? "bg-positive/10 text-positive ring-positive"
-                        : "bg-surface-2 text-label-2 ring-edge hover:bg-fill"
-                    }`}
+                    aria-pressed={updateStatus === "baik"}
+                    onClick={() => setUpdateStatus("baik")}
+                    className={cx(
+                      "hit-44 inline-flex items-center gap-1 rounded-full px-3 py-1 text-caption font-semibold transition-colors desk:rounded-md desk:px-2.5 desk:py-0.5",
+                      updateStatus === "baik"
+                        ? "bg-positive/15 text-positive ring-1 ring-inset ring-positive/40"
+                        : "text-label-2 hover:text-label"
+                    )}
                   >
-                    Original Pabrik (OP)
+                    <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
+                    Normal
                   </button>
                   <button
                     type="button"
-                    onClick={() => setUpdateStikType("OM")}
-                    className={`flex min-h-[48px] items-center justify-center rounded-tile px-3 text-footnote font-semibold ring-1 transition-colors ${
-                      updateStikType === "OM"
-                        ? "bg-tint/10 text-tint ring-tint"
-                        : "bg-surface-2 text-label-2 ring-edge hover:bg-fill"
-                    }`}
+                    aria-pressed={updateStatus === "rusak"}
+                    onClick={() => setUpdateStatus("rusak")}
+                    className={cx(
+                      "hit-44 inline-flex items-center gap-1 rounded-full px-3 py-1 text-caption font-semibold transition-colors desk:rounded-md desk:px-2.5 desk:py-0.5",
+                      updateStatus === "rusak"
+                        ? "bg-negative/15 text-negative ring-1 ring-inset ring-negative/40"
+                        : "text-label-2 hover:text-label"
+                    )}
                   >
-                    Original Mesin (OM)
+                    <XCircle className="h-3.5 w-3.5" aria-hidden />
+                    Rusak
                   </button>
                 </div>
               </div>
-            )}
+            </ListGroup>
 
-            {/* Radio Group Status */}
-            <div className="flex flex-col gap-1.5 text-left">
-              <label className="text-footnote font-medium text-label-2">Kondisi alat</label>
-              <div className="grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setUpdateStatus("baik")}
-                  className={`flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-tile text-footnote font-semibold ring-1 transition-colors ${
-                    updateStatus === "baik"
-                      ? "bg-positive/10 text-positive ring-positive"
-                      : "bg-surface-2 text-label-2 ring-edge hover:bg-fill"
-                  }`}
-                >
-                  <CheckCircle2 className="h-4 w-4 text-positive" /> Kondisi normal
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setUpdateStatus("rusak")}
-                  className={`flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-tile text-footnote font-semibold ring-1 transition-colors ${
-                    updateStatus === "rusak"
-                      ? "bg-negative/10 text-negative ring-negative"
-                      : "bg-surface-2 text-label-2 ring-edge hover:bg-fill"
-                  }`}
-                >
-                  <XCircle className="h-4 w-4 text-negative" /> Kondisi rusak
-                </button>
-              </div>
-            </div>
-
-            {/* Keterangan Kerusakan */}
+            {/* Keterangan Kerusakan + Pilihan Cepat Keluhan (1 ketuk) */}
             {updateStatus === "rusak" && (
-              <div className={MOTION.panel}>
+              <div className={cx("flex flex-col gap-2.5", MOTION.panel)}>
                 <TextAreaField
                   label="Keterangan kerusakan"
                   value={updateKeterangan}
@@ -1776,10 +2612,34 @@ const WidgetMonitoringDevice: React.FC<WidgetMonitoringDeviceProps> = ({ isOwner
                   placeholder="Contoh: Tombol R2 macet, analog kiri ngedrift..."
                   rows={3}
                 />
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-caption font-medium text-label-2">Pilihan cepat keluhan</span>
+                  <div className="flex flex-wrap gap-1.5" role="group" aria-label="Pilihan cepat keluhan">
+                    {KELUHAN_CEPAT.map((keluhan) => {
+                      const aktif = updateKeterangan.toLowerCase().includes(keluhan.toLowerCase());
+                      return (
+                        <button
+                          key={keluhan}
+                          type="button"
+                          aria-pressed={aktif}
+                          onClick={() => toggleKeluhanCepat(keluhan)}
+                          className={cx(
+                            "rounded-full px-2.5 py-1 text-caption font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tint",
+                            aktif
+                              ? "bg-action text-action-label"
+                              : "bg-fill text-label-2 ring-1 ring-inset ring-edge/60 hover:text-label"
+                          )}
+                        >
+                          {keluhan}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
             )}
 
-            {/* Update Log metadata */}
+            {/* Update Log metadata (dipertahankan) */}
             {updatingDevice.updatedAt && (
               <div className="text-center text-caption text-label-3">
                 Diupdate oleh: {updatingDevice.updatedBy?.split("@")[0]}
@@ -1787,13 +2647,14 @@ const WidgetMonitoringDevice: React.FC<WidgetMonitoringDeviceProps> = ({ isOwner
               </div>
             )}
 
-            {/* Damage/Repair History Section */}
-            <div className="border-t border-sep pt-4">
-              <label className="mb-2 block text-left text-footnote font-medium text-label-2">
-                Riwayat kerusakan & perbaikan ({updatingDevice.history?.length || 0})
-              </label>
+            {/* Riwayat Kerusakan & Perbaikan (dipertahankan penuh) */}
+            <div className="border-t border-sep pt-3.5">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <Eyebrow>Riwayat kerusakan & perbaikan</Eyebrow>
+                <span className="text-caption tabular-nums text-label-3">{updatingDevice.history?.length || 0}</span>
+              </div>
               {updatingDevice.history && updatingDevice.history.length > 0 ? (
-                <div className="flex max-h-36 flex-col gap-2 overflow-y-auto pr-1 text-left">
+                <div className="flex max-h-40 flex-col gap-2 overflow-y-auto pr-1 text-left">
                   {[...updatingDevice.history].reverse().map((entry, idx) => (
                     <div
                       key={idx}

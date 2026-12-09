@@ -60,7 +60,7 @@ export function PembukuanTataLetak(p: {
 
   if (!mac) {
     return (
-      <div className="space-y-5 sm:space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 ease-out fill-mode-both">
+      <div className="space-y-5 sm:space-y-6 animate-in fade-in">
         <div id="section-input">{p.input}</div>
         <div id="section-rincian" className="space-y-5 sm:space-y-6">
           {p.challenge}

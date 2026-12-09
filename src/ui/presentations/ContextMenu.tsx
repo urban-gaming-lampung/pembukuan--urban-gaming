@@ -306,6 +306,7 @@ export function PilihField<T extends string>({
         aria-haspopup="menu"
         aria-expanded={!!titik}
         aria-label={label}
+        title={label}
         disabled={disabled}
         onClick={(e) => {
           const r = e.currentTarget.getBoundingClientRect();

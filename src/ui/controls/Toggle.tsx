@@ -14,6 +14,7 @@ export const Toggle: React.FC<{
     role="switch"
     aria-checked={on}
     aria-label={label}
+    title={label}
     disabled={disabled}
     onClick={() => onChange(!on)}
     className={cx(

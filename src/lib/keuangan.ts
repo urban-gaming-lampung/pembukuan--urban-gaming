@@ -5,16 +5,93 @@
  * Setiap transaksi milik salah satu model usaha: RENTAL atau USAHA (toko / jualan).
  */
 import { useEffect, useState } from "react";
-import { collection, doc, getDoc, onSnapshot, orderBy, query, setDoc, updateDoc, where } from "firebase/firestore";
+import { addDoc, collection, deleteDoc, doc, getDoc, onSnapshot, orderBy, query, setDoc, updateDoc, where } from "firebase/firestore";
 import { auth, db } from "./firebase";
 import { dariYmd, rentangHariKerja, resolveMonthYear, tanggalHariKerja, toLocalYmd } from "./dateLocal";
 import { toInt } from "./format";
 import type { HistoryItem } from "./types";
 
 export type JenisTransaksi = "PENGELUARAN" | "PEMASUKAN";
+export type TabTransaksi = JenisTransaksi | "PRIVE";
 export type Bisnis = "RENTAL" | "USAHA";
+export type SumberProfit = "GABUNGAN" | "RENTAL" | "USAHA";
 export const BISNIS_LABEL: Record<Bisnis, string> = { RENTAL: "Rental", USAHA: "Usaha" };
+export const SUMBER_PROFIT_LABEL: Record<SumberProfit, string> = { GABUNGAN: "Gabungan", RENTAL: "Rental", USAHA: "Usaha" };
 export const KOLEKSI: Record<JenisTransaksi, string> = { PENGELUARAN: "owner_expenses", PEMASUKAN: "owner_incomes" };
+export const KOLEKSI_PRIVE = "owner_draws";
+export const OWNER_EMAIL = "owner@gmail.com";
+
+/** True hanya untuk akun owner utama (`owner@gmail.com`) sesuai aturan akses R2 Prive. */
+export const isExactOwner = (email?: string | null): boolean =>
+  String(email ?? auth.currentUser?.email ?? "").trim().toLowerCase() === OWNER_EMAIL;
+
+export type PriveOwner = {
+  id: string;
+  tanggal: string; // YYYY-MM-DD
+  timestamp: number;
+  nominal: number;
+  metode: "TRANSFER" | "CASH";
+  sumberProfit: SumberProfit;
+  tujuan: string;
+  catatan?: string;
+  dibuatOleh?: string;
+  updatedAt?: number;
+};
+
+export const metodePrive = (d: Pick<PriveOwner, "metode">): "TRANSFER" | "CASH" =>
+  d.metode === "CASH" ? "CASH" : "TRANSFER";
+
+export const sumberProfitOf = (d: Pick<PriveOwner, "sumberProfit">): SumberProfit =>
+  d.sumberProfit === "RENTAL" || d.sumberProfit === "USAHA" ? d.sumberProfit : "GABUNGAN";
+
+export const SARAN_TUJUAN_PRIVE = [
+  "Jatah bulanan Owner",
+  "Tabungan pribadi",
+  "Kebutuhan pribadi",
+  "Investasi pribadi",
+] as const;
+
+export async function simpanPriveOwner(
+  input: {
+    tanggal: string;
+    nominal: number;
+    metode: "TRANSFER" | "CASH";
+    sumberProfit: SumberProfit;
+    tujuan: string;
+    catatan?: string;
+  },
+  editId?: string | null
+): Promise<string> {
+  const nominal = Math.max(0, Math.round(Number(input.nominal) || 0));
+  if (!nominal) throw new Error("Nominal tarik profit harus lebih dari 0.");
+  if (!input.tanggal) throw new Error("Tanggal wajib diisi.");
+  const tujuan = input.tujuan.trim() || "Tarik profit Owner";
+  const catatan = (input.catatan || "").trim();
+  const payload: Record<string, any> = {
+    tanggal: input.tanggal,
+    nominal,
+    metode: input.metode === "CASH" ? "CASH" : "TRANSFER",
+    sumberProfit: sumberProfitOf({ sumberProfit: input.sumberProfit }),
+    tujuan,
+    catatan,
+    updatedAt: Date.now(),
+  };
+  if (editId) {
+    await updateDoc(doc(db, KOLEKSI_PRIVE, editId), payload);
+    return editId;
+  }
+  const ref = await addDoc(collection(db, KOLEKSI_PRIVE), {
+    ...payload,
+    timestamp: Date.now(),
+    dibuatOleh: auth.currentUser?.email || OWNER_EMAIL,
+  });
+  return ref.id;
+}
+
+export async function hapusPriveOwner(id: string): Promise<void> {
+  if (!id) throw new Error("ID penarikan tidak ditemukan.");
+  await deleteDoc(doc(db, KOLEKSI_PRIVE, id));
+}
 
 export type TransaksiOwner = {
   id: string;
@@ -179,6 +256,61 @@ export function useTransaksiOwner(jenis: JenisTransaksi, mode: string, month: nu
       (e) => console.warn(KOLEKSI[jenis] + ":", e)
     );
   }, [jenis, mode, month, rangeStart, rangeEnd, hariKerja]);
+  return items;
+}
+
+/**
+ * Riwayat Prive / Tarik Profit Owner (realtime, eksklusif `owner@gmail.com` per R2).
+ * Saat `enabled === false` (Super Admin / admin biasa), listener tidak dipasang agar bebas permission error.
+ */
+export function usePriveOwner(enabled: boolean, mode: string, month: number, rangeStart: string, rangeEnd: string): PriveOwner[] {
+  const [items, setItems] = useState<PriveOwner[]>([]);
+  const hariKerja = tanggalHariKerja();
+  useEffect(() => {
+    if (!enabled) {
+      setItems([]);
+      return;
+    }
+    const base = collection(db, KOLEKSI_PRIVE);
+    const p = periodRange(mode, month, rangeStart, rangeEnd);
+    let q;
+    if (mode === "Pilih Bulan" || (mode === "Rentang" && p.dari)) {
+      q = query(base, where("tanggal", ">=", p.dari), where("tanggal", "<=", p.sampai), orderBy("tanggal", "desc"));
+    } else if (mode === "Semua Bulan" || mode === "Rentang") {
+      q = query(base, orderBy("tanggal", "desc"));
+    } else {
+      const c = new Date();
+      c.setDate(c.getDate() - 60);
+      q = query(base, where("tanggal", ">=", toLocalYmd(c)), orderBy("tanggal", "desc"));
+    }
+    return onSnapshot(
+      q,
+      (snap) => {
+        const res: PriveOwner[] = [];
+        snap.forEach((d) => {
+          const x = d.data() as any;
+          res.push({
+            id: d.id,
+            tanggal: String(x.tanggal || ""),
+            timestamp: Number(x.timestamp) || Date.parse(String(x.tanggal || "")) || 0,
+            nominal: Math.max(0, Number(x.nominal) || 0),
+            metode: x.metode === "CASH" ? "CASH" : "TRANSFER",
+            sumberProfit: sumberProfitOf({ sumberProfit: x.sumberProfit }),
+            tujuan: String(x.tujuan || "Tarik profit Owner"),
+            catatan: x.catatan ? String(x.catatan) : "",
+            dibuatOleh: x.dibuatOleh ? String(x.dibuatOleh) : undefined,
+            updatedAt: Number(x.updatedAt) || undefined,
+          });
+        });
+        setItems(
+          res.sort(
+            (a, b) => (b.tanggal || "").localeCompare(a.tanggal || "") || (b.timestamp || 0) - (a.timestamp || 0)
+          )
+        );
+      },
+      (e) => console.warn(KOLEKSI_PRIVE + ":", e)
+    );
+  }, [enabled, mode, month, rangeStart, rangeEnd, hariKerja]);
   return items;
 }
 

@@ -62,7 +62,7 @@ export const Sheet: React.FC<{
 }) => {
   const mac = usePlatform() === "mac";
   const { terlihat: inspTerlihat } = useInspector();
-  const hostInspector = inspector && mac && inspTerlihat && typeof document !== "undefined" ? document.getElementById("mac-inspector") : null;
+  const hostInspector = inspector && inspTerlihat && typeof document !== "undefined" ? document.getElementById("mac-inspector") : null;
   useBodyScrollLock(open && !hostInspector);
   // iOS: lembar = lapisan kedua (aplikasi di belakang mundur), animasi keluar, lembar bertumpuk ikut mundur
   const modal = !hostInspector;
@@ -296,6 +296,7 @@ export const Sheet: React.FC<{
                   type="button"
                   onClick={onClose}
                   aria-label="Tutup"
+                  title="Tutup (Esc)"
                   className="flex hit-44 h-8 w-8 shrink-0 items-center justify-center rounded-full bg-fill text-label-2 transition-[color,transform,opacity] hover:text-label active:scale-95 active:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tint"
                 >
                   <X className="h-4 w-4" />
