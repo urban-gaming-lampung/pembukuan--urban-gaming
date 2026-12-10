@@ -1,5 +1,7 @@
 import { runSalaryTransaction } from "../lib/salaryPersistence";
-import { usePlatform } from "../ui/foundations/platform";
+import { bacaBetaDesktop, punyaBetaDesktopLokal, setBetaDesktop, usePlatform } from "../ui/foundations/platform";
+import { bacaGayaHeader, punyaGayaHeaderLokal, setGayaHeader } from "../ui/foundations/gayaHeader";
+import { EVENT_INTERVIEW_MODE, EVENT_MAC_LAYOUT, EVENT_PREF_CHANGE, type UserPrefsPatch } from "../lib/userPrefs";
 import { setTampilRincian } from "../lib/tampilRincian";
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { konfirmasi, notify } from "../ui/presentations/Pemberitahuan";
@@ -22,13 +24,13 @@ import useStokData from "./useStokData";
 import { pulihkanKategoriStokHilangDariRiwayat, pulihkanStokJualanDariRiwayat } from "../lib/stokJualan";
 import { isBarisNota, sinkronNotaKePembukuan, useNotaHariKerja } from "../lib/posPembukuan";
 import { CatatanPengingat, hitungDendaTelat, wajibWaPenyewa } from "../lib/pengingatSewa";
-import { waValid } from "../lib/wa";
+import { getAplikasiWa, punyaAplikasiWaLokal, setAplikasiWa, waValid } from "../lib/wa";
 import { cariBarisSewa, daftarSewaBerjalan, dpBookingBaris, hargaDasarSewa, ONGKIR_BAGI_HASIL_SEJAK, ongkirBaris, ongkirPengantar, penerimaOngkir, perluKonfirmasiKembali, siapkanOngkirSimpan, tagihanBelumBayar, waBaris } from "../lib/sewa";
 import { bayarCash, bayarTransfer, catatLogPembukuan, periodRange, saringPeriode, totalBaris } from "../lib/keuangan";
 import { pad, rupiah, toInt } from "../lib/format";
 import { PdfExporterHandle } from "../components/PdfExporter";
 import { getAbsenCycleInfo, normalizeBulanTahun, normalizeDateStr, isLogForDate } from "../lib/absenPeriod";
-import { jamDiniHari, menitHariKerja, namaHari, tanggalHariKerja, toLocalYmd } from "../lib/dateLocal";
+import { dariYmd, jamDiniHari, menitHariKerja, namaHari, tanggalHariKerja, toLocalYmd } from "../lib/dateLocal";
 import { sinkronIku } from "../lib/kesejahteraan";
 import { segarkanPush } from "../lib/pushNotif";
 import { buildSewaTable, effectiveSewaPrices, effectiveJasaPrices, cleanPriceList } from "../lib/priceLists";
@@ -265,6 +267,65 @@ export default function useAppController() {
              if (data.kualitasGambar) setKualitasGambar(data.kualitasGambar as ImageQuality);
              if (data.tableMode) setTableMode(data.tableMode as "Lama" | "Baru");
 
+             // Sinkronisasi seluruh preferensi akun dari Firestore `users/{email}` (lintas perangkat)
+             // + auto-migrasi satu kali bila perangkat lama sudah punya nilai lokal namun belum ada di DB.
+             const migrasiPref: UserPrefsPatch = {};
+             if (data.gayaHeader === "klasik" || data.gayaHeader === "judul") {
+               setGayaHeader(data.gayaHeader, { simpanCloud: false });
+             } else if (punyaGayaHeaderLokal()) {
+               migrasiPref.gayaHeader = bacaGayaHeader();
+             }
+             if (typeof data.betaDesktop === "boolean") {
+               setBetaDesktop(data.betaDesktop, { simpanCloud: false });
+             } else if (punyaBetaDesktopLokal()) {
+               migrasiPref.betaDesktop = bacaBetaDesktop();
+             }
+             if (data.aplikasiWa === "otomatis" || data.aplikasiWa === "bisnis" || data.aplikasiWa === "biasa") {
+               setAplikasiWa(data.aplikasiWa, { simpanCloud: false });
+             } else if (punyaAplikasiWaLokal()) {
+               migrasiPref.aplikasiWa = getAplikasiWa();
+             }
+             let layoutBerubah = false;
+             if (typeof data.macSidebarTertutup === "boolean") {
+               try { localStorage.setItem("urban.macSidebarTertutup", data.macSidebarTertutup ? "1" : "0"); layoutBerubah = true; } catch { /* */ }
+             } else {
+               try {
+                 const v = localStorage.getItem("urban.macSidebarTertutup");
+                 if (v === "0" || v === "1") migrasiPref.macSidebarTertutup = v === "1";
+               } catch { /* */ }
+             }
+             if (typeof data.macInspectorTertutup === "boolean") {
+               try { localStorage.setItem("urban.macInspectorTertutup", data.macInspectorTertutup ? "1" : "0"); layoutBerubah = true; } catch { /* */ }
+             } else {
+               try {
+                 const v = localStorage.getItem("urban.macInspectorTertutup");
+                 if (v === "0" || v === "1") migrasiPref.macInspectorTertutup = v === "1";
+               } catch { /* */ }
+             }
+             if (layoutBerubah && typeof window !== "undefined") {
+               window.dispatchEvent(new Event(EVENT_MAC_LAYOUT));
+             }
+             if (data.interviewMode === "DARING" || data.interviewMode === "TOKO") {
+               try { localStorage.setItem("urban_rekrutmen_interview_mode", data.interviewMode); } catch { /* */ }
+               if (typeof window !== "undefined") window.dispatchEvent(new Event(EVENT_INTERVIEW_MODE));
+             } else {
+               try {
+                 const v = localStorage.getItem("urban_rekrutmen_interview_mode");
+                 if (v === "DARING" || v === "TOKO") migrasiPref.interviewMode = v;
+               } catch { /* */ }
+             }
+             if (typeof data.gameMuted === "boolean") {
+               try { localStorage.setItem("game_muted", String(data.gameMuted)); } catch { /* */ }
+             } else {
+               try {
+                 const v = localStorage.getItem("game_muted");
+                 if (v === "true" || v === "false") migrasiPref.gameMuted = v === "true";
+               } catch { /* */ }
+             }
+             if (Object.keys(migrasiPref).length > 0) {
+               setDoc(profileRef, migrasiPref, { merge: true }).catch((e) => console.warn("Migrasi preferensi akun:", e));
+             }
+
              if (data.posCatalogState) {
                 setDbCatalogState(data.posCatalogState);
              } else {
@@ -295,6 +356,19 @@ export default function useAppController() {
     }
   }, [user?.email]);
 
+  // Dengarkan perubahan preferensi dari modul UI ringan (gayaHeader, betaDesktop, aplikasiWa, layout Mac, dll.) -> simpan ke Firestore
+  useEffect(() => {
+    const email = user?.email?.toLowerCase().trim();
+    if (!email) return;
+    const onPrefChange = (e: Event) => {
+      const patch = (e as CustomEvent<UserPrefsPatch>).detail;
+      if (!patch || typeof patch !== "object" || Object.keys(patch).length === 0) return;
+      setDoc(doc(db, "users", email), patch, { merge: true }).catch((err) => console.warn("Gagal simpan preferensi:", err));
+    };
+    window.addEventListener(EVENT_PREF_CHANGE, onPrefChange);
+    return () => window.removeEventListener(EVENT_PREF_CHANGE, onPrefChange);
+  }, [user?.email]);
+
   // Simpan gambar ke Storage lalu simpan URL-nya (bukan base64) di dokumen users, supaya
   // koleksi users tetap ringan. Kalau upload gagal, jatuh ke cara lama (base64).
   const persistUserImage = async (kind: "avatar" | "bg" | "bg_land", dataUrl: string): Promise<string> => {
@@ -313,8 +387,9 @@ export default function useAppController() {
   const handleProfilePicChange = async (dataUrl: string) => {
     setUserProfilePic(dataUrl);
     if (user?.email) {
+      const email = user.email.toLowerCase().trim();
       const photoUrl = await persistUserImage("avatar", dataUrl);
-      setDoc(doc(db, "users", user.email), { photoUrl }, { merge: true }).catch(console.error);
+      setDoc(doc(db, "users", email), { photoUrl }, { merge: true }).catch(console.error);
     }
   };
 
@@ -328,8 +403,9 @@ export default function useAppController() {
     } catch(e) { console.error(e); }
 
     if (user?.email) {
+      const email = user.email.toLowerCase().trim();
       persistUserImage(land ? "bg_land" : "bg", dataUrl || "").then((url) =>
-        setDoc(doc(db, "users", user.email!), { [land ? "customBgDarkLandscape" : "customBgDark"]: url || null }, { merge: true })
+        setDoc(doc(db, "users", email), { [land ? "customBgDarkLandscape" : "customBgDark"]: url || null }, { merge: true })
       ).catch(console.error);
     }
   };
@@ -1261,8 +1337,8 @@ export default function useAppController() {
   // Input manual di form ini. Baris nota POS TIDAK dihitung: baris itu mengikuti tanggal form,
   // jadi tidak boleh menahan form di tanggal yang pembukuannya sudah disimpan.
   const adaInputManual = useMemo(
-    () => !!(absenPagi || absenSiang || rukoBuka || rukoTutup || catatan) || totalHarian > 0 || totalJajanan > 0 || totalJasaAksManual > 0 || totalSewa > 0,
-    [absenPagi, absenSiang, rukoBuka, rukoTutup, catatan, totalHarian, totalJajanan, totalJasaAksManual, totalSewa]
+    () => !!(absenPagi || absenSiang || rukoBuka || rukoTutup || catatan) || totalHarian > 0 || totalJajanan > 0 || totalJasaAksManual > 0 || totalSewa > 0 || totalPengeluaran > 0,
+    [absenPagi, absenSiang, rukoBuka, rukoTutup, catatan, totalHarian, totalJajanan, totalJasaAksManual, totalSewa, totalPengeluaran]
   );
   /** Form punya isian / pemasukan (termasuk nota POS) — dipakai tombol Tambah Data. */
   const hasData = adaInputManual || totalNotaJasa.total > 0;
@@ -1347,6 +1423,8 @@ export default function useAppController() {
   /** Kosongkan rincian & catatan form (dipakai saat pembukuan tanggal form ini sudah disimpan dari HP lain). */
   const kosongkanRincianRef = useRef<() => void>(() => {});
   kosongkanRincianRef.current = () => {
+    _setRukoBuka("");
+    _setRukoTutup("");
     setCatatan("");
     setRowsHarian(Array.from({ length: 5 }, () => ({ ...blankHarian })));
     setRowsJajanan(Array.from({ length: 5 }, () => ({ ...blankJajanan })));
@@ -1354,10 +1432,12 @@ export default function useAppController() {
     setRowsSewa(Array.from({ length: 5 }, () => newBlankSewa()));
     setRowsSetoran([{ ket: "", harga: "", bayar: "" }]);
     setRowsPengeluaran([{ ket: "", harga: "", bayar: "", buktiTransfer: "" }]);
+    adaInputManualRef.current = false;
     isJustSavedOrLoaded.current = true;
   };
   const tanggalFormRef = useRef(tanggal);
   tanggalFormRef.current = tanggal;
+  const notifiedCarryOverDateRef = useRef("");
 
   // Baris sewa yang _rowId-nya sudah ada di pembukuan tersimpan = sisa form lama yang "nyangkut"
   // (mis. draft HP lain yang tertidur). Semua baris sisa → kosongkan form; sebagian → buang barisnya saja.
@@ -1396,22 +1476,74 @@ export default function useAppController() {
     });
   }, [history, rowsSewa, editingId]);
 
-  // Draft dari tanggal yang lebih lama dari form ini = sisa HP lain yang basi → abaikan
+  /** Cek apakah dokumen draft benar-benar berisi transaksi / catatan manual (bukan form kosong). */
+  const draftPunyaIsi = (d: any): boolean => {
+    if (!d || typeof d !== "object") return false;
+    if (String(d.catatan || "").trim()) return true;
+    if (toInt(d.totalHarian) > 0 || toInt(d.totalJajanan) > 0 || toInt(d.totalJasaAks) > 0 || toInt(d.totalSewa) > 0) return true;
+    const adaBaris = (arr: any, keys: string[]) =>
+      Array.isArray(arr) &&
+      arr.some((r: any) =>
+        r &&
+        keys.some((k) => {
+          const v = r[k];
+          return typeof v === "number" ? v > 0 : String(v ?? "").trim() !== "";
+        })
+      );
+    return (
+      adaBaris(d.rowsHarian, ["jenisPS", "jamMasuk", "jumlahJam", "harga"]) ||
+      adaBaris(d.rowsJajanan, ["jenisJajanan", "qtyJam", "harga"]) ||
+      adaBaris(d.rowsJasaAks, ["tipe", "ket", "harga"]) ||
+      adaBaris(d.rowsSewa, ["jenisPS", "ket", "waPenyewa", "harga"]) ||
+      adaBaris(d.rowsPengeluaran, ["ket", "harga"])
+    );
+  };
 
-  const applyRemoteDraft = useCallback((data: any) => {
+  // Sinkronkan draft bersama:
+  // - Bila draft berisi tanggal kemarin yang BELUM ditutup buku (belum ada di history_pembukuan) dan
+  //   form lokal masih kosong (mis. pegawai lupa tutup buku lewat pukul 06:00 WIB), tetap pulihkan
+  //   tanggal & isinya agar tidak "menghilang" atau tertimpa form kosong hari baru.
+  // - Bila form lokal sudah punya input untuk hari baru atau draft tanggal lama kosong/sudah tersimpan, abaikan.
+  const applyRemoteDraft = useCallback((data: any): boolean => {
     // HP lain baru menyimpan pembukuan: kosongkan form ini bila masih memegang tanggal yang sama
     if (data._disimpan) {
       if (!editingId && data._disimpan === tanggalFormRef.current) kosongkanRincianRef.current();
-      return;
+      return false;
     }
     if (data.tanggal && historyRef.current.some(h => h.tanggal === data.tanggal)) {
-      return;
+      return false;
     }
-    if (!editingId && data.tanggal && data.tanggal < tanggalFormRef.current) return;
 
-    if (editingId) {
-      if (data.tanggal !== undefined) setTanggal(data.tanggal);
-      if (data.hari !== undefined) setHari(data.hari);
+    const isCarryOverKemarin =
+      !editingId &&
+      Boolean(data.tanggal) &&
+      data.tanggal < tanggalFormRef.current &&
+      !adaInputManualRef.current &&
+      draftPunyaIsi(data);
+
+    if (!editingId && data.tanggal && data.tanggal < tanggalFormRef.current && !isCarryOverKemarin) {
+      return false;
+    }
+
+    if (editingId || isCarryOverKemarin) {
+      if (data.tanggal !== undefined) {
+        setTanggal(data.tanggal);
+        tanggalFormRef.current = data.tanggal;
+        if (isCarryOverKemarin) tanggalSistemRef.current = data.tanggal;
+      }
+      if (data.hari !== undefined && data.hari !== "") {
+        setHari(data.hari);
+      } else if (data.tanggal) {
+        const dt = dariYmd(data.tanggal);
+        if (dt) setHari(namaHari(dt));
+      }
+    }
+    if (isCarryOverKemarin) {
+      adaInputManualRef.current = true;
+      if (notifiedCarryOverDateRef.current !== data.tanggal) {
+        notifiedCarryOverDateRef.current = data.tanggal;
+        notify(`Draft pembukuan ${data.tanggal} belum ditutup buku — dimuat kembali agar bisa langsung disimpan.`, "warning");
+      }
     }
     // Catatan: shiftPegawai, absenPagi, absenSiang TIDAK disinkron via draft umum
     // melainkan SSOT murni per-pegawai via log_absensi Firestore agar shift 1 tidak menimpa shift 2.
@@ -1440,6 +1572,7 @@ export default function useAppController() {
     if (data.rowsSewa) setRowsSewa(cleanRows(data.rowsSewa, 5));
     if (data.rowsSetoran) setRowsSetoran(cleanRows(data.rowsSetoran, 1));
     if (data.rowsPengeluaran) setRowsPengeluaran(cleanRows(data.rowsPengeluaran, 1));
+    return true;
   }, [editingId]);
 
   useFormDraft(currentFormSignature, applyRemoteDraft, activeTab, !!editingId, Boolean(user));
@@ -2224,17 +2357,17 @@ export default function useAppController() {
 
   const handleUpdateThemeMode = useCallback((mode: string) => {
     setThemeMode(mode as any);
-    if (user?.email) setDoc(doc(db, "users", user.email), { themeMode: mode }, { merge: true }).catch(console.error);
+    if (user?.email) setDoc(doc(db, "users", user.email.toLowerCase().trim()), { themeMode: mode }, { merge: true }).catch(console.error);
   }, [setThemeMode, user]);
 
   const handleUpdateTableMode = useCallback((mode: "Baru" | "Lama") => {
      setTableMode(mode);
-     if (user?.email) setDoc(doc(db, "users", user.email), { tableMode: mode }, { merge: true }).catch(console.error);
+     if (user?.email) setDoc(doc(db, "users", user.email.toLowerCase().trim()), { tableMode: mode }, { merge: true }).catch(console.error);
   }, [setTableMode, user]);
 
   const handleUpdateKualitasGambar = useCallback((val: ImageQuality) => {
      setKualitasGambar(val);
-     if (user?.email) setDoc(doc(db, "users", user.email), { kualitasGambar: val }, { merge: true }).catch(console.error);
+     if (user?.email) setDoc(doc(db, "users", user.email.toLowerCase().trim()), { kualitasGambar: val }, { merge: true }).catch(console.error);
   }, [setKualitasGambar, user]);
 
   const handleLogout = useCallback(() => {
@@ -2243,7 +2376,7 @@ export default function useAppController() {
 
   const handleUpdateProfileColor = useCallback((color: string) => {
     setUserProfileColor(color);
-    if (user?.email) setDoc(doc(db, "users", user.email), { profileColor: color }, { merge: true }).catch(console.error);
+    if (user?.email) setDoc(doc(db, "users", user.email.toLowerCase().trim()), { profileColor: color }, { merge: true }).catch(console.error);
   }, [setUserProfileColor, user]);
 
   /**
@@ -2473,7 +2606,17 @@ export default function useAppController() {
   const resetSetting = async () => {
     try { await persistPrices(priceDefaults); }
     catch (error: any) { alert(error?.message || "Gagal reset pengaturan."); return; }
-    setDark(true); setKualitasGambar("Tinggi");
+    setThemeMode("dark"); setDark(true); setKualitasGambar("Tinggi"); setTableMode("Baru");
+    setGayaHeader("klasik", { simpanCloud: false });
+    setBetaDesktop(true, { simpanCloud: false });
+    setAplikasiWa("otomatis", { simpanCloud: false });
+    if (user?.email) {
+      setDoc(
+        doc(db, "users", user.email.toLowerCase().trim()),
+        { themeMode: "dark", kualitasGambar: "Tinggi", tableMode: "Baru", gayaHeader: "klasik", betaDesktop: true, aplikasiWa: "otomatis" },
+        { merge: true }
+      ).catch(console.error);
+    }
     setHargaHarian(DEFAULT_HARGA_HARIAN as Price[]);
     setHargaJajanan(DEFAULT_HARGA_JAJANAN as Price[]);
     setHargaJasaAks(DEFAULT_HARGA_JASA_AKS as Price[]);

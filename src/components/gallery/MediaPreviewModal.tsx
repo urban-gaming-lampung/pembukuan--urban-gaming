@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { Button, Eyebrow, IconButton, MenuButton, MOTION, Pill, cx } from "../../ui";
+import { useBackHandler } from "../../lib/gestureBack";
 import {
   CATEGORY_COLOR,
   formatTimeAgo,
@@ -57,6 +58,7 @@ export default function MediaPreviewModal({
   onEdit,
   onDelete,
 }: MediaPreviewModalProps) {
+  useBackHandler(Boolean(item) && !hasOverlayAbove, onClose, { priority: 75, label: "Galeri" });
   const [justCopied, setJustCopied] = useState(false);
   // Story: geser kiri/kanan (isi berganti, bingkai diam), ketuk tepi = sebelumnya/berikutnya, tarik turun = tutup
   const [geser, setGeser] = useState({ dx: 0, dy: 0, animasi: false });

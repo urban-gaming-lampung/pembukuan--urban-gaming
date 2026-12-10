@@ -5,6 +5,7 @@ import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { db, storage, listGameDb } from "../lib/firebase";
 import { Button, Card, ContextMenu, PickerRow, EmptyState, Eyebrow, IconBadge, IconButton, konfirmasi, MenuButton, Notice, notify, Pill, PopUpButton, SearchField, Sheet, SubTabs, Toast, useDesktopMac, useLebarMinimal, type MenuEntry } from "../ui";
 import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
+import { useBackHandler } from "../lib/gestureBack";
 import useStokData from "../hooks/useStokData";
 import type { StokItemValue } from "../hooks/useStokData";
 import PosCheckoutSheet from "./PosCheckoutSheet";
@@ -228,6 +229,7 @@ const POSModal = React.memo(function POSModal({ open, onClose, isSuperAdminOrOwn
 
   // Lock body scroll on main POS modal (nested sheets handle their own locks)
   useBodyScrollLock(open);
+  useBackHandler(open, onClose, { priority: 55, label: "Tutup" });
 
   // Real-time Firestore sync for products (aktif hanya saat POS terbuka; cache state tetap tersimpan saat ditutup)
   useEffect(() => {

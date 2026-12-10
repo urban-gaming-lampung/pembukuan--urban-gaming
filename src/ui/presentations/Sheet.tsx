@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { useBodyScrollLock } from "../../hooks/useBodyScrollLock";
+import { useBackHandler } from "../../lib/gestureBack";
 import { cx } from "../foundations/cn";
 import { MOTION } from "../foundations/motion";
 import { usePlatform } from "../foundations/platform";
@@ -64,6 +65,7 @@ export const Sheet: React.FC<{
   const { terlihat: inspTerlihat } = useInspector();
   const hostInspector = inspector && inspTerlihat && typeof document !== "undefined" ? document.getElementById("mac-inspector") : null;
   useBodyScrollLock(open && !hostInspector);
+  useBackHandler(open && !hostInspector && !hideClose, onClose, { priority: 60, label: "Tutup" });
   // iOS: lembar = lapisan kedua (aplikasi di belakang mundur), animasi keluar, lembar bertumpuk ikut mundur
   const modal = !hostInspector;
   const { tampil, keluar } = useKeluar(open && modal, 300);

@@ -136,7 +136,7 @@ const PeringatanSewaHabis: React.FC<{
   );
 
   return createPortal(
-    <div className="fixed inset-0 z-[800] flex items-center justify-center p-6 font-sans" role="alertdialog" aria-modal="true">
+    <div className="fixed inset-0 z-[800] flex items-center justify-center p-6 font-sans" role="alertdialog" aria-modal="true" data-back-lock="true">
       <div className={`absolute inset-0 bg-black/60 pointer-events-auto ${MOTION.backdrop}`} />
       <div className={`relative w-full max-w-[340px] overflow-hidden rounded-sheet apple-sheet shadow-float border border-white/65 dark:border-white/[0.14] ring-1 ring-black/10 dark:ring-white/10 p-3.5 max-h-[calc(100dvh-3rem)] overflow-y-auto overscroll-contain ${MOTION.dialog}`}>
         <div className="px-2 pt-2.5 pb-4 text-center flex flex-col items-center">

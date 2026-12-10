@@ -11,7 +11,7 @@ import { db } from "../lib/firebase";
  */
 export function useFormDraft(
   currentSignature: string,
-  onIncomingUpdate: (data: any) => void,
+  onIncomingUpdate: (data: any) => boolean | void,
   activeTab: string,
   isEditing: boolean,
   enabled = true
@@ -81,8 +81,8 @@ export function useFormDraft(
           if (snap.exists() && !isEditing) {
             const raw = snap.data();
             if (raw && Object.keys(raw).length > 0) {
-              skipNextWrite.current = true;
-              onIncomingRef.current(raw);
+              const applied = onIncomingRef.current(raw);
+              if (applied !== false) skipNextWrite.current = true;
             }
           }
           return;
@@ -105,8 +105,8 @@ export function useFormDraft(
           /* lanjut apply */
         }
 
-        skipNextWrite.current = true;
-        onIncomingRef.current(raw);
+        const applied = onIncomingRef.current(raw);
+        if (applied !== false) skipNextWrite.current = true;
       },
       (err) => {
         console.error("Firestore onSnapshot error (draft):", err);

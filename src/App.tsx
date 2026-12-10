@@ -1,4 +1,6 @@
 import { NotifikasiWajib } from "./components/common/NotifikasiHp";
+import GestureBackOverlay from "./components/common/GestureBackOverlay";
+import { useBackHandler } from "./lib/gestureBack";
 import PembukuanTataLetak from "./components/PembukuanTataLetak";
 import RingkasanPembukuan from "./components/RingkasanPembukuan";
 import { useCallback, useDeferredValue, useMemo, useState, useEffect, Suspense, lazy } from "react";
@@ -261,6 +263,7 @@ export default function App() {
 
   // ===== NAVIGASI SATU LAPIS (lihat src/lib/navigasi.ts) =====
   const [halLainnya, setHalLainnya] = useState<HalamanLainnya | null>(null);
+  const [tabHistory, setTabHistory] = useState<Array<{ tab: TabUtama; lainnya: HalamanLainnya | null }>>([]);
   const requestPending = useRequestEditPending(isSuperAdminOrOwner);
   const rekrutmenUnread = useRekrutmenUnread(isSuperAdminOrOwner);
   useEffect(() => {
@@ -368,19 +371,57 @@ export default function App() {
       setOpenSettings(true);
       return;
     }
+    const pushRiwayat = (nextTab: TabUtama, nextLainnya: HalamanLainnya | null) => {
+      if (nextTab === activeTab && nextLainnya === halLainnya) return;
+      setTabHistory((prev) => [...prev.slice(-7), { tab: activeTab, lainnya: activeTab === "LAINNYA" ? halLainnya : null }]);
+    };
     if (k.startsWith("LAINNYA:")) {
-      setHalLainnya(k.slice(8) as HalamanLainnya);
+      const target = k.slice(8) as HalamanLainnya;
+      pushRiwayat("LAINNYA", target);
+      setHalLainnya(target);
       setActiveTab("LAINNYA");
       return;
     }
     // Ketuk tab Lainnya yang sedang aktif = kembali ke daftar (seperti iOS)
-    if (k === "LAINNYA" && activeTab === "LAINNYA") setHalLainnya(null);
-    setActiveTab(k as TabUtama);
+    if (k === "LAINNYA" && activeTab === "LAINNYA") {
+      setHalLainnya(null);
+      return;
+    }
+    const targetTab = k as TabUtama;
+    pushRiwayat(targetTab, targetTab === "LAINNYA" ? halLainnya : null);
+    setActiveTab(targetTab);
   };
 
   const subLainnya = isSuperAdminOrOwner && activeTab === "LAINNYA" ? halLainnya : null;
   const sidebarKey = subLainnya ? `LAINNYA:${subLainnya}` : activeTab;
   const activeNavLabel = subLainnya ? JUDUL_LAINNYA[subLainnya] : navItems.find((n) => n.key === activeTab)?.label ?? "Pembukuan Digital";
+
+  const bukaSubLainnya = useCallback((h: HalamanLainnya) => {
+    setHalLainnya(h);
+  }, []);
+
+  const prevHistoryEntry = tabHistory.length > 0 ? tabHistory[tabHistory.length - 1] : null;
+  const prevHistoryLabel = prevHistoryEntry
+    ? prevHistoryEntry.tab === "LAINNYA" && prevHistoryEntry.lainnya
+      ? JUDUL_LAINNYA[prevHistoryEntry.lainnya]
+      : navItems.find((n) => n.key === prevHistoryEntry.tab)?.label || "Kembali"
+    : "Kembali";
+
+  // Gesture back layar sentuh & tombol Back Android:
+  // 1) Di sub-halaman Lainnya (HP/tablet) → kembali ke daftar Lainnya
+  useBackHandler(Boolean(subLainnya), () => setHalLainnya(null), { priority: 25, label: "Lainnya" });
+  // 2) Di tab utama lainnya → kembali ke tab sebelumnya pada riwayat navigasi
+  useBackHandler(
+    !subLainnya && tabHistory.length > 0,
+    () => {
+      const prev = tabHistory[tabHistory.length - 1];
+      if (!prev) return;
+      setTabHistory((list) => list.slice(0, -1));
+      setActiveTab(prev.tab);
+      setHalLainnya(prev.tab === "LAINNYA" ? prev.lainnya : null);
+    },
+    { priority: 10, label: prevHistoryLabel }
+  );
 
   if (authLoading || (user && !userProfileLoaded && !isDeactivated)) {
     return (
@@ -398,6 +439,7 @@ export default function App() {
 
   return (
     <>
+      <GestureBackOverlay />
       <PdfExporter
         ref={pdfRef}
         rootRef={rootRef}
@@ -550,7 +592,7 @@ export default function App() {
                 />
               </Suspense>
             ) : isSuperAdminOrOwner && activeTab === "LAINNYA" && !subLainnya ? (
-              <HalamanLainnyaDaftar pending={requestPending} rekrutmenBaru={rekrutmenUnread} onBuka={setHalLainnya} onPengaturan={() => setOpenSettings(true)} />
+              <HalamanLainnyaDaftar pending={requestPending} rekrutmenBaru={rekrutmenUnread} onBuka={bukaSubLainnya} onPengaturan={() => setOpenSettings(true)} />
             ) : isSuperAdminOrOwner && (activeTab === "ANALITIK" || activeTab === "LAINNYA") ? (
               <div className="space-y-3">
                 {subLainnya && <KembaliLainnya onKembali={() => setHalLainnya(null)} />}

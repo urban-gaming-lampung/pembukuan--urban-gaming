@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { kirimPerubahanPref } from "../lib/userPrefs";
 import {
   collection,
   deleteDoc,
@@ -269,6 +270,7 @@ function saveDefaultInterviewMode(mode: ModeInterview) {
   } catch {
     /* mode privat */
   }
+  kirimPerubahanPref({ interviewMode: mode });
 }
 
 async function salinTeks(teks: string): Promise<boolean> {

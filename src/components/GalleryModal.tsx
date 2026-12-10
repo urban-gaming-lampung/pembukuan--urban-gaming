@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { db, storage } from "../lib/firebase";
 import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
+import { useBackHandler } from "../lib/gestureBack";
 import {
   AlertDialog,
   Button,
@@ -77,6 +78,7 @@ export default function GalleryModal({
   adminName,
 }: GalleryModalProps) {
   useBodyScrollLock(open);
+  useBackHandler(open, onClose, { priority: 55, label: "Tutup" });
 
   const [mediaList, setMediaList] = useState<MediaItem[]>([]);
   const [loading, setLoading] = useState(false);

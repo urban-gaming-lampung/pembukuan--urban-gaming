@@ -437,6 +437,7 @@ export default function InvadersGame({ onClose, monthKey, currentHighScore }: In
     try {
       localStorage.setItem('game_muted', String(nextMute));
     } catch (e) {}
+    window.dispatchEvent(new CustomEvent('urban:pref-change', { detail: { gameMuted: nextMute } }));
   };
 
   const handleRetrySubmit = async () => {

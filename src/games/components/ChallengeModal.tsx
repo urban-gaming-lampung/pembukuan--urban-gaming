@@ -16,6 +16,7 @@ import StrikerGame from '../striker/StrikerGame';
 import IOSAlert from './iOSAlert';
 import { getPrevMonthKey, getMonthKey } from '../utils/monthKey';
 import { db, auth } from '../../lib/firebase';
+import { useBackHandler } from '../../lib/gestureBack';
 import { GameType } from '../types';
 
 interface ChallengeModalProps {
@@ -146,6 +147,16 @@ export default function ChallengeModal({ isOpen, onClose }: ChallengeModalProps)
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [isOpen, onClose, modalState]);
+
+  // Saat sedang bermain aktif, biarkan pemain fokus penuh tanpa ketutup gestur tepi kiri tak sengaja
+  useBackHandler(
+    isOpen && modalState !== 'PLAYING',
+    () => {
+      if (modalState !== 'MENU') setModalState('MENU');
+      else onClose();
+    },
+    { priority: 55, label: modalState !== 'MENU' ? 'Menu' : 'Tutup' }
+  );
 
   if (!isOpen) return null;
 

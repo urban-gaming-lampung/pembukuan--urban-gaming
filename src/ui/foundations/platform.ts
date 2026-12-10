@@ -10,6 +10,7 @@
  * Varian Tailwind: `phone:` `tablet:` `desk:` (desk = platform mac).
  */
 import { useSyncExternalStore } from "react";
+import { kirimPerubahanPref } from "../../lib/userPrefs";
 
 export type LayoutMode = "phone" | "tablet" | "desktop";
 export type Platform = "ios" | "mac";
@@ -30,13 +31,25 @@ export function bacaBetaDesktop(): boolean {
   }
 }
 
-export function setBetaDesktop(on: boolean) {
+export function punyaBetaDesktopLokal(): boolean {
+  try {
+    const v = localStorage.getItem(KUNCI_BETA);
+    return v === "0" || v === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function setBetaDesktop(on: boolean, opts?: { simpanCloud?: boolean }) {
   try {
     localStorage.setItem(KUNCI_BETA, on ? "1" : "0");
   } catch {
     /* penyimpanan tidak tersedia: abaikan */
   }
   terapkanPlatform();
+  if (opts?.simpanCloud !== false) {
+    kirimPerubahanPref({ betaDesktop: on });
+  }
 }
 
 export function hitungLayoutMode(): LayoutMode {

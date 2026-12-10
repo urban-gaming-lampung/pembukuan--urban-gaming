@@ -1,7 +1,7 @@
 import React, { Suspense, lazy, useMemo, useState, useEffect, useRef } from "react";
 import { buatCekLewatGaji } from "../lib/ongkirBayar";
 import { OngkirSayaCard } from "./OngkirBayar";
-import { getAplikasiWa, isAndroid, setAplikasiWa, type AplikasiWa } from "../lib/wa";
+import { isAndroid, setAplikasiWa, useAplikasiWa, type AplikasiWa } from "../lib/wa";
 import { gajiBersih } from "../lib/gajiBuku";
 import { KartuIkuKaryawan } from "./KesejahteraanGaji";
 import { KelolaNotifikasiPegawai, useNotifikasiHp } from "./common/NotifikasiHp";
@@ -52,6 +52,7 @@ import { setGayaHeader, useGayaHeader, type GayaHeader } from "../ui/foundations
 const isMacPengaturan = () => typeof document !== "undefined" && document.documentElement.dataset.platform === "mac";
 import versionData from "../version.json";
 import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
+import { useBackHandler } from "../lib/gestureBack";
 import KonfirmasiAkun from "./KonfirmasiAkun";
 import { getAbsenCycleInfo, normalizeBulanTahun, normalizeDateStr } from "../lib/absenPeriod";
 import { toLocalYmd } from "../lib/dateLocal";
@@ -249,7 +250,7 @@ const SaklarDesktopBeta = () => {
   return (
     <IOSGroup
       title="Desktop"
-      footer="Tampilan ala macOS aktif bawaan untuk laptop/komputer dengan mouse. Matikan sementara bila ingin kembali ke tampilan lama."
+      footer="Tampilan ala macOS aktif bawaan untuk laptop/komputer dengan mouse. Tersimpan di akun Anda dan otomatis mengikuti saat login di perangkat desktop lain."
     >
       <SettingRow>
         <div className="min-w-0 text-callout font-medium text-label">Tampilan desktop baru</div>
@@ -492,6 +493,7 @@ const Pengaturan: React.FC<Props> = ({
   isOwner: isOwnerProp,
 }) => {
   useBodyScrollLock(open);
+  useBackHandler(open, onClose, { priority: 55, label: "Tutup" });
   const { tampil: tampilLembar, keluar: keluarLembar } = useKeluar(open, 300);
   const gayaHeader = useGayaHeader();
   useLapisanIos(open && !isMacPengaturan());
@@ -2277,21 +2279,21 @@ const PengaturanNotifikasi: React.FC<{ superAdmin: boolean; email?: string | nul
 };
 
 const PilihanAplikasiWa = () => {
-  const [app, setApp] = useState<AplikasiWa>(() => getAplikasiWa());
+  const app = useAplikasiWa();
   const android = isAndroid();
   return (
     <IOSGroup
       title="WhatsApp"
       footer={
         android
-          ? "Berlaku untuk HP ini saja. Bila aplikasi yang dipilih tidak terpasang, WhatsApp dibuka lewat browser."
-          : "Pilihan aplikasi hanya berlaku di Android. Di iPhone, WhatsApp dibuka lewat link wa.me."
+          ? "Tersimpan di akun Anda untuk semua perangkat. Bila aplikasi yang dipilih tidak terpasang di HP ini, WhatsApp otomatis dibuka lewat browser."
+          : "Tersimpan di akun Anda. Pilihan aplikasi berlaku di HP Android; di iPhone & desktop, WhatsApp dibuka lewat link wa.me."
       }
     >
       <PickerRow<AplikasiWa>
         title="Buka chat pakai"
         value={app}
-        onChange={(v) => { setApp(v); setAplikasiWa(v); }}
+        onChange={(v) => setAplikasiWa(v)}
         options={[
           { key: "bisnis", label: "WhatsApp Business" },
           { key: "biasa", label: "WhatsApp" },

@@ -4,6 +4,7 @@ import { Check, Lock, X } from "lucide-react";
 import { auth } from "../lib/firebase";
 import { verifikasiPasswordAkun } from "../lib/akun";
 import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
+import { useBackHandler } from "../lib/gestureBack";
 import { Button, IconBadge, MOTION } from "../ui";
 
 /**
@@ -37,6 +38,7 @@ export default function KonfirmasiAkun({
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [terverifikasi, setTerverifikasi] = useState(false);
+  useBackHandler(!busy, onBatal, { priority: 78, label: "Batal" });
   const email = auth.currentUser?.email || "";
 
   const kirim = async (e: React.FormEvent) => {
@@ -61,7 +63,7 @@ export default function KonfirmasiAkun({
   if (typeof document === "undefined") return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[999] flex items-center justify-center p-6 font-sans" role="dialog" aria-modal="true">
+    <div className="fixed inset-0 z-[999] flex items-center justify-center p-6 font-sans" role="dialog" aria-modal="true" data-back-lock={busy ? "true" : undefined}>
       <div className={`absolute inset-0 bg-black/40 dark:bg-black/65 ${MOTION.backdrop}`} onClick={() => !busy && onBatal()} />
       <form
         onSubmit={kirim}

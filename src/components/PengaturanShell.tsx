@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import { useBackHandler } from "../lib/gestureBack";
 import { setProgresTarik } from "../ui/presentations/lapisanIos";
 import { cx, IconBadge, IconButton, ListGroup, ListRow, SearchField, UserAvatar, useLayoutMode, usePlatform, type WarnaIkon } from "../ui";
 
@@ -77,6 +78,8 @@ function ShellHp<K extends string>({ grup, tab, setTab, judul, isi, akunKey, aku
   const awalX = useRef<{ x: number; w: number } | null>(null);
   const daftar = useCari(grup, q);
 
+  useBackHandler(detail, () => setDetail(false), { priority: 68, label: "Pengaturan" });
+
   useEffect(() => {
     return () => {
       if (rafTarikRef.current !== null) cancelAnimationFrame(rafTarikRef.current);
@@ -141,7 +144,7 @@ function ShellHp<K extends string>({ grup, tab, setTab, judul, isi, akunKey, aku
   const mulaiGeser = (e: React.PointerEvent) => {
     if (e.pointerType === "mouse") return;
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    if (e.clientX - r.left > 24) return;
+    if (e.clientX - r.left > 38) return;
     awalX.current = { x: e.clientX, w: r.width };
     geserXRef.current = 0;
     if (rootPaneRef.current) rootPaneRef.current.style.transition = "none";
@@ -260,6 +263,7 @@ function ShellHp<K extends string>({ grup, tab, setTab, judul, isi, akunKey, aku
       {/* Halaman detail (didorong dari kanan) */}
       <div
         ref={detailPaneRef}
+        data-swipe-back-handled={detail ? "true" : undefined}
         className={cx("absolute inset-0 flex flex-col apple-sheet-grouped shadow-[-8px_0_24px_rgba(0,0,0,0.18)]", animasi)}
         style={{ transform: detail ? "translate3d(0, 0, 0)" : "translate3d(100%, 0, 0)" }}
         aria-hidden={!detail}
@@ -353,6 +357,8 @@ function ShellMac<K extends string>({ grup, tab, setTab, judul, isi, akunKey, ak
   };
   const mundur = () => riwayat.i > 0 && (setRiwayat((r) => ({ ...r, i: r.i - 1 })), setTab(riwayat.list[riwayat.i - 1]));
   const maju = () => riwayat.i < riwayat.list.length - 1 && (setRiwayat((r) => ({ ...r, i: r.i + 1 })), setTab(riwayat.list[riwayat.i + 1]));
+
+  useBackHandler(riwayat.i > 0, mundur, { priority: 65, label: "Kembali" });
 
   // ↑↓ di sidebar pindah kategori; ⌘F / Ctrl+F fokus ke kolom cari pengaturan
   const navRef = useRef<HTMLElement>(null);

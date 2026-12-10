@@ -1,3 +1,6 @@
+import { useSyncExternalStore } from "react";
+import { kirimPerubahanPref } from "./userPrefs";
+
 /**
  * NOMOR WHATSAPP — satu sumber untuk nota POS, nota sewa & pengingat penyewa.
  * Disimpan dalam bentuk lokal 08xx; link wa.me memakai 62xx.
@@ -33,13 +36,14 @@ export const formatWa = (s: unknown) => {
 // ---------------------------------------------------------------- aplikasi WhatsApp
 
 /**
- * Aplikasi yang dibuka tombol WA, disimpan per HP (localStorage):
+ * Aplikasi yang dibuka tombol WA, disimpan di akun (Firestore) + cache lokal:
  * - "otomatis": link wa.me (HP memakai aplikasi default / menampilkan pilihan)
  * - "bisnis" / "biasa": di Android langsung membuka WhatsApp Business / WhatsApp biasa.
  *   Bila aplikasinya tidak terpasang, browser kembali ke wa.me. iPhone selalu memakai wa.me.
  */
 export type AplikasiWa = "otomatis" | "bisnis" | "biasa";
 const KUNCI_APLIKASI_WA = "urban_aplikasi_wa";
+const EVENT_WA = "urban:aplikasi-wa";
 const PAKET_WA: Record<Exclude<AplikasiWa, "otomatis">, string> = { bisnis: "com.whatsapp.w4b", biasa: "com.whatsapp" };
 
 export function getAplikasiWa(): AplikasiWa {
@@ -50,9 +54,30 @@ export function getAplikasiWa(): AplikasiWa {
     return "otomatis";
   }
 }
-export function setAplikasiWa(v: AplikasiWa) {
-  try { localStorage.setItem(KUNCI_APLIKASI_WA, v); } catch { /* mode privat: abaikan */ }
+export function punyaAplikasiWaLokal(): boolean {
+  try {
+    const v = localStorage.getItem(KUNCI_APLIKASI_WA);
+    return v === "bisnis" || v === "biasa" || v === "otomatis";
+  } catch {
+    return false;
+  }
 }
+export function setAplikasiWa(v: AplikasiWa, opts?: { simpanCloud?: boolean }) {
+  try { localStorage.setItem(KUNCI_APLIKASI_WA, v); } catch { /* mode privat: abaikan */ }
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(EVENT_WA));
+  if (opts?.simpanCloud !== false) {
+    kirimPerubahanPref({ aplikasiWa: v });
+  }
+}
+const subscribeWa = (cb: () => void) => {
+  window.addEventListener(EVENT_WA, cb);
+  window.addEventListener("storage", cb);
+  return () => {
+    window.removeEventListener(EVENT_WA, cb);
+    window.removeEventListener("storage", cb);
+  };
+};
+export const useAplikasiWa = (): AplikasiWa => useSyncExternalStore(subscribeWa, getAplikasiWa, () => "otomatis");
 export const isAndroid = () => typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent || "");
 
 /** Link chat WhatsApp berisi pesan, sesuai aplikasi WA pilihan di HP ini. */

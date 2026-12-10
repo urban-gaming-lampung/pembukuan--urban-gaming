@@ -2,6 +2,7 @@ import React, { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { useBodyScrollLock } from "../../hooks/useBodyScrollLock";
+import { useBackHandler } from "../../lib/gestureBack";
 import { cx } from "../foundations/cn";
 import { MOTION } from "../foundations/motion";
 import type { WarnaIkon } from "../foundations/tokens";
@@ -39,6 +40,7 @@ export const AlertDialog: React.FC<{
   actions,
 }) => {
   useBodyScrollLock(open);
+  useBackHandler(open && dismissible, onClose, { priority: 80, label: "Tutup" });
 
   useEffect(() => {
     if (!open || !dismissible) return;
@@ -72,7 +74,12 @@ export const AlertDialog: React.FC<{
   const horizontal = actions.length === 2;
 
   return createPortal(
-    <div className={cx("fixed inset-0 flex items-center justify-center p-6", zClassName)} role="alertdialog" aria-modal="true">
+    <div
+      className={cx("fixed inset-0 flex items-center justify-center p-6", zClassName)}
+      role="alertdialog"
+      aria-modal="true"
+      data-back-lock={!dismissible ? "true" : undefined}
+    >
       <div
         className={cx("absolute inset-0 bg-black/35 dark:bg-black/65", MOTION.backdrop)}
         onClick={dismissible ? onClose : undefined}

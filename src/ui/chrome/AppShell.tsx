@@ -84,6 +84,8 @@ function useTabBarKecil(aktif: boolean) {
   return kecil;
 }
 
+import { EVENT_MAC_LAYOUT, kirimPerubahanPref } from "../../lib/userPrefs";
+
 const KUNCI_SIDEBAR = "urban.macSidebarTertutup";
 const KUNCI_INSPECTOR = "urban.macInspectorTertutup";
 const bacaKunci = (k: string) => {
@@ -99,6 +101,8 @@ const simpanKunci = (k: string, v: boolean) => {
   } catch {
     /* abaikan */
   }
+  if (k === KUNCI_SIDEBAR) kirimPerubahanPref({ macSidebarTertutup: v });
+  else if (k === KUNCI_INSPECTOR) kirimPerubahanPref({ macInspectorTertutup: v });
 };
 
 /** true bila lebar jendela ≥ px (ikut berubah saat jendela diubah ukurannya). */
@@ -149,6 +153,16 @@ const MacShell: React.FC<{
       simpanKunci(KUNCI_INSPECTOR, !v);
       return !v;
     });
+
+  // Sinkron otomatis ketika preferensi sidebar/inspector datang dari Firestore lintas perangkat
+  useEffect(() => {
+    const syncLayout = () => {
+      setTertutup(bacaKunci(KUNCI_SIDEBAR));
+      setInspTutup(bacaKunci(KUNCI_INSPECTOR));
+    };
+    window.addEventListener(EVENT_MAC_LAYOUT, syncLayout);
+    return () => window.removeEventListener(EVENT_MAC_LAYOUT, syncLayout);
+  }, []);
 
   const [pintasan, setPintasan] = useState(false);
   // Shortcut: ⌃⌘S / Ctrl+Alt+S sidebar; ⌘1–9 (Mac) / Alt+1–9 (Windows) pindah menu sidebar

@@ -1,3 +1,5 @@
+import { kirimPerubahanPref } from "../../../lib/userPrefs";
+
 /**
  * GameAudio synthesizes chiptune-like retro sound effects and loopable background music
  * using the native Web Audio API. Does not require external audio assets or dependencies.
@@ -67,6 +69,7 @@ class GameAudio {
     try {
       localStorage.setItem('game_muted', String(muted));
     } catch (e) {}
+    kirimPerubahanPref({ gameMuted: muted });
 
     if (muted) {
       this.stopBGM();

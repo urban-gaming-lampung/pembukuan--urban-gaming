@@ -2,6 +2,7 @@ import React, { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { ExternalLink, Image as ImageIcon, Trash2, X } from "lucide-react";
 import { useBodyScrollLock } from "../../hooks/useBodyScrollLock";
+import { useBackHandler } from "../../lib/gestureBack";
 import { Button, IconButton } from "../controls/Button";
 import { cx } from "../foundations/cn";
 import { MOTION } from "../foundations/motion";
@@ -41,6 +42,7 @@ export const ImagePreviewModal: React.FC<{
 }) => {
   const visible = Boolean(open && src);
   useBodyScrollLock(visible);
+  useBackHandler(visible, onClose, { priority: 85, label: "Tutup" });
 
   useEffect(() => {
     if (!visible) return;
