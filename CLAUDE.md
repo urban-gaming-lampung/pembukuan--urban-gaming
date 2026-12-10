@@ -43,5 +43,13 @@ Panduan web modern tersedia di `.agents/skills/modern-web-guidance/SKILL.md` (`n
 - **Aset, loop & input:** Thumbnail servis di `src/lib/servisThumbnails.ts` memakai `.webp` (49 KB total); tambah `loading="lazy" decoding="async"` untuk `<img>` di bawah *fold* (kecuali template cetak `html2canvas` di `WidgetMonitoringDevice.tsx` yang wajib eager); pakai `scheduler.yield()` + fallback pada loop berat `html2canvas`; pertahankan lookup `Set` O(N) di `TabPegawai.tsx` dan guard IME (`!e.nativeEvent.isComposing && e.keyCode !== 229`) pada handler `Enter`.
 
 ## Alur rilis
-Setiap perubahan kode: `npx tsc --noEmit -p .` → `npm run build` (menaikkan `src/version.json`) → commit → push ke `main`.
+Aplikasi live di **Firebase Hosting `https://pembukuan-digital-urban.web.app/`** (site `pembukuan-digital-urban`, project `pembukuan-app-digital-urban`).
+Setiap perubahan kode: `npx tsc --noEmit -p .` → `npm run deploy:hosting` (cek desain, naikkan `src/version.json`, build ke `dist`, deploy hosting) → commit → push ke `main`.
+- **Jangan jalankan `npm run build` lagi** (keluaran `docs/` untuk GitHub Pages). `docs/index.html` & `docs/404.html` kini hanya **pengalih otomatis** dari `urban-gaming-lampung.github.io/pembukuan--urban-gaming/…` ke web.app (path, `?tes=`, `?lamar` ikut terbawa).
+
+## PWA (wajib untuk semua akun di HP & tablet)
+- `src/lib/pwa.ts`: deteksi mode aplikasi (`display-mode: standalone` / `navigator.standalone`), daftar service worker, tangkap `beforeinstallprompt`, `getInstalledRelatedApps`, jenis browser.
+- `src/main.tsx`: HP & tablet (`data-device` ≠ `desktop`) yang membuka lewat browser → `PasangAplikasi.tsx` (layar wajib iOS 27, panduan per browser: Android Chrome tombol pasang, Samsung Internet, Safari/Chrome iOS, browser dalam aplikasi → buka di Chrome/Safari). Portal pelamar `?tes=` & `?lamar` dikecualikan; laptop/desktop tidak diwajibkan.
+- `public/push-sw.js` = service worker aplikasi + push: navigasi network-first (batas 3,5 dtk → salinan terakhir), `/assets/*` cache-first, gambar stale-while-revalidate; **data Firestore/Storage tidak pernah di-cache**. Ganti `VERSI` bila struktur cache berubah.
+- `public/manifest.webmanifest`: `id`, `start_url ./?sumber=aplikasi`, `related_applications` (webapp) untuk deteksi "sudah terpasang".
 Perubahan data produksi Firestore hanya dengan persetujuan pemilik.

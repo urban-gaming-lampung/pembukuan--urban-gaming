@@ -4,12 +4,16 @@ import './index.css'
 import './lib/nativeAlert'
 import { PemberitahuanHost } from './ui/presentations/Pemberitahuan'
 import { pasangPlatform } from './ui/foundations/platform'
+import { pasangPwa, perluGerbangPwa } from './lib/pwa'
 
 pasangPlatform()
+pasangPwa()
 
 const App = lazy(() => import('./App'))
 const ExamPortal = lazy(() => import('./rekrutmen/ExamPortal'))
 const ApplyPortal = lazy(() => import('./rekrutmen/ApplyPortal'))
+// HP & tablet wajib membuka URBAN dari aplikasi terpasang (PWA) — portal tes/lamaran pelamar dikecualikan
+const PasangAplikasi = lazy(() => import('./components/PasangAplikasi'))
 
 function readExamTokenFromUrl(): string | null {
   try {
@@ -57,6 +61,8 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         <ExamPortal token={examToken} />
       ) : applyRoute.active ? (
         <ApplyPortal initialPosisi={applyRoute.posisi} />
+      ) : perluGerbangPwa() ? (
+        <PasangAplikasi />
       ) : (
         <App />
       )}
