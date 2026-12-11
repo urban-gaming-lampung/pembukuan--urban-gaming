@@ -11,7 +11,7 @@ import { getAuth, createUserWithEmailAndPassword } from "firebase/auth";
 import { Users, Banknote, Save, Plus, ChevronDown, ChevronRight, Trash2, X, Camera, UserPlus, AlertTriangle, CalendarDays, RotateCcw, Ban } from "lucide-react";
 import { getAbsenCycleInfo, getCycleInfoFromBulanTahun, getTodayYmd, BULAN_NAMES, normalizeBulanTahun, normalizeDateStr } from "../lib/absenPeriod";
 import { isUrbanUserDocId } from "../lib/urbanUsers";
-import { tanggalHariKerja, toLocalYmd } from "../lib/dateLocal";
+import { dariYmd, JAM_GANTI_HARI, tanggalHariKerja, toLocalYmd } from "../lib/dateLocal";
 import { rpShort, rupiah, toInt, formatRibuanInput } from "../lib/format";
 import { Amount, Button, Card, ContextMenu, DataTable, DateField, EmptyState, Eyebrow, Footnote, IconBadge, kartu, konfirmasi, LineItem, LineList, ListGroup, ListRow, Notice, notify, Pill, PickerRow, PopUpButton, SectionHeader, Sheet, SubTabs, TextField, TileValue, ToolbarSlot, UserAvatar, useDesktopMac, InspectorIsi, useInspector, type KolomData, type MenuEntry, PilihField } from "../ui";
 import { ongkirPengantarTersimpan, penerimaOngkir } from "../lib/sewa";
@@ -1045,10 +1045,12 @@ export default function TabPegawai({ history = [], isOwner = false }: { history?
     }
     const pending = new Map<string, any[]>();
     for (const day of days.values()) {
-      const deadline = new Date(day.tanggal);
-      deadline.setDate(deadline.getDate() + 1);
-      deadline.setHours(3, 0, 0, 0);
-      if (!day.masuk || day.pulang || !Number.isFinite(deadline.getTime()) || new Date() < deadline) continue;
+      // Batas absen pulang = akhir hari kerja (besok pukul JAM_GANTI_HARI), sama dengan pembukuan:
+      // pegawai yang pulang 03:00–05:59 masih di hari kerja yang sama, jangan didenda lebih dulu.
+      const awalHari = dariYmd(day.tanggal);
+      if (!awalHari) continue;
+      const deadline = new Date(awalHari.getFullYear(), awalHari.getMonth(), awalHari.getDate() + 1, JAM_GANTI_HARI);
+      if (!day.masuk || day.pulang || new Date() < deadline) continue;
       const idempKey = 'noCheckOut_' + day.email + '_' + day.tanggal;
       const stored = gaji.find(g => g.id.toLowerCase().trim() === day.email);
       if (stored?.records?.some((r: any) => r.gajiPengurangan?.some((p: any) => p._idempKey === idempKey))) continue;

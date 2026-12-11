@@ -46,6 +46,8 @@ const LINK_APP = 'https://urban-gaming-lampung.github.io/pembukuan--urban-gaming
 const TOKEN_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 /** Sesi IN_PROGRESS tanpa aktivitas > 2 jam otomatis ditutup sebagai ABANDONED (Ditinggal). */
 const STALE_IN_PROGRESS_MS = 2 * 3600 * 1000;
+/** Batas lamaran per alamat IP per 24 jam (cadangan bila deviceBindHash dipalsukan). Longgar untuk Wi-Fi bersama. */
+const MAKS_LAMARAN_PER_IP_24JAM = 10;
 
 function lastActivityOfSession(s: any): number {
   let latest = Number(s?.lastActivityAt || 0);
@@ -120,6 +122,10 @@ async function verifySalaryAdmin(auth: any): Promise<string> {
     throw new HttpsError('unauthenticated', 'Silakan login terlebih dahulu.');
   }
   const email = String(auth.token.email).toLowerCase().trim();
+  // Akun URBAN = email + password (login lain untuk alamat Gmail yang sama bukan owner / admin)
+  if (auth.token.firebase?.sign_in_provider !== 'password') {
+    throw new HttpsError('permission-denied', 'Menu rekrutmen hanya dapat diakses oleh Owner atau Super Admin.');
+  }
   if (email === 'owner@gmail.com') return email;
   const snap = await getDb().collection('users').doc(email).get();
   if (snap.exists && String(snap.data()?.role || '').toLowerCase() === 'super admin' && snap.data()?.status !== 'nonaktif') {
@@ -369,7 +375,15 @@ export const rekrutmenVerifyToken = onRequest({ cors: true, memory: '256MiB' }, 
         Boolean(sessionSecret) &&
         runtimeSnap.exists &&
         sha256(sessionSecret) === runtimeSnap.data()?.sessionSecretHash;
-      const waOk = Boolean(waLast4Input) && waLast4Input === s.waLast4;
+      // 4 digit WA ikut dibatasi percobaannya (sama dengan sesi berjalan): 5 salah -> kunci 15 menit
+      const waTerkunci = Number(s.waLockedUntil || 0) > now;
+      const waOk = !waTerkunci && Boolean(waLast4Input) && waLast4Input === s.waLast4;
+      if (!secretOk && !waOk && waLast4Input && !waTerkunci) {
+        const fails = Number(s.waFailedAttempts || 0) + 1;
+        const patch: Record<string, any> = { waFailedAttempts: fails };
+        if (fails >= 5) patch.waLockedUntil = now + 15 * 60 * 1000;
+        await sessionRef.update(patch).catch(() => null);
+      }
 
       if (secretOk || waOk) {
         res.json({
@@ -1418,7 +1432,12 @@ export const rekrutmenSubmitApplication = onRequest({ cors: true, memory: '512Mi
       deviceSnap.exists && Array.isArray(deviceSnap.data()?.entries) ? deviceSnap.data()!.entries : [];
 
     const recent24h = existingEntries.filter((e) => now - Number(e.at || 0) < 24 * 3600000);
-    if (recent24h.length >= 3) {
+    // deviceBindHash dikirim browser (bisa dipalsukan): batasi juga per alamat IP.
+    const ipRef = db.collection('rekrutmen_device_index').doc(`ip_${ipHash}`);
+    const ipSnap = deviceKey === ipRef.id ? deviceSnap : await ipRef.get();
+    const ipEntries: { at: number }[] = ipSnap.exists && Array.isArray(ipSnap.data()?.entries) ? ipSnap.data()!.entries : [];
+    const ipRecent24h = ipEntries.filter((e) => now - Number(e.at || 0) < 24 * 3600000);
+    if (recent24h.length >= 3 || (ipHash !== 'unknown' && ipRecent24h.length >= MAKS_LAMARAN_PER_IP_24JAM)) {
       res.status(429).json({
         ok: false,
         code: 'RATE_LIMITED',
@@ -1582,6 +1601,12 @@ export const rekrutmenSubmitApplication = onRequest({ cors: true, memory: '512Mi
       entries: nextDeviceEntries,
       updatedAt: now,
     });
+    if (deviceKey !== ipRef.id && ipHash !== 'unknown') {
+      batch.set(ipRef, {
+        entries: [...ipRecent24h.slice(-(MAKS_LAMARAN_PER_IP_24JAM * 2)), { sessionId, at: now }],
+        updatedAt: now,
+      });
+    }
 
     await batch.commit();
 

@@ -36,7 +36,7 @@ var __exportStar = (this && this.__exportStar) || function(m, exports) {
     for (var p in m) if (p !== "default" && !Object.prototype.hasOwnProperty.call(exports, p)) __createBinding(exports, m, p);
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.rekrutmenCleanupDaily = exports.rekrutmenCleanupStale = exports.rekrutmenLogEvent = exports.rekrutmenSubmitAnswer = exports.rekrutmenStartSession = exports.rekrutmenVerifyToken = exports.rekrutmenDeleteSession = exports.rekrutmenAllowReapply = exports.rekrutmenApproveToExam = exports.rekrutmenDeleteCvFile = exports.rekrutmenGetCvFile = exports.rekrutmenSubmitApplication = exports.rekrutmenGetPublicVacancies = exports.rekrutmenSeedBankSoal = exports.rekrutmenCreateInvite = exports.pengingatSewaOtomatis = exports.rotateMonthlyGame = exports.validateAndSubmitScore = exports.getServerTime = void 0;
+exports.rekrutmenCleanupDaily = exports.rekrutmenCleanupStale = exports.rekrutmenLogEvent = exports.rekrutmenSubmitAnswer = exports.rekrutmenStartSession = exports.rekrutmenVerifyToken = exports.rekrutmenDeleteSession = exports.rekrutmenAllowReapply = exports.rekrutmenApproveToExam = exports.rekrutmenDeleteCvFile = exports.rekrutmenGetCvFile = exports.rekrutmenSubmitApplication = exports.rekrutmenGetPublicVacancies = exports.rekrutmenSeedBankSoal = exports.rekrutmenCreateInvite = exports.tambahDendaAbsen = exports.pengingatSewaOtomatis = exports.rotateMonthlyGame = exports.validateAndSubmitScore = exports.getServerTime = void 0;
 exports.getJakartaMonthKey = getJakartaMonthKey;
 exports.getJakartaStartOfTodayMs = getJakartaStartOfTodayMs;
 const https_1 = require("firebase-functions/v2/https");
@@ -305,6 +305,9 @@ __exportStar(require("./prosperoEden"), exports);
 // Pengingat sewa otomatis (push notification ke HP karyawan & owner)
 var pengingatSewa_1 = require("./pengingatSewa");
 Object.defineProperty(exports, "pengingatSewaOtomatis", { enumerable: true, get: function () { return pengingatSewa_1.pengingatSewaOtomatis; } });
+// Denda absen otomatis (pegawai tidak lagi menulis langsung ke gaji_pegawai)
+var dendaAbsen_1 = require("./dendaAbsen");
+Object.defineProperty(exports, "tambahDendaAbsen", { enumerable: true, get: function () { return dendaAbsen_1.tambahDendaAbsen; } });
 // Sistem Rekrutmen & Ujian Anti-Curang (URBAN Gaming Lampung)
 var rekrutmen_1 = require("./rekrutmen");
 Object.defineProperty(exports, "rekrutmenCreateInvite", { enumerable: true, get: function () { return rekrutmen_1.rekrutmenCreateInvite; } });

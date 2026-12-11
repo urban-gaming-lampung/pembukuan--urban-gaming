@@ -311,6 +311,9 @@ export * from './prosperoEden';
 // Pengingat sewa otomatis (push notification ke HP karyawan & owner)
 export { pengingatSewaOtomatis } from './pengingatSewa';
 
+// Denda absen otomatis (pegawai tidak lagi menulis langsung ke gaji_pegawai)
+export { tambahDendaAbsen } from './dendaAbsen';
+
 // Sistem Rekrutmen & Ujian Anti-Curang (URBAN Gaming Lampung)
 export {
   rekrutmenCreateInvite,

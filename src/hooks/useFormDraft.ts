@@ -8,7 +8,20 @@ import { db } from "../lib/firebase";
  *   tidak berlomba dengan snapshot server dan tidak mengembalikan kursor.
  * - `hasHydrated` memakai ref agar listener `onSnapshot` tidak putus-sambung saat hidrasi.
  * - Mengabaikan echo snapshot dari penulisan lokal sendiri.
+ * - Hanya bagian form (key) yang BERUBAH sejak keadaan server terakhir yang ditulis
+ *   (merge), supaya dua admin yang mengisi tabel berbeda bersamaan tidak saling menimpa.
+ *   Mengubah tabel yang SAMA bersamaan tetap "yang terakhir menang".
  */
+
+/** JSON dengan urutan key tetap: urutan key dari Firestore bisa berbeda walau isinya sama. */
+const stabil = (v: unknown): string => {
+  if (Array.isArray(v)) return `[${v.map(stabil).join(",")}]`;
+  if (v && typeof v === "object") {
+    return `{${Object.keys(v as Record<string, unknown>).sort().map((k) => `${JSON.stringify(k)}:${stabil((v as Record<string, unknown>)[k])}`).join(",")}}`;
+  }
+  return JSON.stringify(v ?? null);
+};
+
 export function useFormDraft(
   currentSignature: string,
   onIncomingUpdate: (data: any) => boolean | void,
@@ -20,6 +33,8 @@ export function useFormDraft(
   const hasHydratedRef = useRef(false);
   const lastWrittenSigRef = useRef("");
   const pendingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Isi dokumen draft di server menurut HP ini (dasar penghitungan key yang berubah). */
+  const serverRef = useRef<Record<string, unknown> | null>(null);
   const onIncomingRef = useRef(onIncomingUpdate);
   onIncomingRef.current = onIncomingUpdate;
 
@@ -28,6 +43,7 @@ export function useFormDraft(
     if (!enabled) {
       hasHydratedRef.current = false;
       lastWrittenSigRef.current = "";
+      serverRef.current = null;
     }
   }, [enabled]);
 
@@ -52,11 +68,25 @@ export function useFormDraft(
     pendingTimerRef.current = setTimeout(() => {
       pendingTimerRef.current = null;
       try {
-        const parsed = JSON.parse(currentSignature);
+        const parsed = JSON.parse(currentSignature) as Record<string, unknown>;
         lastWrittenSigRef.current = currentSignature;
-        setDoc(doc(db, "data", "draft"), parsed).catch((e) => {
-          console.error("Gagal menyimpan draft:", e);
-        });
+        const ref = doc(db, "data", "draft");
+        const gagal = (e: unknown) => console.error("Gagal menyimpan draft:", e);
+        const dasar = serverRef.current;
+        // Server berisi key di luar form (mis. penanda `_disimpan` sesudah tutup buku) atau
+        // belum pernah terbaca: timpa penuh seperti semula.
+        if (!dasar || Object.keys(dasar).some((k) => !(k in parsed))) {
+          serverRef.current = parsed;
+          setDoc(ref, parsed).catch(gagal);
+          return;
+        }
+        const berubah: Record<string, unknown> = {};
+        for (const k of Object.keys(parsed)) {
+          if (stabil(parsed[k]) !== stabil(dasar[k])) berubah[k] = parsed[k];
+        }
+        if (!Object.keys(berubah).length) return;
+        serverRef.current = { ...dasar, ...berubah };
+        setDoc(ref, berubah, { merge: true }).catch(gagal);
       } catch (e) {
         console.error("Gagal memproses draft:", e);
       }
@@ -78,6 +108,7 @@ export function useFormDraft(
       (snap) => {
         if (!hasHydratedRef.current) {
           hasHydratedRef.current = true;
+          serverRef.current = snap.exists() ? (snap.data() as Record<string, unknown>) : null;
           if (snap.exists() && !isEditing) {
             const raw = snap.data();
             if (raw && Object.keys(raw).length > 0) {
@@ -91,10 +122,13 @@ export function useFormDraft(
         if (isEditing) return;
         if (!snap.exists() || snap.metadata.hasPendingWrites) return;
 
-        // Jangan timpa input pengguna saat penulisan lokal sedang tertunda (debounce)
+        // Jangan timpa input pengguna saat penulisan lokal sedang tertunda (debounce).
+        // serverRef sengaja TIDAK diperbarui: tabel yang diubah HP lain tidak ikut terkirim
+        // (tidak tertimpa), dan perubahannya masuk ke form ini lewat snapshot berikutnya.
         if (pendingTimerRef.current) return;
 
         const raw = snap.data();
+        serverRef.current = raw ? (raw as Record<string, unknown>) : null;
         if (!raw || Object.keys(raw).length === 0) return;
 
         try {

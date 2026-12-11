@@ -5,7 +5,7 @@
  * Setiap transaksi milik salah satu model usaha: RENTAL atau USAHA (toko / jualan).
  */
 import { useEffect, useState } from "react";
-import { addDoc, collection, deleteDoc, doc, getDoc, onSnapshot, orderBy, query, setDoc, updateDoc, where } from "firebase/firestore";
+import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, runTransaction, setDoc, updateDoc, where } from "firebase/firestore";
 import { auth, db } from "./firebase";
 import { dariYmd, rentangHariKerja, resolveMonthYear, tanggalHariKerja, toLocalYmd } from "./dateLocal";
 import { toInt } from "./format";
@@ -131,18 +131,21 @@ export async function updateSetoranBayarHarian(
 ): Promise<void> {
   if (!historyId) throw new Error("ID pembukuan harian tidak ditemukan.");
   const ref = doc(db, "history_pembukuan", historyId);
-  const snap = await getDoc(ref);
-  if (!snap.exists()) throw new Error("Dokumen pembukuan tidak ditemukan.");
-  const rows = Array.isArray(snap.data()?.rowsSetoran) ? [...snap.data().rowsSetoran] : [];
-  if (rowIndex < 0 || rowIndex >= rows.length) throw new Error("Baris setoran tidak ditemukan.");
-  const nextStatus = sudahTf ? "Ya" : "Belum";
-  const cur = rows[rowIndex] || {};
-  rows[rowIndex] = {
-    ...cur,
-    bayar: nextStatus,
-    ...(cur.isTransfer !== undefined ? { isTransfer: nextStatus } : {}),
-  };
-  await updateDoc(ref, { rowsSetoran: rows });
+  // Transaksi: sinkron nota POS bisa menambah baris setoran bersamaan; jangan sampai tertimpa.
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) throw new Error("Dokumen pembukuan tidak ditemukan.");
+    const rows = Array.isArray(snap.data()?.rowsSetoran) ? [...snap.data().rowsSetoran] : [];
+    if (rowIndex < 0 || rowIndex >= rows.length) throw new Error("Baris setoran tidak ditemukan.");
+    const nextStatus = sudahTf ? "Ya" : "Belum";
+    const cur = rows[rowIndex] || {};
+    rows[rowIndex] = {
+      ...cur,
+      bayar: nextStatus,
+      ...(cur.isTransfer !== undefined ? { isTransfer: nextStatus } : {}),
+    };
+    tx.update(ref, { rowsSetoran: rows });
+  });
 }
 
 /** Pengeluaran belanja stok barang jualan (dibuat otomatis dari Stok › Atur stok, atau kategori "Stok Jualan"). */

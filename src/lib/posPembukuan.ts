@@ -14,6 +14,7 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { collection, getDocs, onSnapshot, orderBy, query, runTransaction, where } from "firebase/firestore";
+import { notify } from "../ui/presentations/Pemberitahuan";
 import { db } from "./firebase";
 import type { PosItem, PosSale } from "./posSales";
 import { dpSudahDiSaldoNota, nilaiTukarNota, pernahDp } from "./posSales";
@@ -239,13 +240,17 @@ export function patchPembukuanDenganNota(data: any, barisBaru: BarisNota[]): Rec
   if (deltaCash !== 0 && setoranLama && setoranLama.length) {
     const baru: any[] = setoranLama.map((r: any) => ({ ...r }));
     const utama = baru[0];
-    if (deltaCash > 0 && (utama?.bayar === "Ya" || utama?.isTransfer === "Ya")) {
+    const sudahTf = utama?.bayar === "Ya" || utama?.isTransfer === "Ya";
+    if (!sudahTf) {
+      baru[0] = { ...utama, harga: Math.max(0, toInt(utama?.harga) + deltaCash) };
+      rowsSetoran = baru;
+    } else if (deltaCash > 0) {
       // Setoran utama sudah di-TF: tambahan tunai dicatat sebagai baris setoran baru berstatus Belum
       baru.push({ ket: "Tambahan nota POS sesudah tutup buku", harga: deltaCash, bayar: "Belum" });
-    } else {
-      baru[0] = { ...utama, harga: Math.max(0, toInt(utama?.harga) + deltaCash) };
+      rowsSetoran = baru;
     }
-    rowsSetoran = baru;
+    // Setoran sudah di-TF & tunai berkurang (nota dibatalkan sesudah tutup buku): nominal yang sudah
+    // dikirim TIDAK diubah, supaya catatan setoran tetap sama dengan uang yang benar-benar ditransfer.
   }
   return {
     rowsJasaAks: JSON.parse(JSON.stringify([...manual, ...barisBaru])),
@@ -284,7 +289,19 @@ export async function sinkronNotaKePembukuan(tanggal: string): Promise<void> {
   );
 }
 
-/** Jalankan sinkron tanpa mengganggu alur kasir (kesalahan cukup dicatat di konsol). */
+/**
+ * Jalankan sinkron tanpa menahan alur kasir. Gagal (sinyal putus dsb.) dicoba ulang 2x;
+ * bila tetap gagal, kasir diberi tahu supaya pembukuan tanggal itu tidak diam-diam berbeda dengan nota.
+ */
 export function sinkronNotaDiam(ts: number) {
-  sinkronNotaKePembukuan(tanggalHariKerja(ts)).catch((e) => console.warn("Sinkron nota ke pembukuan:", e));
+  const tanggal = tanggalHariKerja(ts);
+  const coba = (ke: number): Promise<void> =>
+    sinkronNotaKePembukuan(tanggal).catch((e) => {
+      if (ke >= 2) throw e;
+      return new Promise<void>((r) => setTimeout(r, 2000 * 3 ** ke)).then(() => coba(ke + 1));
+    });
+  coba(0).catch((e) => {
+    console.error("Sinkron nota ke pembukuan:", e);
+    notify(`Nota tersimpan, tetapi pembukuan ${tanggal} belum ikut ter-update. Minta owner membuka & menyimpan ulang pembukuan tanggal itu.`, "warning");
+  });
 }

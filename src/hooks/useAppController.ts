@@ -1,4 +1,4 @@
-import { runSalaryTransaction } from "../lib/salaryPersistence";
+import { tambahDendaAbsen } from "../lib/dendaAbsen";
 import { bacaBetaDesktop, punyaBetaDesktopLokal, setBetaDesktop, usePlatform } from "../ui/foundations/platform";
 import { bacaGayaHeader, punyaGayaHeaderLokal, setGayaHeader } from "../ui/foundations/gayaHeader";
 import { EVENT_INTERVIEW_MODE, EVENT_MAC_LAYOUT, EVENT_PREF_CHANGE, type UserPrefsPatch } from "../lib/userPrefs";
@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { konfirmasi, notify } from "../ui/presentations/Pemberitahuan";
 import { barisSewaDariBooking, ubahBooking, type BookingSewa } from "../lib/bookingSewa";
 import type { SegmenMonitoring, TabUtama } from "../lib/navigasi";
-import { runTransaction, collection, doc, setDoc, deleteDoc, onSnapshot, addDoc, updateDoc, query, getDocs, getDoc, where, orderBy, serverTimestamp, arrayUnion } from "firebase/firestore";
+import { runTransaction, collection, doc, setDoc, deleteDoc, onSnapshot, addDoc, updateDoc, query, getDocs, getDocsFromServer, getDoc, where, orderBy, limit, serverTimestamp, arrayUnion } from "firebase/firestore";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import { db, auth, listGameDb, storage } from "../lib/firebase";
 import { ref as storageRef, uploadString, getDownloadURL } from "firebase/storage";
@@ -134,6 +134,13 @@ export default function useAppController() {
     const t = setTimeout(() => { sinkronIku().catch((e) => console.warn("[iku]", e)); }, 8000);
     return () => clearTimeout(t);
   }, [isPemilik]);
+  // Tanggal hari kerja & nomor nota memakai jam HP: zona waktu selain WIB menggeser tanggal pembukuan.
+  useEffect(() => {
+    if (!user?.uid) return;
+    if (new Date().getTimezoneOffset() !== -420) {
+      notify("Zona waktu HP ini bukan WIB (GMT+7). Tanggal pembukuan & nomor nota bisa bergeser: ubah zona waktu HP ke Jakarta.", "warning");
+    }
+  }, [user?.uid]);
 
   // ===== PROFILE & BG STATE =====
   const [userProfilePic, setUserProfilePic] = useState<string | null>(null);
@@ -1845,9 +1852,15 @@ export default function useAppController() {
 
     isSavingPencatatanRef.current = true;
     try {
-      const uniqueId = (typeof crypto !== 'undefined' && crypto.randomUUID)
-        ? crypto.randomUUID()
-        : Date.now().toString() + Math.random().toString(36).slice(2);
+      // Satu tanggal = satu pembukuan. Cek ke SERVER (bukan cache HP) supaya dua HP yang menutup
+      // buku bersamaan / HP yang datanya belum ter-update tidak membuat dokumen ganda (omzet dobel).
+      const sudahAda = await getDocsFromServer(query(collection(db, "history_pembukuan"), where("tanggal", "==", tanggal), limit(1)));
+      if (!sudahAda.empty) {
+        setShowDuplicateDateAlert(true);
+        return;
+      }
+      // ID tetap per tanggal + transaksi: penulisan kedua untuk tanggal yang sama pasti ditolak.
+      const uniqueId = `pb-${tanggal}`;
 
       // Pastikan histori pembukuan harian menyimpan data yang valid & SSOT:
       // - Absen Masuk PALING PAGI
@@ -1885,7 +1898,19 @@ export default function useAppController() {
       };
 
       // Tunggu sampai dokumen benar-benar tersimpan sebelum mengosongkan form
-      await setDoc(doc(db, "history_pembukuan", newItem.id), newItem);
+      const duplikat = await runTransaction(db, async (tx) => {
+        const ref = doc(db, "history_pembukuan", uniqueId);
+        const snap = await tx.get(ref);
+        if (snap.exists() && snap.data()?.tanggal === tanggal) return true;
+        // ID tetap sudah terpakai dokumen lain (tanggalnya pernah diubah owner): pakai ID cadangan
+        if (snap.exists()) newItem.id = `${uniqueId}-${Date.now()}`;
+        tx.set(doc(db, "history_pembukuan", newItem.id), newItem);
+        return false;
+      });
+      if (duplikat) {
+        setShowDuplicateDateAlert(true);
+        return;
+      }
       sinkronNotaKePembukuan(newItem.tanggal).catch(console.error);
       logActivity("CREATE", tanggal, hari, newItem);
 
@@ -1894,18 +1919,7 @@ export default function useAppController() {
           const dendaAmount = absenConfig?.dendaTidakAbsenPulang ?? 40000;
           if (dendaAmount > 0) {
             try {
-              const docRef = doc(db, "gaji_pegawai", user.email.toLowerCase().trim());
-
               const idempKey = `dendaBolos_${tanggal}_${user.email}`;
-              const newDenda = {
-                id: Date.now().toString() + Math.random().toString(36).substring(2, 6),
-                nominal: dendaAmount,
-                ket: `[Auto-Sistem] Tidak Full Absen (Bolos/Lupa) pada ${tanggal}`,
-                photoUrl: "",
-                dateStr: new Date().toISOString(),
-                _isAutoSistem: true,
-                _idempKey: idempKey
-              };
               let empCutoff = 1;
               try {
                 const userSnap = await getDoc(doc(db, "users", user.email));
@@ -1919,41 +1933,14 @@ export default function useAppController() {
               const cycle = getAbsenCycleInfo(tanggal || toLocalYmd(), empCutoff);
               const currentBulanTahun = normalizeBulanTahun(cycle.bulanTahun);
 
-              await runSalaryTransaction(db, async transaction => {
-                const docSnap = await transaction.get(docRef);
-                let basePokok = 0;
-                if (docSnap.exists()) {
-                  const data = docSnap.data();
-                  let records = Array.isArray(data.records) ? data.records : [];
-
-                  const alreadyInjected = records.some((r: any) =>
-                    r.gajiPengurangan?.some((pg: any) => pg._idempKey === idempKey)
-                  );
-
-                  if (!alreadyInjected) {
-                    for (const r of records) {
-                      const v = Number(r.gajiPokok) || 0;
-                      if (v > 0) { basePokok = v; break; }
-                    }
-                    if (basePokok === 0) basePokok = Number(data.gajiPokok) || 1500000;
-
-                    const monthIndex = records.findIndex((r: any) => normalizeBulanTahun(r.bulanTahun) === currentBulanTahun);
-                    if (monthIndex >= 0) {
-                      const currentMonth = records[monthIndex];
-                      const gajiPengurangan = Array.isArray(currentMonth.gajiPengurangan) ? currentMonth.gajiPengurangan : [];
-                      records[monthIndex] = currentMonth.tutupBuku ? currentMonth : { ...currentMonth, gajiPengurangan: [...gajiPengurangan, newDenda] };
-                    } else {
-                      records = [{ id: `rec-${Date.now()}`, bulanTahun: currentBulanTahun, gajiPokok: basePokok, gajiTambahan: [], gajiPengurangan: [newDenda], isAutoGenerated: true }, ...records];
-                    }
-                    transaction.set(docRef, { salaryRevision: (Number(docSnap.data()?.salaryRevision) || 0) + 1, records, gajiPokok: basePokok, lastUpdated: new Date().toISOString() }, { merge: true });
-                  }
-                } else {
-                  basePokok = 1500000;
-                  const newMonth = { id: `rec-${Date.now()}`, bulanTahun: currentBulanTahun, gajiPokok: basePokok, gajiTambahan: [], gajiPengurangan: [newDenda], isAutoGenerated: true };
-                  transaction.set(docRef, { salaryRevision: 1, records: [newMonth], gajiPokok: basePokok, lastUpdated: new Date().toISOString() }, { merge: true });
-                }
+              // Ditulis Cloud Function: pegawai tidak boleh mengubah dokumen gaji secara langsung
+              await tambahDendaAbsen({
+                jenis: "BOLOS",
+                bulanTahun: currentBulanTahun,
+                nominal: dendaAmount,
+                ket: `[Auto-Sistem] Tidak Full Absen (Bolos/Lupa) pada ${tanggal}`,
+                idempKey,
               });
-
             } catch (err) {
               console.error("Gagal menerapkan denda bolos/lupa absen:", err);
             }

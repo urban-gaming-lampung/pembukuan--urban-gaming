@@ -13,7 +13,7 @@
  *     stok ditarik lagi (lihat posSales.cancelPosSale / deletePosSale).
  */
 import { useEffect, useState } from "react";
-import { collection, doc, getDoc, onSnapshot, query, runTransaction, where } from "firebase/firestore";
+import { collection, deleteField, doc, onSnapshot, query, runTransaction, updateDoc, where } from "firebase/firestore";
 import { getDownloadURL, ref as storageRef, uploadBytes } from "firebase/storage";
 import { auth, db, storage } from "./firebase";
 import type { StokItemValue, StokKategori } from "../hooks/useStokData";
@@ -166,6 +166,9 @@ export type KonfirmasiInput = {
  * produk dibuat / diperbarui (harga jual + stokRef), stok bertambah, catatan stok masuk dibuat per batch
  * TANPA pengeluaran kas baru, status tukar tambah → DIKONFIRMASI, lalu modal produk disinkronkan.
  */
+/** Lama kunci konfirmasi tukar tambah (ms) sebelum admin lain boleh mengambil alih. */
+const KUNCI_KONFIRMASI_MS = 2 * 60 * 1000;
+
 export async function konfirmasiTukarTambah(
   tt: TukarTambah,
   input: KonfirmasiInput,
@@ -178,69 +181,84 @@ export async function konfirmasiTukarTambah(
   if (!(hargaJual > 0)) throw new Error("Isi harga jual dulu.");
   if (!(modalSatuan >= 0)) throw new Error("Harga modal tidak valid.");
   const ttRef = doc(db, "tukar_tambah", tt.id);
-  const cek = await getDoc(ttRef);
-  if (!cek.exists() || cek.data()?.status !== "MENUNGGU") throw new Error("Barang ini sudah dikonfirmasi / dibatalkan.");
-
-  // 1. Pastikan produk & harga jual tersedia; pertahankan modal lama bila produk sudah punya modal (sinkron batch menyusul setelah stok_masuk tertulis)
-  const p = input.produk;
-  const nama = namaJualan(p ? p.name : input.namaBaru || tt.nama);
-  if (!nama) throw new Error("Nama produk wajib diisi.");
-  const modalSebelum = p ? modal[p.id]?.hargaModal ?? null : null;
-  const simpan = await simpanBarangJualan(
-    {
-      id: p?.id,
-      nama,
-      subkategori: (p?.subcategory as SubKategoriJualan) || subKategoriTukar(nama),
-      kondisi: "SEKEN",
-      hargaJual,
-      hargaModal: modalSebelum !== null ? modalSebelum : modalSatuan,
-      imageUrl: p?.imageUrl || tt.fotoBarang || "",
-      // Produk lama tetap memakai hubungan stoknya; belum terhubung / baru → otomatis
-      stokRef: p?.stokRef ? p.stokRef : undefined,
-    },
-    p,
-    semuaProduk,
-    modalSebelum,
-    jumlahStok
-  );
-  let target = simpan.stokRef;
-  if (!target) throw new Error("Produk belum terhubung ke stok.");
-  if (target.item === PILIH_SAAT_CHECKOUT) {
-    if (!input.varian) throw new Error("Pilih varian stok untuk barang ini.");
-    target = { kategori: target.kategori, item: input.varian };
-  }
-
-  // 2. Stok masuk + status — satu transaksi
-  const oleh = auth.currentUser?.email || "owner";
-  const now = Date.now();
-  const stokDoc = doc(db, "data", "stok");
-  const masukRef = doc(collection(db, "stok_masuk"));
-  const saleRef = doc(db, "pos_transaksi", tt.saleId);
-  const qty = Math.max(1, Math.round(Number(tt.qty) || 1));
+  // Kunci antrean dulu: dua admin yang mengonfirmasi bersamaan tidak sama-sama membuat / mengubah
+  // produk (langkah 1 di luar transaksi stok). Kunci kedaluwarsa sendiri bila HP pemegangnya mati.
+  const pengonfirmasi = auth.currentUser?.email || "owner";
   await runTransaction(db, async (tx) => {
-    const [t, s, sale] = await Promise.all([tx.get(ttRef), tx.get(stokDoc), tx.get(saleRef)]);
-    if (!t.exists() || t.data()?.status !== "MENUNGGU") throw new Error("Barang ini sudah dikonfirmasi / dibatalkan.");
-    if (!sale.exists() || sale.data()?.batal) throw new Error(`Nota ${tt.noNota} sudah dibatalkan / dihapus.`);
-    const jualan = (s.data()?.jualan || {}) as Record<string, Record<string, StokItemValue>>;
-    const w = prepareStokWrites(
-      jualan,
-      [{ ...target!, delta: qty }],
-      "masuk",
-      `Tukar tambah · ${tt.noNota} · ${nama} · modal ${rupiah(modalSatuan)}/pcs`,
-      oleh,
-      now
-    );
-    writeStokInTx(tx, w, { produkId: simpan.id, stokMasukId: masukRef.id, noNota: tt.noNota });
-    tx.set(masukRef, {
-      produkId: simpan.id, produkNama: nama, kategori: target!.kategori, item: target!.item,
-      qty, modalSatuan, tanggal: tt.tanggal, catatPengeluaran: false, expenseId: null, ts: now, oleh,
-      sumber: "TUKAR_TAMBAH", noNota: tt.noNota, tukarTambahId: tt.id,
-    });
-    tx.update(ttRef, {
-      status: "DIKONFIRMASI", produkId: simpan.id, stokRef: target, stokMasukId: masukRef.id,
-      hargaJual, modalSatuan, ...(input.modalMode ? { modalMode: input.modalMode } : {}), konfirmasiOleh: oleh, konfirmasiTs: now,
-    });
+    const t = await tx.get(ttRef);
+    const d = t.data();
+    if (!t.exists() || d?.status !== "MENUNGGU") throw new Error("Barang ini sudah dikonfirmasi / dibatalkan.");
+    if (d?.prosesOleh && d.prosesOleh !== pengonfirmasi && Date.now() - (Number(d.prosesTs) || 0) < KUNCI_KONFIRMASI_MS) {
+      throw new Error(`Barang ini sedang dikonfirmasi oleh ${d.prosesOleh}. Coba lagi sebentar.`);
+    }
+    tx.update(ttRef, { prosesOleh: pengonfirmasi, prosesTs: Date.now() });
   });
-  await sinkronModalProdukDariStok(simpan.id).catch((e) => console.warn("sinkron modal:", e));
-  return { produkId: simpan.id, stokRef: target };
+  try {
+    // 1. Pastikan produk & harga jual tersedia; pertahankan modal lama bila produk sudah punya modal (sinkron batch menyusul setelah stok_masuk tertulis)
+    const p = input.produk;
+    const nama = namaJualan(p ? p.name : input.namaBaru || tt.nama);
+    if (!nama) throw new Error("Nama produk wajib diisi.");
+    const modalSebelum = p ? modal[p.id]?.hargaModal ?? null : null;
+    const simpan = await simpanBarangJualan(
+      {
+        id: p?.id,
+        nama,
+        subkategori: (p?.subcategory as SubKategoriJualan) || subKategoriTukar(nama),
+        kondisi: "SEKEN",
+        hargaJual,
+        hargaModal: modalSebelum !== null ? modalSebelum : modalSatuan,
+        imageUrl: p?.imageUrl || tt.fotoBarang || "",
+        // Produk lama tetap memakai hubungan stoknya; belum terhubung / baru → otomatis
+        stokRef: p?.stokRef ? p.stokRef : undefined,
+      },
+      p,
+      semuaProduk,
+      modalSebelum,
+      jumlahStok
+    );
+    let target = simpan.stokRef;
+    if (!target) throw new Error("Produk belum terhubung ke stok.");
+    if (target.item === PILIH_SAAT_CHECKOUT) {
+      if (!input.varian) throw new Error("Pilih varian stok untuk barang ini.");
+      target = { kategori: target.kategori, item: input.varian };
+    }
+
+    // 2. Stok masuk + status — satu transaksi
+    const oleh = auth.currentUser?.email || "owner";
+    const now = Date.now();
+    const stokDoc = doc(db, "data", "stok");
+    const masukRef = doc(collection(db, "stok_masuk"));
+    const saleRef = doc(db, "pos_transaksi", tt.saleId);
+    const qty = Math.max(1, Math.round(Number(tt.qty) || 1));
+    await runTransaction(db, async (tx) => {
+      const [t, s, sale] = await Promise.all([tx.get(ttRef), tx.get(stokDoc), tx.get(saleRef)]);
+      if (!t.exists() || t.data()?.status !== "MENUNGGU") throw new Error("Barang ini sudah dikonfirmasi / dibatalkan.");
+      if (!sale.exists() || sale.data()?.batal) throw new Error(`Nota ${tt.noNota} sudah dibatalkan / dihapus.`);
+      const jualan = (s.data()?.jualan || {}) as Record<string, Record<string, StokItemValue>>;
+      const w = prepareStokWrites(
+        jualan,
+        [{ ...target!, delta: qty }],
+        "masuk",
+        `Tukar tambah · ${tt.noNota} · ${nama} · modal ${rupiah(modalSatuan)}/pcs`,
+        oleh,
+        now
+      );
+      writeStokInTx(tx, w, { produkId: simpan.id, stokMasukId: masukRef.id, noNota: tt.noNota });
+      tx.set(masukRef, {
+        produkId: simpan.id, produkNama: nama, kategori: target!.kategori, item: target!.item,
+        qty, modalSatuan, tanggal: tt.tanggal, catatPengeluaran: false, expenseId: null, ts: now, oleh,
+        sumber: "TUKAR_TAMBAH", noNota: tt.noNota, tukarTambahId: tt.id,
+      });
+      tx.update(ttRef, {
+        status: "DIKONFIRMASI", produkId: simpan.id, stokRef: target, stokMasukId: masukRef.id,
+        hargaJual, modalSatuan, ...(input.modalMode ? { modalMode: input.modalMode } : {}), konfirmasiOleh: oleh, konfirmasiTs: now,
+      prosesOleh: deleteField(), prosesTs: deleteField(),
+      });
+    });
+    await sinkronModalProdukDariStok(simpan.id).catch((e) => console.warn("sinkron modal:", e));
+    return { produkId: simpan.id, stokRef: target };
+  } catch (e) {
+    await updateDoc(ttRef, { prosesOleh: deleteField(), prosesTs: deleteField() }).catch(() => {});
+    throw e;
+  }
 }

@@ -9,12 +9,18 @@ const db = admin.firestore();
 async function verifyAdmin(auth: any): Promise<boolean> {
   if (!auth) return false;
   const email = (auth.token?.email || '').toLowerCase().trim();
-  if (email === 'owner@gmail.com' || email === 'fauzan@gmail.com') {
+  if (!email) return false;
+  // Admin = akun URBAN (email + password). Login Google untuk alamat Gmail yang sama bukan admin.
+  if (auth.token?.firebase?.sign_in_provider !== 'password') return false;
+  // Sama dengan isSalaryAdmin() di firestore.rules: owner, atau super admin URBAN yang aktif.
+  // Jangan menulis email admin lain di kode: email yang belum terdaftar bisa didaftarkan
+  // siapa pun lewat pendaftaran ProsperoEden lalu otomatis menjadi admin.
+  if (email === 'owner@gmail.com') {
     return true;
   }
   try {
     const userSnap = await db.collection('users').doc(email).get();
-    if (userSnap.exists && userSnap.data()?.role === 'super admin') {
+    if (userSnap.exists && userSnap.data()?.role === 'super admin' && userSnap.data()?.status !== 'nonaktif') {
       return true;
     }
   } catch (err) {

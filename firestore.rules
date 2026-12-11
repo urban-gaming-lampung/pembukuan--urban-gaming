@@ -8,26 +8,42 @@ service cloud.firestore {
     // Project Firebase ini dipakai bersama ProsperoEden. Akun ProsperoEden juga "login",
     // jadi `request.auth != null` TIDAK cukup untuk data URBAN. Staf URBAN = owner, atau
     // punya dokumen users/{email} yang tidak dinonaktifkan.
+    // Akun URBAN dibuat & dipakai dengan email + password. Login lain (mis. Google untuk alamat
+    // Gmail yang sama milik orang lain) TIDAK boleh dianggap owner / pegawai.
+    function isPasswordLogin() {
+      return request.auth != null && request.auth.token.firebase.sign_in_provider == 'password';
+    }
     function isOwner() {
-      return request.auth != null && request.auth.token.email == "owner@gmail.com";
+      return isPasswordLogin() && request.auth.token.email == "owner@gmail.com";
     }
     function staffPath() {
       return /databases/$(database)/documents/users/$(request.auth.token.email.lower());
     }
     function isUrbanStaff() {
       return isOwner()
-        || (request.auth != null && request.auth.token.email != null
+        || (isPasswordLogin() && request.auth.token.email != null
             && exists(staffPath())
             && get(staffPath()).data.get('status', 'aktif') != 'nonaktif');
     }
     function isSalaryAdmin() {
       return isOwner()
-        || (request.auth != null && request.auth.token.email != null
+        || (isPasswordLogin() && request.auth.token.email != null
             && exists(staffPath())
-            && get(staffPath()).data.role == "super admin");
+            && get(staffPath()).data.role == "super admin"
+            && get(staffPath()).data.get('status', 'aktif') != 'nonaktif');
     }
     function isOwnEmail(email) {
-      return request.auth != null && request.auth.token.email.lower() == email.lower();
+      return isPasswordLogin() && request.auth.token.email != null
+        && request.auth.token.email.lower() == email.lower();
+    }
+    // Profil ProsperoEden (dokumen users/{uid}, bukan email) milik akun yang login.
+    function isProsperoSelf(userId) {
+      return request.auth != null && request.auth.uid == userId && !userId.matches('.*@.*');
+    }
+    // Field yang hanya boleh diubah Cloud Functions (membership, blokir, trial, kuota backup).
+    function prosperoFieldServer() {
+      return ['membership', 'memberSince', 'memberCode', 'requestedAt', 'blocked', 'tried',
+              'trial', 'trial_style', 'trial_ends', 'backups', 'backupBytes', 'lastBackup', 'createdAt', 'uid'];
     }
 
     // ==========================================
@@ -44,11 +60,20 @@ service cloud.firestore {
                   || isOwnEmail(userId)
                   || (request.auth != null && (request.auth.uid == userId || !userId.matches('.*@.*')));
       // Akun URBAN hanya dibuat owner / super admin (Kelola Akun Pegawai).
+      // Profil ProsperoEden baru tidak boleh membawa membership / trial / blokir (diisi Cloud Functions).
       allow create: if isSalaryAdmin()
-                    || (request.auth != null && request.auth.uid == userId && !userId.matches('.*@.*'));
+                    || (isProsperoSelf(userId)
+                        && request.resource.data.get('membership', 'free') == 'free'
+                        && request.resource.data.get('blocked', false) == false
+                        && request.resource.data.get('memberSince', 0) == 0
+                        && request.resource.data.get('trial', null) == null
+                        && request.resource.data.get('trial_ends', 0) == 0
+                        && request.resource.data.get('tried', []).size() == 0);
       // Pegawai boleh ubah profilnya sendiri (foto, tema, dll) TAPI tidak boleh ubah role/status.
+      // Pengguna ProsperoEden boleh ubah profilnya, kecuali field yang dikelola Cloud Functions.
       allow update: if isSalaryAdmin()
-                    || (request.auth != null && request.auth.uid == userId && !userId.matches('.*@.*'))
+                    || (isProsperoSelf(userId)
+                        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(prosperoFieldServer()))
                     || (isOwnEmail(userId)
                         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'status']));
       allow delete: if isSalaryAdmin();
@@ -85,14 +110,14 @@ service cloud.firestore {
     }
 
     match /gaji_pegawai/{email} {
-      allow read: if isUrbanStaff();
+      // Pegawai hanya membaca gajinya sendiri.
+      allow read: if isSalaryAdmin() || (isUrbanStaff() && isOwnEmail(email));
       // Revision checks reject old application versions that replace salary arrays.
-      // Staff still write their own attendance penalties using a transaction.
-      allow create: if isUrbanStaff()
-        && (isOwnEmail(email) || isSalaryAdmin())
+      // Denda absen otomatis pegawai ditulis Cloud Function `tambahDendaAbsen` (Admin SDK),
+      // jadi pegawai tidak punya izin tulis sama sekali ke dokumen gaji.
+      allow create: if isSalaryAdmin()
         && request.resource.data.salaryRevision == 1;
-      allow update: if isUrbanStaff()
-        && (isOwnEmail(email) || isSalaryAdmin())
+      allow update: if isSalaryAdmin()
         && request.resource.data.salaryRevision == resource.data.get('salaryRevision', 0) + 1;
       // Keep financial history even after a user profile is removed.
       allow delete: if false;
@@ -103,8 +128,19 @@ service cloud.firestore {
     // ==========================================
     match /log_absensi/{docId} {
       allow read: if isUrbanStaff();
-      // Karyawan bisa CREATE absensi dan UPDATE status (misal: tutup buku harian -> 'completed')
-      allow create, update: if isUrbanStaff();
+      // Pegawai hanya membuat / menimpa absensi ATAS NAMA SENDIRI. Tutup buku boleh menandai
+      // status absensi siapa pun (mis. 'completed') tanpa mengubah isi lainnya.
+      allow create: if isUrbanStaff()
+        && request.resource.data.email is string
+        && isOwnEmail(request.resource.data.email);
+      allow update: if isSalaryAdmin()
+        || (isUrbanStaff()
+            && isOwnEmail(resource.data.email)
+            && request.resource.data.email is string
+            && isOwnEmail(request.resource.data.email))
+        || (isUrbanStaff()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+            && request.resource.data.status == 'completed');
       // Hanya Owner dan Super Admin yang berhak menghapus rekam jejak
       allow delete: if isSalaryAdmin();
     }
@@ -113,7 +149,18 @@ service cloud.firestore {
     // Aturan Database Pembukuan Sehari-hari
     // ==========================================
     match /history_pembukuan/{docId} {
-      allow read, create, update: if isUrbanStaff();
+      allow read: if isUrbanStaff();
+      allow create: if isUrbanStaff()
+        && request.resource.data.tanggal is string
+        && request.resource.data.tanggal.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+      // Ubah isi pembukuan yang sudah ditutup = owner / super admin (pegawai lewat edit_requests).
+      // Pegawai hanya boleh: sinkron baris nota POS (rincian usaha + total + setoran), status
+      // baris sewa (verifikasi kembali / bayar), dan menghapus catatan.
+      allow update: if isSalaryAdmin()
+        || (isUrbanStaff()
+            && request.resource.data.tanggal == resource.data.tanggal
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(
+                 ['rowsJasaAks', 'totalJasaAks', 'totalCash', 'totalTransfer', 'rowsSetoran', 'rowsSewa', 'catatan']));
       // Hapus pembukuan hanya owner / super admin (di aplikasi juga dikonfirmasi password akun)
       allow delete: if isSalaryAdmin();
     }
@@ -123,7 +170,9 @@ service cloud.firestore {
     // ==========================================
     match /data/{docId} {
       allow read: if isUrbanStaff();
-      allow write: if isUrbanStaff() && docId != 'settings';
+      // Rules digabung OR: dokumen yang punya aturan khusus (settings, game_config) WAJIB
+      // dikecualikan di sini, kalau tidak aturan khususnya tidak berlaku.
+      allow write: if isUrbanStaff() && !(docId in ['settings', 'game_config']);
     }
 
     match /data/settings {
@@ -199,7 +248,12 @@ service cloud.firestore {
     // ==========================================
     match /pembukuan_logs/{docId} {
       allow read: if isSalaryAdmin();
-      allow write: if isUrbanStaff();
+      // Jejak audit: hanya boleh ditambah atas nama akun sendiri, tidak bisa diubah / dihapus pegawai.
+      allow create: if isUrbanStaff()
+        && request.resource.data.email is string
+        && request.resource.data.email.lower() == request.auth.token.email.lower();
+      allow update: if false;
+      allow delete: if isOwner();
     }
 
     // ==========================================
@@ -256,7 +310,17 @@ service cloud.firestore {
     // Dibuat kasir saat nota dicetak; batal / hapus hanya owner / super admin
     // ==========================================
     match /pos_transaksi/{saleId} {
-      allow read, create: if isUrbanStaff();
+      allow read: if isUrbanStaff();
+      // Nota baru: kasir = akun yang login, angka & daftar barang berbentuk benar, belum batal.
+      allow create: if isUrbanStaff()
+        && request.resource.data.kasir is string
+        && isOwnEmail(request.resource.data.kasir)
+        && request.resource.data.noNota is string
+        && request.resource.data.items is list
+        && request.resource.data.items.size() > 0
+        && request.resource.data.total is number
+        && request.resource.data.total >= 0
+        && request.resource.data.get('batal', false) == false;
       // Kasir hanya boleh: menambahkan link PDF nota (untuk WhatsApp pembeli), dan
       // MELUNASI nota DP (status DP -> LUNAS + riwayat pembayaran). Batal / hapus: owner.
       allow update: if isSalaryAdmin()
@@ -335,7 +399,12 @@ service cloud.firestore {
     match /posts/{postId} {
       allow read: if request.auth != null;
       allow create: if request.auth != null && request.resource.data.uid == request.auth.uid;
-      allow update: if request.auth != null;
+      // Hanya pemilik postingan (pemilik & jumlah like tidak boleh diubah: like lewat Cloud Function likePost).
+      allow update: if isSalaryAdmin()
+        || (request.auth != null
+            && resource.data.uid == request.auth.uid
+            && request.resource.data.uid == resource.data.uid
+            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['likes']));
       allow delete: if request.auth != null && (resource.data.uid == request.auth.uid || isSalaryAdmin());
 
       match /likes/{likeUid} {
