@@ -23,14 +23,12 @@ interface Particle {
 export class PixelConfetti {
   private ctx: CanvasRenderingContext2D;
   private width: number;
-  private height: number;
   private particles: Particle[] = [];
 
   /** Initialize with a canvas context and dimensions */
-  constructor(ctx: CanvasRenderingContext2D, width: number, height: number) {
+  constructor(ctx: CanvasRenderingContext2D, width: number, _height: number) {
     this.ctx = ctx;
     this.width = width;
-    this.height = height;
   }
 
   /**

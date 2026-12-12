@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, updateDoc } from "firebase/firestore";
 import { deleteObject, ref } from "firebase/storage";
@@ -31,7 +31,6 @@ import {
   PopUpButton,
   useDesktopMac,
   type MenuEntry,
-  IconBadge,
   IconButton,
   MOTION,
   SearchField,
@@ -46,7 +45,6 @@ import MediaShareSheet from "./gallery/MediaShareSheet";
 import {
   ASPECT_RATIO_TABS,
   CATEGORIES,
-  GALLERY_TITLE,
   INITIAL_MEDIA_SEEDS,
   buildShareFile,
   copyCaptionQuietly,

@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { ChevronDown, BookOpen, Shield, HelpCircle } from 'lucide-react';
 import { GameType } from '../types';
-import { GAME_NAMES_ID, MAX_SCORE_CAP, MAX_ATTEMPTS_PER_DAY } from '../constants';
+import { MAX_SCORE_CAP, MAX_ATTEMPTS_PER_DAY } from '../constants';
 
 interface GameRulesAccordionProps {
   gameType: GameType;

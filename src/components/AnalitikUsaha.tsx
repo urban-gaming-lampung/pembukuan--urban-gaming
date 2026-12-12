@@ -16,7 +16,7 @@ import { fmtTanggalNota } from "../lib/posReceipt";
 import { NotaActionButtons, NotaPreview, useNotaActions, DpLamaEditor } from "./PosCheckoutSheet";
 import { useModalProduk, useProdukJualan, useSemuaStokMasuk } from "../lib/barangJualan";
 import { useSemuaTukarTambah } from "../lib/tukarTambah";
-import { alokasiProporsional, arusKasNota, hitungFifoHppPenjualan, ringkasanTukarUntukLaba } from "../lib/akuntansiUsaha";
+import { arusKasNota, hitungFifoHppPenjualan } from "../lib/akuntansiUsaha";
 import { Kondisi, kondisiProduk } from "../lib/posSales";
 import { isBelanjaStok, metodeOwner, periodRange, TransaksiOwner } from "../lib/keuangan";
 import { tebakModalBaris, useBarisUsahaManual } from "../lib/pemasukanUsaha";

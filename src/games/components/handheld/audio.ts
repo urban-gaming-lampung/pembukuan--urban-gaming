@@ -339,7 +339,6 @@ class GameAudio {
 
     const notes = [523.25, 659.25, 783.99]; // C5, E5, G5
     const stepDuration = 0.1;
-    const now = this.ctx.currentTime;
 
     // Sawtooth arpeggio lead-in
     notes.forEach((freq, i) => {

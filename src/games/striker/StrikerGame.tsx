@@ -1,5 +1,5 @@
 import React, { useEffect, useReducer, useRef, useState } from 'react';
-import { ArrowLeft, Play, RefreshCw, Trophy, AlertTriangle, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { Play, RefreshCw, Trophy, AlertTriangle } from 'lucide-react';
 import HandheldFrame from '../components/handheld/HandheldFrame';
 import GameScreen from '../components/handheld/GameScreen';
 import DPad from '../components/handheld/DPad';
@@ -14,7 +14,6 @@ import { PixelConfetti } from '../engine/confetti';
 import { ScreenShake } from '../engine/screenShake';
 import { strikerReducer, INITIAL_STATE, CANVAS_WIDTH, CANVAS_HEIGHT } from './strikerReducer';
 import { renderStrikerGame } from './strikerRenderer';
-import CurrentLeaderboard from '../components/CurrentLeaderboard';
 
 interface StrikerGameProps {
   onClose: () => void;
@@ -35,7 +34,7 @@ export default function StrikerGame({
 }: StrikerGameProps) {
   const [gameState, dispatch] = useReducer(strikerReducer, null, () => INITIAL_STATE());
   const [gameStatus, setGameStatus] = useState<GameStatus>('IDLE');
-  const [frameVariant, setFrameVariant] = useState<'gray' | 'red'>('gray');
+  const [frameVariant] = useState<'gray' | 'red'>('gray');
   const [isMuted, setIsMuted] = useState<boolean>(() => {
     try {
       return localStorage.getItem('game_muted') === 'true';
@@ -57,7 +56,7 @@ export default function StrikerGame({
   const warningTimerRef = useRef<number>(0);
 
   // Initialize anti-cheat seed and logger
-  const { initSession, logAction, buildPayload, startTimeRef } = useScoreSeed();
+  const { initSession, logAction, buildPayload } = useScoreSeed();
 
   // Firebase session hooks
   const {
@@ -65,7 +64,6 @@ export default function StrikerGame({
     canPlay,
     attemptsLeftToday,
     loading: submitLoading,
-    error: submitError,
     optimisticHighScore,
   } = useGameSession(monthKey, 'striker', currentHighScore);
 
@@ -633,15 +631,6 @@ export default function StrikerGame({
     }
 
     setGameStatus('GAME_OVER');
-  };
-
-  const handleBackToMenu = () => {
-    if (gameStatus === 'PLAYING' || gameStatus === 'PAUSED') {
-      if (!window.confirm('Sesi bermain sedang berjalan. Keluar dan hanguskan skor saat ini?')) {
-        return;
-      }
-    }
-    onClose();
   };
 
   return (

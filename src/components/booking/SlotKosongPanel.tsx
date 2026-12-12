@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
-  Calendar,
   CalendarCheck2,
   ChevronLeft,
   ChevronRight,
@@ -20,7 +19,6 @@ import {
   bangunPemakaianUnit,
   cariSlotKosongBerikutnya,
   fmtHariTanggal,
-  fmtHariTanggalLengkap,
   fmtJam,
   geserTanggalYmd,
   hariIniYmd,
@@ -237,7 +235,6 @@ const SlotKosongPanel: React.FC<{
     );
   }
 
-  const tanggalMs = tanggalKeMs(tanggal);
   const warnaUnitAktif = WARNA_UNIT[unit];
   const nadaRingkasan: WarnaIkon =
     slotsAktif.length === 0 ? "gray" : slotsKosong.length === 0 ? "red" : slotsKosong.length >= Math.ceil(slotsAktif.length * 0.5) ? "green" : "orange";

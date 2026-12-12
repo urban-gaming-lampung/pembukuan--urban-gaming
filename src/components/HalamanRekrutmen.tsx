@@ -92,7 +92,6 @@ import {
   ToolbarSlot,
   useDesktopMac,
   type KolomData,
-  Eyebrow,
   FieldLabel,
   Footnote,
   ImagePreviewModal,

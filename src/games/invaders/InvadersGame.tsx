@@ -16,7 +16,6 @@ import { invadersReducer, INITIAL_STATE, CANVAS_WIDTH, CANVAS_HEIGHT } from './i
 import { renderInvadersGame } from './invadersRenderer';
 import CurrentLeaderboard from '../components/CurrentLeaderboard';
 
-
 interface InvadersGameProps {
   onClose: () => void;
   monthKey: string;
@@ -49,7 +48,7 @@ export default function InvadersGame({ onClose, monthKey, currentHighScore }: In
   const shakeRef = useRef(new ScreenShake());
 
   // Initialize anti-cheat seed and logger
-  const { initSession, logAction, buildPayload, startTimeRef } = useScoreSeed();
+  const { initSession, logAction, buildPayload } = useScoreSeed();
 
   // Firebase session hooks
   const {
@@ -57,7 +56,6 @@ export default function InvadersGame({ onClose, monthKey, currentHighScore }: In
     canPlay,
     attemptsLeftToday,
     loading: submitLoading,
-    error: submitError,
     optimisticHighScore,
   } = useGameSession(monthKey, 'invaders', currentHighScore);
 

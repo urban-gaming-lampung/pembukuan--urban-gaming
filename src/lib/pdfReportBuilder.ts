@@ -1110,7 +1110,7 @@ export function buildLaporanPdf(JsPDFCtor: typeof JsPDF, opts: PdfBuildOptions):
 
   // Rekap operasional (Rental + Jasa) — SATU sumber dengan laporan teks WA (lib/laporan)
   const RB = rekapBulanLaporan(data.history || [], data.tanggal, data);
-  const { dataMap, rekap, hariTerisi, rataRata } = RB;
+  const { dataMap, hariTerisi, rataRata } = RB;
   const pengeluaranAdminBulan = RB.pengeluaran;
   const listSetorBulan = RB.listSetor.map((x) => ({ tgl: tanggalAngka(x.tanggal), ket: clean(x.ket), nom: x.nom }));
   const listKeluarBulan = RB.listKeluar.map((x) => ({ tgl: tanggalAngka(x.tanggal), ket: clean(x.ket), nom: x.nom }));

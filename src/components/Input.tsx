@@ -15,7 +15,6 @@ import { AlertDialog, Button, DateField, PilihField, TimeField, formatJam } from
 // === KONSTANTA ABSENSI ===
 // (Catatan: Konstanta di bawah sudah dipindah ke dinamis via absenConfig, kecuali yang tidak terkait denda keterlambatan per blok)
 
-
 interface InputProps {
   /** Tampil di panel kanan desktop (satu kolom, tanpa kartu luar) */
   panel?: boolean;
@@ -347,8 +346,6 @@ const Input: React.FC<InputProps> = ({
 
   const labelStyle =
     "text-footnote font-medium text-label-2 mb-1.5 flex items-center gap-1.5 [&>svg]:text-label-3";
-  const inputStyle =
-    "w-full bg-transparent p-0 text-[16px] sm:text-subhead font-medium text-label placeholder:text-label-3 outline-none border-none ring-0 appearance-none relative z-[1] min-h-[44px] desk:min-h-[24px] desk:text-body";
 
   return (
     <div className={glassPanel}>

@@ -266,10 +266,6 @@ const HalamanBooking: React.FC<{
     setForm({ booking: null, prefill });
   };
 
-  const toggleFilter = (target: FilterBooking) => {
-    setFilter((f) => (f === target ? "SEMUA" : target));
-  };
-
   const daftarKonten = (
     <div className="space-y-4">
       {error && <Notice tone="negative">Booking gagal dimuat: {error}</Notice>}

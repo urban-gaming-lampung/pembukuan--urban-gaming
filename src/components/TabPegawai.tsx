@@ -13,7 +13,7 @@ import { getAbsenCycleInfo, getCycleInfoFromBulanTahun, getTodayYmd, BULAN_NAMES
 import { isUrbanUserDocId } from "../lib/urbanUsers";
 import { dariYmd, JAM_GANTI_HARI, tanggalHariKerja, toLocalYmd } from "../lib/dateLocal";
 import { rpShort, rupiah, toInt, formatRibuanInput } from "../lib/format";
-import { Amount, Button, Card, ContextMenu, DataTable, DateField, EmptyState, Eyebrow, Footnote, IconBadge, kartu, konfirmasi, LineItem, LineList, ListGroup, ListRow, Notice, notify, Pill, PickerRow, PopUpButton, SectionHeader, Sheet, SubTabs, TextField, TileValue, ToolbarSlot, UserAvatar, useDesktopMac, InspectorIsi, useInspector, type KolomData, type MenuEntry, PilihField } from "../ui";
+import { Amount, Button, Card, ContextMenu, DataTable, DateField, EmptyState, Eyebrow, Footnote, IconBadge, konfirmasi, LineItem, LineList, ListGroup, ListRow, Notice, notify, Pill, PickerRow, PopUpButton, SectionHeader, Sheet, SubTabs, TextField, TileValue, ToolbarSlot, UserAvatar, useDesktopMac, InspectorIsi, useInspector, type KolomData, type MenuEntry, PilihField } from "../ui";
 import { ongkirPengantarTersimpan, penerimaOngkir } from "../lib/sewa";
 import { buatCekLewatGaji, kumpulkanOngkir, ringkasOngkir } from "../lib/ongkirBayar";
 import { OngkirPegawaiSheet, StatusOngkir, pembayaranBerlaku, usePembayaranOngkir } from "./OngkirBayar";
@@ -45,8 +45,6 @@ const rinciDenda = (r: any) => {
     nominal: auto.reduce((a: number, x: any) => a + (Number(x.nominal) || 0), 0),
   };
 };
-
-
 
 export default function TabPegawai({ history = [], isOwner = false }: { history?: any[]; isOwner?: boolean }) {
   const [logs, setLogs] = useState<any[]>([]);
@@ -466,15 +464,6 @@ export default function TabPegawai({ history = [], isOwner = false }: { history?
 
      return finalData;
   }, [logAbsensi, filterPegawaiAbsen, usersProfile, isUsersLoaded, absenConfig]);
-
-  const [expandedLogBulan, setExpandedLogBulan] = useState<string[]>([]);
-  const toggleLogBulan = (b: string) => setExpandedLogBulan(p => p.includes(b) ? p.filter(x => x !== b) : [...p, b]);
-
-  const [expandedLogMinggu, setExpandedLogMinggu] = useState<string[]>([]);
-  const toggleLogMinggu = (k: string) => setExpandedLogMinggu(p => p.includes(k) ? p.filter(x => x !== k) : [...p, k]);
-
-  const [expandedLogHari, setExpandedLogHari] = useState<string[]>([]);
-  const toggleLogHari = (k: string) => setExpandedLogHari(p => p.includes(k) ? p.filter(x => x !== k) : [...p, k]);
 
   const [photoPopup, setPhotoPopup] = useState<any | null>(null);
 

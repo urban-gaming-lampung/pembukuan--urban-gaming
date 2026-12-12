@@ -1,31 +1,14 @@
-# Pembukuan Rental PS — URBAN GAMING LAMPUNG (Vite + React + TS + Tailwind)
+# Pembukuan URBAN
 
-## Cara Jalankan
-1. Pastikan sudah terinstal **Node.js 18+** dan **pnpm** atau **npm**.
-2. Extract zip ini.
-3. Buka folder di terminal:
-   ```bash
-   cd pembukuan-urban
-   ```
-4. Install dependencies:
-   ```bash
-   npm install
-   # atau
-   pnpm install
-   ```
-5. Jalankan mode pengembangan:
-   ```bash
-   npm run dev
-   ```
-6. Buka URL yang muncul (biasanya `http://localhost:5173`).
+Aplikasi pembukuan rental PS & toko URBAN Gaming Lampung — Vite + React + TypeScript + Tailwind + Firebase.
 
-## Build produksi
+- Live: https://pembukuan-digital-urban.web.app (Firebase Hosting)
+- Panduan kerja & alur rilis: `CLAUDE.md`
+- Design system: `src/ui/DESIGN.md`
+
 ```bash
-npm run build
-npm run preview
+npm install
+npm run dev
 ```
 
-## Catatan
-- Tombol **📝 Download Laporan** men-generate PDF dengan screenshot satu halaman penuh.
-- Tombol tema **🌙 / ☀️** switch dark/light (default **dark**).
-- Pengaturan berisi tombol **📝 Edit Rincian** (contoh placeholder di preview).
+`docs/` hanya berisi pengalih dari situs lama GitHub Pages ke web.app — jangan diisi build.

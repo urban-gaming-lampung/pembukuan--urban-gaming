@@ -1,6 +1,4 @@
-import React from 'react';
 import { GameType } from '../types';
-import { GAME_NAMES_ID } from '../constants';
 
 interface PlayButtonProps {
   gameType: GameType;
@@ -12,7 +10,7 @@ interface PlayButtonProps {
  * PlayButton component that launches the retro game challenge.
  * Styled as a premium tactile arcade-style green button with pixelated text.
  */
-export default function PlayButton({ gameType, monthKey, onClick }: PlayButtonProps) {
+export default function PlayButton({ gameType, onClick }: PlayButtonProps) {
   return (
     <button
       onClick={onClick}

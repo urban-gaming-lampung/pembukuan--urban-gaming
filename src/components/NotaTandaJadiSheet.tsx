@@ -4,7 +4,7 @@ import { commitPosSale, PosSale } from "../lib/posSales";
 import { buildNotaPdf, notaFileName, preloadNotaAssets, printNotaThermal } from "../lib/posReceipt";
 import { rapikanWa } from "../lib/wa";
 import { NotaActionButtons, NotaPreview, useNotaActions } from "./PosCheckoutSheet";
-import { Button, Card, Eyebrow, Footnote, IconBadge, Notice, Sheet, TextAreaField, TextField } from "../ui";
+import { Button, Card, Eyebrow, Footnote, Notice, Sheet, TextAreaField, TextField } from "../ui";
 
 const PRESET_LAYANAN = [
   "Servis PS4",

@@ -53,7 +53,7 @@ export default function BreakerGame({ onClose, monthKey, currentHighScore }: Bre
   const shakeRef = useRef(new ScreenShake());
 
   // Initialize anti-cheat seed and logger
-  const { initSession, logAction, buildPayload, startTimeRef } = useScoreSeed();
+  const { initSession, logAction, buildPayload } = useScoreSeed();
 
   // Firebase session hooks
   const {
@@ -61,7 +61,6 @@ export default function BreakerGame({ onClose, monthKey, currentHighScore }: Bre
     canPlay,
     attemptsLeftToday,
     loading: submitLoading,
-    error: submitError,
     optimisticHighScore,
   } = useGameSession(monthKey, 'breaker', currentHighScore);
 
@@ -225,7 +224,7 @@ export default function BreakerGame({ onClose, monthKey, currentHighScore }: Bre
       dispatch({
         type: 'TICK',
         dt,
-        onHitBrick: (brick) => {
+        onHitBrick: () => {
           vibrate(10);
           playBeep(440, 'sine', 0.08); // A4 hit
         },
@@ -233,7 +232,7 @@ export default function BreakerGame({ onClose, monthKey, currentHighScore }: Bre
           vibrate(10);
           playBeep(330, 'triangle', 0.1, 0.08); // E4 hit
         },
-        onPowerUp: (type) => {
+        onPowerUp: () => {
           vibrate([30, 30]);
           //collected chime
           playBeep(660, 'sine', 0.12, 0.05);

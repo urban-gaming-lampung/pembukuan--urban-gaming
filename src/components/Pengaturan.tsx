@@ -31,12 +31,9 @@ import {
   BookOpen,
   Lightbulb,
   Phone,
-  ChevronLeft,
-  X,
   ChevronDown,
   Download,
   Pencil,
-  ChevronRight,
   AlertTriangle,
   Check,
   Plus,
@@ -59,7 +56,6 @@ import { toLocalYmd } from "../lib/dateLocal";
 import { bagianOngkirTersimpan, ongkirPengantarTersimpan } from "../lib/sewa";
 import { toInt, rupiah, formatRibuanInput } from "../lib/format";
 import {
-  AKSEN_TILE,
   AlertDialog,
   Button,
   EmptyState,
@@ -83,7 +79,6 @@ import {
   TextField,
   Toast,
   Toggle,
-  UserAvatar,
 } from "../ui";
 import type { Nada, WarnaIkon } from "../ui";
 
@@ -1211,7 +1206,6 @@ const Pengaturan: React.FC<Props> = ({
                         const tBonus = tbArr.reduce((sum: number, t: any) => sum + (Number(t.nominal) || 0), 0);
                         const tOngkir = Number(r.ongkirBulanIni) || 0;
                         const tPotongan = pgArr.filter((p: any) => !p.isDibatalkan).reduce((sum: number, p: any) => sum + (Number(p.nominal) || 0), 0);
-                        const tBonusBelumDibayar = tbArr.filter((t: any) => t.status !== "sudah").reduce((sum: number, t: any) => sum + (Number(t.nominal) || 0), 0);
                         const tDiterimaSemua = Math.max(0, tPokok + tBonus + tOngkir - tPotongan);
                         const tDitransfer = gajiBersih(r); // sama dengan menu Gaji owner (ongkir masuk gaji & angka tutup buku)
                         return (

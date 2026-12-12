@@ -1,4 +1,4 @@
-import React, { useEffect, useReducer, useRef, useState } from 'react';
+import { useEffect, useReducer, useRef, useState } from 'react';
 import { ArrowLeft, Play, RefreshCw, Trophy, AlertTriangle, AlertCircle, CheckCircle2 } from 'lucide-react';
 import HandheldFrame from '../components/handheld/HandheldFrame';
 import GameScreen from '../components/handheld/GameScreen';
@@ -15,7 +15,6 @@ import { ScreenShake } from '../engine/screenShake';
 import { stackReducer, INITIAL_STATE } from './stackReducer';
 import { renderStackGame } from './stackRenderer';
 import CurrentLeaderboard from '../components/CurrentLeaderboard';
-
 
 interface StackGameProps {
   onClose: () => void;
@@ -49,7 +48,7 @@ export default function StackGame({ onClose, monthKey, currentHighScore }: Stack
   const shakeRef = useRef(new ScreenShake());
 
   // Initialize anti-cheat seed and logger
-  const { initSession, logAction, buildPayload, startTimeRef } = useScoreSeed();
+  const { initSession, logAction, buildPayload } = useScoreSeed();
 
   // Firebase session hooks
   const {
@@ -57,7 +56,6 @@ export default function StackGame({ onClose, monthKey, currentHighScore }: Stack
     canPlay,
     attemptsLeftToday,
     loading: submitLoading,
-    error: submitError,
     optimisticHighScore,
   } = useGameSession(monthKey, 'stack', currentHighScore);
 
@@ -203,7 +201,7 @@ export default function StackGame({ onClose, monthKey, currentHighScore }: Stack
               vibrate(15);
               playBeep(180, 'triangle', 0.1, 0.18);
             },
-            onLineClear: (count) => {
+            onLineClear: () => {
               vibrate(50);
               // Clear chimes
               playBeep(587.33, 'sine', 0.1, 0.18); // D5
@@ -249,7 +247,7 @@ export default function StackGame({ onClose, monthKey, currentHighScore }: Stack
           onLock: () => {
             playBeep(180, 'triangle', 0.1, 0.18);
           },
-          onLineClear: (count) => {
+          onLineClear: () => {
             vibrate(50);
             playBeep(587.33, 'sine', 0.1, 0.18);
             setTimeout(() => playBeep(880, 'sine', 0.2, 0.18), 80);

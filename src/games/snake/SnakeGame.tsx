@@ -1,5 +1,5 @@
-import React, { useEffect, useReducer, useRef, useState } from 'react';
-import { Play, RotateCcw, Volume2, VolumeX, ArrowLeft, RefreshCw, Trophy, AlertTriangle, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { useEffect, useReducer, useRef, useState } from 'react';
+import { Play, ArrowLeft, RefreshCw, Trophy, AlertTriangle, AlertCircle, CheckCircle2 } from 'lucide-react';
 import HandheldFrame from '../components/handheld/HandheldFrame';
 import GameScreen from '../components/handheld/GameScreen';
 import DPad from '../components/handheld/DPad';
@@ -56,7 +56,6 @@ export default function SnakeGame({ onClose, monthKey, currentHighScore }: Snake
     canPlay,
     attemptsLeftToday,
     loading: submitLoading,
-    error: submitError,
     optimisticHighScore,
   } = useGameSession(monthKey, 'snake', currentHighScore);
 

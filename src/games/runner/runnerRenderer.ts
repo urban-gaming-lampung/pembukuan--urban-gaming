@@ -14,7 +14,6 @@ export function renderRunnerGame(
   isDark: boolean,
   elapsedMs: number
 ) {
-  const bg = isDark ? '#1C1C1E' : '#E5E5EA';
   const playerColor = '#0A84FF'; // Neon Cyan/Blue
   const floorColor = isDark ? '#3A3A3C' : '#C7C7CC';
   const obstacleColor = '#FF453A'; // Neon Red

@@ -1,4 +1,4 @@
-import React, { useEffect, useReducer, useRef, useState } from 'react';
+import { useEffect, useReducer, useRef, useState } from 'react';
 import { ArrowLeft, Play, RefreshCw, Trophy, AlertTriangle, AlertCircle, CheckCircle2 } from 'lucide-react';
 import HandheldFrame from '../components/handheld/HandheldFrame';
 import GameScreen from '../components/handheld/GameScreen';
@@ -15,7 +15,6 @@ import { ScreenShake } from '../engine/screenShake';
 import { runnerReducer, INITIAL_STATE, CANVAS_WIDTH, CANVAS_HEIGHT } from './runnerReducer';
 import { renderRunnerGame } from './runnerRenderer';
 import CurrentLeaderboard from '../components/CurrentLeaderboard';
-
 
 interface RunnerGameProps {
   onClose: () => void;
@@ -48,7 +47,7 @@ export default function RunnerGame({ onClose, monthKey, currentHighScore }: Runn
   const shakeRef = useRef(new ScreenShake());
 
   // Initialize anti-cheat seed and logger
-  const { initSession, logAction, buildPayload, startTimeRef } = useScoreSeed();
+  const { initSession, logAction, buildPayload } = useScoreSeed();
 
   // Firebase session hooks
   const {
@@ -56,7 +55,6 @@ export default function RunnerGame({ onClose, monthKey, currentHighScore }: Runn
     canPlay,
     attemptsLeftToday,
     loading: submitLoading,
-    error: submitError,
     optimisticHighScore,
   } = useGameSession(monthKey, 'runner', currentHighScore);
 

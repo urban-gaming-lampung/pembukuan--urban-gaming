@@ -1,7 +1,6 @@
 import { useEffect, useState, useMemo } from 'react';
 import { collection, query, where, orderBy, limit, onSnapshot, doc, getDoc } from 'firebase/firestore';
 import { db, auth } from '../../lib/firebase';
-import { LeaderboardEntry } from '../types';
 
 // In-memory cache for user profiles to avoid repeated Firestore reads
 const profileCache = new Map<string, { name: string; photoUrl: string | null; profileColor?: string | null }>();
@@ -16,7 +15,7 @@ const profileCache = new Map<string, { name: string; photoUrl: string | null; pr
 export function useLeaderboard(monthKey: string) {
   const [entries, setEntries] = useState<any[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
-  const [profilesState, setProfilesState] = useState<Record<string, { name: string; photoUrl: string | null; profileColor?: string | null }>>({});
+  const [, setProfilesState] = useState<Record<string, { name: string; photoUrl: string | null; profileColor?: string | null }>>({});
 
   const currentUserEmail = auth.currentUser?.email?.toLowerCase().trim() || '';
 
@@ -116,7 +115,6 @@ export function useLeaderboard(monthKey: string) {
 
     return () => unsubscribe();
   }, [monthKey]);
-
 
   // Compute current user's rank and entry
   const { currentUserRank, currentUserEntry } = useMemo(() => {

@@ -1,22 +1,21 @@
 import React, { Suspense, lazy, useMemo, useState, useEffect } from "react";
-import { AlertCircle, Activity, ChevronRight, ClipboardEdit, History, Terminal } from "lucide-react";
+import { History } from "lucide-react";
 import { doc, setDoc, onSnapshot, query, collection, updateDoc, orderBy } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth, db } from "../lib/firebase";
 import { HistoryItem, RowSewa } from "../lib/types";
 import { rupiah, formatDateShort, toInt } from "../lib/format";
-import { Amount, Button, Card, ChartTip, EmptyState, Eyebrow, konfirmasi, MOTION, Notice, notify, Pill, Sheet, Spinner, SubTabs, ToolbarSlot, useDesktopMac, useInspector } from "../ui";
+import { Button, ChartTip, Eyebrow, konfirmasi, MOTION, Notice, notify, Pill, Sheet, Spinner, SubTabs, ToolbarSlot, useDesktopMac, useInspector } from "../ui";
 import Filter from "./Filter";
 import { DaftarLog, DaftarRequest } from "./RequestLog";
 import type { RekomendasiRental } from "./AnalitikRental";
-import { bisnisOf, catatLogPembukuan, isExactOwner, pemasukanRental, pengeluaranAdminRental, periodRange, ringkasPembukuan, saringPeriode, TabTransaksi, usePriveOwner, useTransaksiOwner } from "../lib/keuangan";
-import { fmtWaktu, isLamaPilihSendiri, labelLamaBooking, mulaiBooking, simpanBooking, ubahBooking } from "../lib/bookingSewa";
+import { bisnisOf, catatLogPembukuan, isExactOwner, pemasukanRental, pengeluaranAdminRental, periodRange, saringPeriode, TabTransaksi, usePriveOwner, useTransaksiOwner } from "../lib/keuangan";
+import { isLamaPilihSendiri, labelLamaBooking, simpanBooking, ubahBooking } from "../lib/bookingSewa";
 import { formatWa } from "../lib/wa";
 import { kasUsahaHarian } from "../lib/pemasukanUsaha";
 import { dpBookingBaris, isDpBooking, isPelunasanSewa, jenisUnit, ongkirBaris, tanpaUnitKeluar } from "../lib/sewa";
 import { sinkronNotaKePembukuan } from "../lib/posPembukuan";
 import { ResponsiveContainer, Tooltip, Cell, PieChart, Pie } from "recharts";
-import { toLocalYmd } from "../lib/dateLocal";
 
 const TabPegawai = lazy(() => import("./TabPegawai"));
 const HalamanRekrutmen = lazy(() => import("./HalamanRekrutmen"));
@@ -59,20 +58,10 @@ type PageOwnerProps = {
   filteredHistory: HistoryItem[];
 };
 
-
 const PageOwner: React.FC<PageOwnerProps> = ({
   bagian,
   onBukaPegawai,
-  totalHarian,
-  totalJajanan,
-  totalJasaAks,
-  totalSewa,
-  totalCash,
-  totalTransfer,
-  totalPengeluaran,
-  pendapatanBersih = 0,
   history,
-  rowsSewa,
   filterMode, setFilterMode, filterMonth, setFilterMonth,
   rangeStart, setRangeStart, rangeEnd, setRangeEnd, filteredHistory,
 }) => {
@@ -101,46 +90,13 @@ const PageOwner: React.FC<PageOwnerProps> = ({
   }, [exactOwner, transaksiSubTab]);
   const [logs, setLogs] = useState<any[]>([]);
   const [loadingLogs, setLoadingLogs] = useState(true);
-  const [filterEmail, setFilterEmail] = useState<string>("Semua");
-  const [filterAction, setFilterAction] = useState<string>("Semua");
 
   // States for Pegawai Sub-tabs and Requests
   const [editRequests, setEditRequests] = useState<any[]>([]);
   const [loadingRequests, setLoadingRequests] = useState(true);
   const [selectedRequest, setSelectedRequest] = useState<any | null>(null);
 
-  const [expandedMonths, setExpandedMonths] = useState<string[]>([]);
-  const [expandedWeeks, setExpandedWeeks] = useState<string[]>([]);
-  const [expandedDays, setExpandedDays] = useState<string[]>([]);
-  const [expandedLogDetails, setExpandedLogDetails] = useState<string[]>([]);
-
-  const toggleMonth = (m: string) => setExpandedMonths(p => p.includes(m) ? p.filter(x => x !== m) : [...p, m]);
-  const toggleWeek = (w: string) => setExpandedWeeks(p => p.includes(w) ? p.filter(x => x !== w) : [...p, w]);
-  const toggleDay = (d: string) => setExpandedDays(p => p.includes(d) ? p.filter(x => x !== d) : [...p, d]);
-  const toggleLogDetails = (id: string) => setExpandedLogDetails(p => p.includes(id) ? p.filter(x => x !== id) : [...p, id]);
-
   // Helpers for log date calculations
-  const getWeekOfMonth = (date: Date) => {
-    const firstDayOfMonth = new Date(date.getFullYear(), date.getMonth(), 1);
-    const firstDayOfWeek = firstDayOfMonth.getDay();
-    const startDayOffset = firstDayOfWeek === 0 ? 6 : firstDayOfWeek - 1;
-    const dateNum = date.getDate();
-    return Math.ceil((dateNum + startDayOffset) / 7);
-  };
-
-  const getWeekRangeString = (year: number, monthIndex: number, weekNum: number) => {
-    const firstDayOfMonth = new Date(year, monthIndex, 1);
-    const firstDayOfWeek = firstDayOfMonth.getDay();
-    const startDayOffset = firstDayOfWeek === 0 ? 6 : firstDayOfWeek - 1;
-    
-    const startOffset = (weekNum - 1) * 7 - startDayOffset;
-    const startDate = new Date(year, monthIndex, 1 + startOffset);
-    const endDate = new Date(year, monthIndex, 1 + startOffset + 6);
-    
-    const months = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agt", "Sep", "Okt", "Nov", "Des"];
-    return `${startDate.getDate()} ${months[startDate.getMonth()]} - ${endDate.getDate()} ${months[endDate.getMonth()]}`;
-  };
-
 
   const isBookingRequest = (req: any) =>
     req?.requestType === "BOOKING_EDIT" || req?.requestType === "BOOKING_CANCEL";
@@ -280,12 +236,6 @@ const PageOwner: React.FC<PageOwnerProps> = ({
     return () => unsub();
   }, [bagian]);
 
-  const formatDayLabel = (date: Date) => {
-    const days = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
-    const months = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
-    return `${days[date.getDay()]}, ${date.getDate()} ${months[date.getMonth()]} ${date.getFullYear()}`;
-  };
-
   useEffect(() => {
     if (bagian !== "LOG") return;
     
@@ -423,99 +373,6 @@ const PageOwner: React.FC<PageOwnerProps> = ({
   }, [selectedCategory, combinedExpensesBulanIni]);
 
   // --- AUDIT LOGS DATA ---
-  const adminEmails = useMemo(() => {
-    const emails = new Set<string>();
-    logs.forEach(l => { if (l.email) emails.add(l.email); });
-    return Array.from(emails);
-  }, [logs]);
-
-  const filteredLogs = useMemo(() => {
-    return logs.filter(log => {
-      const matchEmail = filterEmail === "Semua" || log.email === filterEmail;
-      const matchAction = filterAction === "Semua" || log.action === filterAction;
-      return matchEmail && matchAction;
-    });
-  }, [logs, filterEmail, filterAction]);
-
-  const groupedLogs = useMemo(() => {
-    const monthsMap = new Map<string, {
-      key: string;
-      weeksMap: Map<string, {
-        key: string;
-        weekLabel: string;
-        daysMap: Map<string, {
-          key: string;
-          dayLabel: string;
-          logs: any[];
-        }>;
-      }>;
-    }>();
-
-    const indonesianMonths = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
-    
-    filteredLogs.forEach((log) => {
-      const date = new Date(log.timestamp);
-      if (isNaN(date.getTime())) return;
-      
-      const year = date.getFullYear();
-      const monthIdx = date.getMonth();
-      const monthLabel = `${indonesianMonths[monthIdx]} ${year}`;
-      
-      const weekNum = getWeekOfMonth(date);
-      const weekLabel = `Minggu ${weekNum} (${getWeekRangeString(year, monthIdx, weekNum)})`;
-      const weekKey = `${monthLabel}-Week-${weekNum}`;
-      
-      const dayLabel = formatDayLabel(date);
-      const dayKey = toLocalYmd(date); // YYYY-MM-DD
-      
-      if (!monthsMap.has(monthLabel)) {
-        monthsMap.set(monthLabel, { key: monthLabel, weeksMap: new Map() });
-      }
-      const monthEntry = monthsMap.get(monthLabel)!;
-      
-      if (!monthEntry.weeksMap.has(weekKey)) {
-        monthEntry.weeksMap.set(weekKey, { key: weekKey, weekLabel, daysMap: new Map() });
-      }
-      const weekEntry = monthEntry.weeksMap.get(weekKey)!;
-      
-      if (!weekEntry.daysMap.has(dayKey)) {
-        weekEntry.daysMap.set(dayKey, { key: dayKey, dayLabel, logs: [] });
-      }
-      const dayEntry = weekEntry.daysMap.get(dayKey)!;
-      
-      dayEntry.logs.push(log);
-    });
-    
-    const sortedMonths = Array.from(monthsMap.values()).map(month => {
-      const sortedWeeks = Array.from(month.weeksMap.values()).map(week => {
-        const sortedDays = Array.from(week.daysMap.values()).map(day => {
-          const sortedLogsInDay = [...day.logs].sort((a, b) => b.timestamp.localeCompare(a.timestamp));
-          return { ...day, logs: sortedLogsInDay };
-        }).sort((a, b) => b.key.localeCompare(a.key)); // Day desc
-        return { ...week, days: sortedDays };
-      }).sort((a, b) => b.key.localeCompare(a.key)); // Week desc
-      return { ...month, weeks: sortedWeeks };
-    }).sort((a, b) => {
-      const parseMonthYear = (str: string) => {
-        const parts = str.split(" ");
-        const mIdx = indonesianMonths.indexOf(parts[0]);
-        const y = parseInt(parts[1], 10);
-        return new Date(y, mIdx, 1).getTime();
-      };
-      return parseMonthYear(b.key) - parseMonthYear(a.key);
-    });
-    
-    return sortedMonths;
-  }, [filteredLogs]);
-
-  const formatLogTime = (isoString: string) => {
-    try {
-      const d = new Date(isoString);
-      return d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) + " WIB";
-    } catch (e) {
-      return "";
-    }
-  };
 
   // --- INCOME DATA ---
   type IncomeEntry = { nama: string; harga: number; tanggal: string; hari: string; kategori: string; bayar: string };

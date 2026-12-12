@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { X, Trophy, Gamepad2, Target, Coins, Lock } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { X, Trophy, Gamepad2, Target, Coins } from 'lucide-react';
 import { doc, setDoc } from 'firebase/firestore';
 import { useGameConfig } from '../hooks/useGameConfig';
 import { useLeaderboard } from '../hooks/useLeaderboard';
@@ -126,7 +126,6 @@ export default function ChallengeModal({ isOpen, onClose }: ChallengeModalProps)
       setSelectedGame(null);
     }
   };
-
 
   // Esc key listener to close modal
   useEffect(() => {

@@ -5,7 +5,6 @@ import {
   Ban,
   CheckCircle2,
   Clock,
-  Loader2,
   Package,
   Receipt,
   Undo2,

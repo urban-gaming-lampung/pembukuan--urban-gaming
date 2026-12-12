@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { LeaderboardEntry } from '../types';
 
 interface AttractScreenProps {
@@ -17,7 +17,6 @@ export default function AttractScreen({
   leaderboard,
   currentUserEmail,
   totalPlayers,
-  onStart,
 }: AttractScreenProps) {
   const [view, setView] = useState<'HIGH_SCORES' | 'HOW_TO_PLAY'>('HIGH_SCORES');
   const [opacity, setOpacity] = useState(1);
@@ -45,7 +44,6 @@ export default function AttractScreen({
     (e) => e.email.toLowerCase().trim() === currentUserEmail.toLowerCase().trim()
   );
   const userRank = userRankIndex >= 0 ? userRankIndex + 1 : -1;
-  const isUserInTop3 = userRank > 0 && userRank <= 3;
 
   // Prepare top 3 entries
   const top3 = leaderboard.slice(0, 3);
@@ -133,7 +131,6 @@ export default function AttractScreen({
               ) : (
                 <>
                   {top3.map((entry, idx) => {
-                    const rank = idx + 1;
                     const isMe = entry.email.toLowerCase().trim() === currentUserEmail.toLowerCase().trim();
                     return (
                       <div

@@ -1,4 +1,4 @@
-import { InvadersState, Alien, Shot, Bunker, UFO, CANVAS_WIDTH, CANVAS_HEIGHT, PLAYER_Y } from './invadersReducer';
+import { InvadersState, CANVAS_WIDTH, CANVAS_HEIGHT, PLAYER_Y } from './invadersReducer';
 
 // 8x8 Pixel Art Sprites for Space Invaders (Frame A and B for animation)
 const SPRITES = {
@@ -127,7 +127,6 @@ export function renderInvadersGame(
   isDark: boolean,
   elapsedMs: number
 ) {
-  const bg = isDark ? '#1C1C1E' : '#E5E5EA';
   const playerColor = isDark ? '#30D158' : '#34C759'; // Apple Green
   const alienColors = {
     top: '#BF5AF2',     // Purple

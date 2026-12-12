@@ -3,7 +3,6 @@ import { createPortal } from "react-dom";
 import { rupiah, toInt, formatRibuanInput } from "../lib/format";
 import { AKSEN_ONGKIR, AKSEN_TILE, AlertDialog, Amount, Button, Card, ImagePreviewModal, MOTION, Pill, PilihField, TimeField, type WarnaIkon } from "../ui";
 import {
-  Clock,
   Plus,
   Trash2,
   RotateCcw,
@@ -58,7 +57,6 @@ function fieldKind(key: string) {
 
   return "text" as const;
 }
-
 
 function getThemeColors(title: string): {
   iconColor: WarnaIkon;
@@ -1636,8 +1634,6 @@ export default function TableEditor<T extends AnyRow>(props: {
                                 {Object.keys(blank)
                                   .filter((k) => k !== "bayar" && k !== "buktiTransfer" && !k.startsWith("_"))
                                   .map((k, idx) => {
-                                    const kind = fieldKind(k);
-                                    const value = (r as any)[k] ?? "";
                                     
                                     const rawLabel = columns[idx + 1] || k.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase());
 

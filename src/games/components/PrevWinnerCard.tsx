@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Crown, Gift } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Gift } from 'lucide-react';
 import { usePrevWinner } from '../hooks/usePrevWinner';
 import { GAME_NAMES_ID } from '../constants';
 import RankBadge from './RankBadge';

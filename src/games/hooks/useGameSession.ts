@@ -3,7 +3,6 @@ import { collection, query, where, onSnapshot, doc } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { db, auth } from '../../lib/firebase';
 import { ScoreSubmission } from '../types';
-import { MAX_ATTEMPTS_PER_DAY } from '../constants';
 import { validateClientScore } from '../utils/scoreValidator';
 
 /**
@@ -118,10 +117,8 @@ export function useGameSession(monthKey: string, gameType: string, currentHighSc
       }
 
       // 2. Optimistic UI update (if score is greater than current high score)
-      let isOptimisticNewHigh = false;
       if (submission.score > optimisticHighScore) {
         setOptimisticHighScore(submission.score);
-        isOptimisticNewHigh = true;
       }
 
       try {

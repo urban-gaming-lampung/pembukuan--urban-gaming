@@ -7,11 +7,6 @@ import { kunciStok } from "../lib/stokJualan";
 
 const AUTO = "__auto__";
 const encode = (r?: StokRef | null) => (r ? kunciStok(r) : "");
-const decode = (v: string): StokRef | null => {
-  if (!v) return null;
-  const [kategori, item] = v.split("||");
-  return { kategori, item };
-};
 
 /** Barang yang dirujuk masih ada di master stok? */
 export const refAda = (r: StokRef, categories: StokKategori[]) => {

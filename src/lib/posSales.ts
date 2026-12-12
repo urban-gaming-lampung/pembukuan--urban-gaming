@@ -7,7 +7,7 @@
  *   pos_transaksi, pengurangan stok jualan, dan riwayat stok "Terjual".
  */
 import { useEffect, useState } from "react";
-import { collection, doc, getDoc, getDocFromServer, getDocs, limit, onSnapshot, orderBy, query, runTransaction, serverTimestamp, updateDoc, where, writeBatch } from "firebase/firestore";
+import { collection, doc, getDocFromServer, getDocs, limit, onSnapshot, orderBy, query, runTransaction, serverTimestamp, updateDoc, where, writeBatch } from "firebase/firestore";
 import { getDownloadURL, ref as storageRef, uploadBytes } from "firebase/storage";
 import { auth, db, storage } from "./firebase";
 import type { StokItemValue, StokKategori } from "../hooks/useStokData";
@@ -15,7 +15,7 @@ import { applyMasterChanges, kunciStok, prepareStokWrites, removeJualanItem, wri
 import { sinkronNotaDiam } from "./posPembukuan";
 import { tanggalHariKerja } from "./dateLocal";
 import { pad, rupiah } from "./format";
-import { alokasiBonusPsFifo, kembalikanBatchFifo, type PsBonusBatch, type PsBonusBatchUsed, type PsBonusFifoDoc } from "./psBonusFifo";
+import { alokasiBonusPsFifo, kembalikanBatchFifo, type PsBonusBatchUsed, type PsBonusFifoDoc } from "./psBonusFifo";
 
 export type StokRef = { kategori: string; item: string }; // item "*" = pilih saat checkout
 export const PILIH_SAAT_CHECKOUT = "*";

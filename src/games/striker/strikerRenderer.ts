@@ -1,17 +1,12 @@
 import {
   StrikerState,
-  Bullet,
   Enemy,
   Boss,
-  Item,
-  Particle,
   CANVAS_WIDTH,
   CANVAS_HEIGHT,
   PLAY_MIN_X,
   PLAY_MAX_X,
   PLAY_WIDTH,
-  PLAYER_WIDTH,
-  PLAYER_HEIGHT,
 } from './strikerReducer';
 
 // 8x8 matrix representation for POW capsule
@@ -286,7 +281,6 @@ export function renderStrikerGame(
   // Theme coloring variables
   const borderColor = isDark ? '#2C2C2E' : '#D1D1D6';
   const panelBg = isDark ? '#1C1C1E' : '#F2F2F7';
-  const panelGrid = isDark ? '#2C2C2E' : '#E5E5EA';
   const textTitle = isDark ? '#30D158' : '#34C759'; // Retro Green
   const textLabel = isDark ? '#AEAEB2' : '#8E8E93';
   const textValue = isDark ? '#FFFFFF' : '#000000';
