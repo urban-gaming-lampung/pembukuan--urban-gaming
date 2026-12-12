@@ -6,8 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "node scripts/cek-desain.mjs && node increment-version.js && tsc && vite build",
+    "deploy:hosting": "npm run build && firebase deploy --only hosting:pembukuan-digital-urban",
     "preview": "vite preview",
-    "deploy": "npm run build",
+    "deploy": "npm run deploy:hosting",
     "test:functions": "npm --prefix functions run test"
   },
   "dependencies": {

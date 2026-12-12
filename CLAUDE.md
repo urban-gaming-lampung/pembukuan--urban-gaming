@@ -45,7 +45,7 @@ Panduan web modern tersedia di `.agents/skills/modern-web-guidance/SKILL.md` (`n
 ## Alur rilis
 Aplikasi live di **Firebase Hosting `https://pembukuan-digital-urban.web.app/`** (site `pembukuan-digital-urban`, project `pembukuan-app-digital-urban`).
 Setiap perubahan kode: `npx tsc --noEmit -p .` → `npm run deploy:hosting` (cek desain, naikkan `src/version.json`, build ke `dist`, deploy hosting) → commit → push ke `main`.
-- **Jangan jalankan `npm run build` lagi** (keluaran `docs/` untuk GitHub Pages). `docs/index.html` & `docs/404.html` kini hanya **pengalih otomatis** dari `urban-gaming-lampung.github.io/pembukuan--urban-gaming/…` ke web.app (path, `?tes=`, `?lamar` ikut terbawa).
+- GitHub Pages sudah **dihapus permanen** (tidak ada lagi folder `docs/`, situs `github.io` dimatikan). Satu-satunya hosting: Firebase Hosting. `npm run build` hanya membangun ke `dist/` tanpa deploy.
 
 ## PWA (wajib untuk semua akun di HP & tablet)
 - `src/lib/pwa.ts`: deteksi mode aplikasi (`display-mode: standalone` / `navigator.standalone`), daftar service worker, tangkap `beforeinstallprompt`, `getInstalledRelatedApps`, jenis browser.

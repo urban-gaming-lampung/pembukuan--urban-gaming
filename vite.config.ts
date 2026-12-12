@@ -1,12 +1,12 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
+// Firebase Hosting (pembukuan-digital-urban.web.app) — situs di root, hasil build di dist/
 export default defineConfig({
   plugins: [react()],
-  // Base path sesuai dengan nama repository Anda jika tidak di Vercel
-  base: process.env.VERCEL ? '/' : '/pembukuan--urban-gaming/',
+  base: '/',
   build: {
-    outDir: process.env.VERCEL ? 'dist' : 'docs', // Output diarahkan ke docs
+    outDir: 'dist',
     emptyOutDir: true,
     rollupOptions: {
       output: {

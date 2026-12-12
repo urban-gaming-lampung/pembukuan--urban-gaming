@@ -774,8 +774,8 @@ export function formatTanggalLahirDenganUmur(ymd?: string | null): string {
   return umur !== null ? `${tgl} (${umur} tahun)` : tgl;
 }
 
-export const LINK_GITHUB_PAGES_URBAN =
-  "https://urban-gaming-lampung.github.io/pembukuan--urban-gaming/";
+export const LINK_APP_URBAN =
+  "https://pembukuan-digital-urban.web.app/";
 
 /** Kode 38 Provinsi Resmi Indonesia (Permendagri) untuk validasi struktur 16 digit NIK. */
 const KODE_PROVINSI_RI: Record<string, string> = {
@@ -948,14 +948,14 @@ export function toneJawabanProfil(key: string, value: string | undefined): "ok" 
 }
 
 /**
- * Membangun URL publik pendaftaran mandiri pelamar berbasis GitHub Pages (?lamar)
+ * Membangun URL publik pendaftaran mandiri pelamar di web.app (?lamar)
  * agar siap ditempel langsung ke Bot WA / Iklan Facebook.
  */
 export function buildApplyUrl(posisi?: PosisiRekrutmen, useCurrentOrigin = false): string {
   const base =
     useCurrentOrigin && typeof window !== "undefined"
       ? `${window.location.origin}${window.location.pathname}`
-      : LINK_GITHUB_PAGES_URBAN;
+      : LINK_APP_URBAN;
   if (posisi) return `${base}?lamar=${encodeURIComponent(posisi)}`;
   return `${base}?lamar`;
 }
@@ -981,14 +981,14 @@ export function buildApplyWaTemplate(posisiDibuka: PosisiRekrutmen[]): string {
 
 /**
  * Membangun URL publik ujian pelamar berbasis query string (?tes=TOKEN)
- * agar 100% kompatibel dengan GitHub Pages (/pembukuan--urban-gaming/) maupun preview lokal.
+ * memakai alamat resmi web.app (atau alamat yang sedang dibuka untuk preview lokal).
  */
-export function buildExamUrl(token: string, useGithubPages = true): string {
-  if (!useGithubPages && typeof window !== "undefined") {
+export function buildExamUrl(token: string, pakaiLinkResmi = true): string {
+  if (!pakaiLinkResmi && typeof window !== "undefined") {
     const base = `${window.location.origin}${window.location.pathname}`;
     return `${base}?tes=${encodeURIComponent(token)}`;
   }
-  return `${LINK_GITHUB_PAGES_URBAN}?tes=${encodeURIComponent(token)}`;
+  return `${LINK_APP_URBAN}?tes=${encodeURIComponent(token)}`;
 }
 
 /** Template pesan chat undangan tes (humanis, sopan, jelas, siap tempel ke WA/DM/SMS). */

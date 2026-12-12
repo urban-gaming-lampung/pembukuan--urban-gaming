@@ -2998,7 +2998,7 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
 
           <div className={cx(tile, "p-3 space-y-2")}>
             <div className="flex items-center justify-between gap-2">
-              <p className="text-caption font-semibold text-label-2">Link utama GitHub Pages</p>
+              <p className="text-caption font-semibold text-label-2">Link utama</p>
               <Pill color="blue">Permanen</Pill>
             </div>
             <p className="font-mono text-caption text-label break-all select-all">

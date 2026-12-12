@@ -11,4 +11,4 @@ npm install
 npm run dev
 ```
 
-`docs/` hanya berisi pengalih dari situs lama GitHub Pages ke web.app — jangan diisi build.
+Rilis: `npm run deploy:hosting` (build ke `dist/` lalu deploy ke Firebase Hosting).
