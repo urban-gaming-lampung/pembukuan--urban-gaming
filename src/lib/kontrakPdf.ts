@@ -55,7 +55,7 @@ export async function buatPdfKontrak(s: SyaratKontrak, p: IdentitasPegawai, tang
     d.line(KIRI, yy, KANAN, yy);
   };
   const kopKecil = () => {
-    if (logo) d.addImage(logo.url, "PNG", KIRI, 10, 7, 7 * logo.rasio);
+    if (logo) d.addImage(logo.url, "PNG", KIRI, 10, 7, 7 * logo.rasio, "emblem", "FAST");
     font("bold", 9);
     d.text(TOKO.nama, KIRI + 9.5, 15.2);
     font("normal", 8, ABU);
@@ -97,7 +97,7 @@ export async function buatPdfKontrak(s: SyaratKontrak, p: IdentitasPegawai, tang
     });
 
   // ---- Kop surat (halaman 1)
-  if (logo) d.addImage(logo.url, "PNG", KIRI, 12, 17, 17 * logo.rasio);
+  if (logo) d.addImage(logo.url, "PNG", KIRI, 12, 17, 17 * logo.rasio, "emblem", "FAST");
   const xk = KIRI + (logo ? 22 : 0);
   font("bold", 14);
   d.text(TOKO.nama, xk, 19.5);
@@ -202,7 +202,7 @@ export async function buatPdfKontrak(s: SyaratKontrak, p: IdentitasPegawai, tang
   d.setFillColor(255, 255, 255);
   d.roundedRect(KIRI + 4, y + 3, 28, 28, 1.5, 1.5, "F");
   const qr = await toDataURL(linkBerkas(s.token), { margin: 1, width: 360, errorCorrectionLevel: "M" });
-  d.addImage(qr, "PNG", KIRI + 5, y + 4, 26, 26);
+  d.addImage(qr, "PNG", KIRI + 5, y + 4, 26, 26, "qr", "FAST");
   font("bold", 10);
   d.text("Pindai untuk mengunggah berkas", KIRI + 38, y + 10);
   font("normal", 8.6, ABU);
