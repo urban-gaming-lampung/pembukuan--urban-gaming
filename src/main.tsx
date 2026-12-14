@@ -12,6 +12,7 @@ pasangPwa()
 const App = lazy(() => import('./App'))
 const ExamPortal = lazy(() => import('./rekrutmen/ExamPortal'))
 const ApplyPortal = lazy(() => import('./rekrutmen/ApplyPortal'))
+const BerkasPortal = lazy(() => import('./rekrutmen/BerkasPortal'))
 // HP & tablet wajib membuka URBAN dari aplikasi terpasang (PWA) — portal tes/lamaran pelamar dikecualikan
 const PasangAplikasi = lazy(() => import('./components/PasangAplikasi'))
 
@@ -46,6 +47,14 @@ function readApplyRouteFromUrl(): { active: boolean; posisi: string | null } {
 }
 
 const examToken = readExamTokenFromUrl()
+// R13: halaman unggah berkas pegawai baru (link WA / QR kontrak) — tanpa login & tanpa gerbang PWA
+const berkasToken = (() => {
+  try {
+    return new URLSearchParams(window.location.search).get('berkas')?.trim() || null
+  } catch {
+    return null
+  }
+})()
 const applyRoute = examToken ? { active: false, posisi: null } : readApplyRouteFromUrl()
 
 const RootFallback = (
@@ -57,7 +66,9 @@ const RootFallback = (
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <Suspense fallback={RootFallback}>
-      {examToken ? (
+      {berkasToken ? (
+        <BerkasPortal token={berkasToken} />
+      ) : examToken ? (
         <ExamPortal token={examToken} />
       ) : applyRoute.active ? (
         <ApplyPortal initialPosisi={applyRoute.posisi} />

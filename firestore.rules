@@ -393,6 +393,29 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // R13: Kontrak kerja & berkas pegawai baru. Dokumen induk dibaca lewat token acak (link WA / QR kontrak)
+    // dan hanya berisi nama, posisi, nomor & status berkas. Isi berkas (foto KTP/KK/SIM, rekening, kontak
+    // darurat) hanya bisa dibaca owner / super admin; pegawai baru hanya boleh menulis selama link terbuka.
+    match /kontrak_kerja/{token} {
+      function linkTerbuka(d) {
+        return d.get('selesaiAt', null) == null && request.time < d.kadaluarsa;
+      }
+      allow get: if token.size() >= 20;
+      allow list, create, delete: if isSalaryAdmin();
+      allow update: if isSalaryAdmin()
+        || (linkTerbuka(resource.data)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['terisi', 'selesaiAt', 'diubahAt']));
+
+      match /berkas/{jenis} {
+        allow read, delete: if isSalaryAdmin();
+        allow create, update: if isSalaryAdmin()
+          || (jenis in ['ktp', 'kk', 'sim', 'data']
+              && linkTerbuka(get(/databases/$(database)/documents/kontrak_kerja/$(token)).data)
+              && request.resource.data.keys().hasOnly(['data', 'at', 'oleh', 'bank', 'rekening', 'atasNama', 'daruratNama', 'daruratHubungan', 'daruratWa'])
+              && (!('data' in request.resource.data) || (request.resource.data.data is string && request.resource.data.data.size() < 1000000)));
+      }
+    }
+
     // ==========================================
     // Aturan Share Screenshots (ProsperoEden) — tidak diubah
     // ==========================================

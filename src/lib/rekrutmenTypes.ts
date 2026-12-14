@@ -315,6 +315,8 @@ export interface SesiRekrutmen {
   jadwalKontrak?: JadwalKontrak | null;
   /** Waktu kontrak kerja ditandatangani; kosong = belum. */
   kontrakDitandatanganiAt?: number | null;
+  /** R13: syarat kontrak kerja (gaji, uji coba, nilai sistem) + token link berkas. */
+  kontrak?: import("./kontrakKerja").SyaratKontrak | null;
   linkedAccountEmail?: string | null;
   parentSessionId?: string | null;
   /** Asal pendaftaran: MANUAL (undangan Owner) atau SELF_APPLY (link pendaftaran publik ?lamar). */
@@ -1116,6 +1118,8 @@ export function buildDecisionWaMessage(params: {
   jadwalKontrak?: JadwalKontrak | null;
   /** Khusus DITERIMA: kontrak sudah ditandatangani (pesan berganti jadi sambutan). */
   kontrakSigned?: boolean;
+  /** R13: link unggah berkas pegawai baru (ikut di pesan undangan TTD). */
+  linkBerkas?: string | null;
 }): string {
   const pos = POSISI_MAP[params.posisi];
   const nama = params.nama.trim();
@@ -1254,6 +1258,9 @@ export function buildDecisionWaMessage(params: {
       ``,
       `Mohon bawa ${dokumen} untuk data kontrak. Sekalian kita briefing singkat soal jadwal shift dan hari pertama kerja.`,
       ``,
+      ...(params.linkBerkas
+        ? [`Sebelum datang, unggah dulu foto KTP, KK, SIM (bila ada), nomor rekening, dan kontak darurat di link ini:`, params.linkBerkas, ``]
+        : []),
       penutup,
       ``,
       `Selamat bergabung!`,

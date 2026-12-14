@@ -81,6 +81,7 @@ import {
   type TipeSoal,
 } from "../lib/rekrutmenTypes";
 import { formatUkuranBytes } from "../rekrutmen/cvCompress";
+import { PanelKontrakBerkas, type InfoKontrak } from "./KontrakKerja";
 import {
   Button,
   Card,
@@ -379,6 +380,7 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
   const [kontrakTanggalDraft, setKontrakTanggalDraft] = useState("");
   const [kontrakJamDraft, setKontrakJamDraft] = useState("");
   const [savingKontrak, setSavingKontrak] = useState(false);
+  const [infoKontrak, setInfoKontrak] = useState<(InfoKontrak & { id: string }) | null>(null);
   const [savingReview, setSavingReview] = useState(false);
 
   // Bank Soal Editor
@@ -1634,6 +1636,7 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
                   interviewSchedule: currentSched,
                   jadwalKontrak: currentKontrak,
                   kontrakSigned,
+                  linkBerkas: infoKontrak?.id === s.id ? infoKontrak.link : null,
                 });
                 const savedSched = s.interviewSchedule || null;
                 const schedChanged =
@@ -1769,6 +1772,13 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
                         </div>
                       )}
 
+                      {/* R13: kontrak kerja PDF + berkas pegawai baru */}
+                      {isDiterima && s.ownerDecision === "DITERIMA" && (
+                        <div className={cx(tile, "p-3.5")}>
+                          <PanelKontrakBerkas sesi={s} onInfo={(i) => setInfoKontrak({ ...i, id: s.id })} />
+                        </div>
+                      )}
+
                       {jadwalLewat && (
                         <Notice tone="warning">Tanggal atau jam jadwal sudah lewat. Periksa lagi sebelum mengirim pesan.</Notice>
                       )}
@@ -1846,6 +1856,7 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
                             variant={s.kontrakDitandatanganiAt ? "filled" : "tinted"}
                             size="md"
                             icon={<UserPlus />}
+                            disabled={!(infoKontrak?.id === s.id && infoKontrak.lengkap)}
                             onClick={() => {
                               setSelectedId(null);
                               onBukaPegawai();
@@ -1854,6 +1865,11 @@ export default function HalamanRekrutmen({ onBukaPegawai }: Props) {
                           >
                             Jadikan pegawai
                           </Button>
+                        )}
+                        {bolehJadikanPegawai && onBukaPegawai && !(infoKontrak?.id === s.id && infoKontrak.lengkap) && (
+                          <p className="-mt-1 text-center text-caption text-label-2">
+                            Jadikan pegawai terbuka setelah {infoKontrak?.id === s.id ? infoKontrak.kurang.join(", ") : "kontrak & berkas"} lengkap.
+                          </p>
                         )}
 
                         <Button
