@@ -181,6 +181,72 @@ export function buatLaporanHarian(history: HistoryItem[], tanggal: string, dataF
   return text;
 }
 
+/**
+ * Laporan teks HARIAN saja (tanpa rekap mingguan/bulanan): pemasukan rental + jasa hari itu, setoran,
+ * pengeluaran, dan ringkasan hari ini. Logika angka sama dengan laporan bulanan (rekapBulanLaporan).
+ */
+export function buatLaporanHariIni(history: HistoryItem[], tanggal: string, dataForm?: any): string {
+  const anchorDate = dariYmd(tanggal) || new Date();
+  const R = rekapBulanLaporan(history, tanggal, dataForm);
+  const h: any = R.todayItem || {};
+  const r = rincianHariLaporan(h);
+  const baris = (rows: any, def: string) =>
+    (Array.isArray(rows) ? rows : [])
+      .map((x: any) => ({ tanggal: x?.tanggal || tanggal, ket: x?.ket || def, nom: toInt(x?.harga || x?.nominal) }))
+      .filter((x) => x.nom > 0)
+      .map((x) => `${tanggalAngka(x.tanggal)} - ${x.ket} - ${rupiah(x.nom)}\n`)
+      .join("");
+  const GARIS = "==============================\n";
+  const tgl = new Intl.DateTimeFormat("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(anchorDate);
+
+  let text = `📌 LAPORAN HARIAN RENTAL & JASA URBAN\n`;
+  text += `🗓 ${tgl}\n`;
+  text += `🎯 Target: ${rupiah(TARGET_HARIAN)}/hari\n`;
+  text += GARIS;
+  text += `PEMASUKAN HARI INI (Rental + Jasa)\n`;
+  text += `Rental : ${formatK0(r.rental)}\n`;
+  text += `• Sewa PS : ${formatK0(r.sewa)}\n`;
+  if (r.ongkir > 0) text += `• Ongkir : ${formatK(r.ongkir)}\n`;
+  if (r.harian > 0) text += `• Harian : ${formatK(r.harian)}\n`;
+  if (r.jajanan > 0) text += `• Jajanan : ${formatK(r.jajanan)}\n`;
+  text += `Jasa : ${formatK0(r.jasa)}\n`;
+  text += `• Isi game : ${formatK0(r.isiGame)}\n`;
+  text += `• Upgrade HEN : ${formatK0(r.hen)}\n`;
+  if (r.servis > 0) text += `• Servis : ${formatK(r.servis)}\n`;
+  text += `Total pemasukan : ${formatK0(r.total)} ${r.total >= TARGET_HARIAN ? "✅" : "❌"} (target ${formatK(TARGET_HARIAN)})\n`;
+  text += GARIS;
+  text += `*SETOR*\n${baris(h.rowsSetoran, "Setoran") || "-\n"}`;
+  text += GARIS;
+  text += `*PENGELUARAN*\n${baris(h.rowsPengeluaran, "Pengeluaran") || "-\n"}`;
+  text += GARIS;
+  text += `RINGKASAN HARI INI\n`;
+  text += `Pemasukan kotor : ${rupiah(R.hariIni.kotor)}\n`;
+  text += `Pengeluaran : -${rupiah(R.hariIni.pengeluaran)}\n`;
+  text += `Pemasukan bersih : ${rupiah(R.hariIni.bersih)}\n`;
+  text += `Saldo harus disetor : ${rupiah(R.hariIni.harusSetor)}\n`;
+  return text;
+}
+
+/** Format laporan rental pilihan pengguna (per perangkat): bulanan = rekap s.d. hari ini, harian = hari itu saja. */
+export type FormatLaporan = "bulanan" | "harian";
+const KUNCI_FORMAT = "urban.formatLaporan";
+export function bacaFormatLaporan(): FormatLaporan {
+  try {
+    return localStorage.getItem(KUNCI_FORMAT) === "harian" ? "harian" : "bulanan";
+  } catch {
+    return "bulanan";
+  }
+}
+export function simpanFormatLaporan(f: FormatLaporan) {
+  try {
+    localStorage.setItem(KUNCI_FORMAT, f);
+  } catch {
+    /* abaikan */
+  }
+}
+export const buatLaporanRental = (history: HistoryItem[], tanggal: string, dataForm?: any, format: FormatLaporan = bacaFormatLaporan()) =>
+  format === "harian" ? buatLaporanHariIni(history, tanggal, dataForm) : buatLaporanHarian(history, tanggal, dataForm);
+
 /** Versi untuk PDF (font standar hanya ASCII): emoji status diganti teks. */
 export const laporanUntukPdf = (teks: string) =>
   teks
