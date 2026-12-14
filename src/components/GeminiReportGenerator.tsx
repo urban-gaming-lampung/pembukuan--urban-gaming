@@ -38,18 +38,21 @@ export default function GeminiReportGenerator({
   currentData,
   stokData,
   masterCategories,
+  pengurus = false,
 }: {
   history: HistoryItem[];
   currentDate: string; // Format YYYY-MM-DD
   currentData?: any;
   stokData?: StokData;
   masterCategories?: MasterStokCategories;
+  /** Owner / super admin: boleh memilih format Harian / Bulanan. */
+  pengurus?: boolean;
 }) {
   const [rentalReport, setRentalReport] = useState("");
   const [usahaReport, setUsahaReport] = useState("");
   const [activePreview, setActivePreview] = useState<"rental" | "usaha">("rental");
   const [loading, setLoading] = useState(false);
-  const [format, setFormat] = useState<FormatLaporan>(bacaFormatLaporan);
+  const [format, setFormat] = useState<FormatLaporan>(() => bacaFormatLaporan(pengurus));
   const [copiedRental, setCopiedRental] = useState(false);
   const [copiedUsaha, setCopiedUsaha] = useState(false);
 
@@ -158,6 +161,7 @@ export default function GeminiReportGenerator({
           </div>
         }
       >
+        {pengurus && (
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-subhead font-medium text-label">Format laporan rental</p>
@@ -174,8 +178,9 @@ export default function GeminiReportGenerator({
             ]}
           />
         </div>
+        )}
         {hasReport && (
-          <div className="mt-3 space-y-3">
+          <div className={pengurus ? "mt-3 space-y-3" : "space-y-3"}>
             {/* Dua tombol salin wajib */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <Button

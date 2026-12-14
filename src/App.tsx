@@ -749,6 +749,7 @@ export default function App() {
                 currentData={exportData}
                 stokData={appStokData.stokState}
                 masterCategories={appStokData.masterCategories}
+                pengurus={isSuperAdminOrOwner}
               />
             </Suspense>
                 </>}
