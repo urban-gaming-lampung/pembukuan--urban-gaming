@@ -512,6 +512,12 @@ const Pengaturan: React.FC<Props> = ({
       setLocalMasukGaji(Boolean(ongkirConfig.masukGaji));
     }
   }, [ongkirConfig]);
+  const ongkirTersimpan = { persen: typeof ongkirConfig?.pegawaiPersen === "number" ? ongkirConfig.pegawaiPersen : 70, masukGaji: Boolean(ongkirConfig?.masukGaji) };
+  const ongkirBerubah = localPegawaiPersen !== ongkirTersimpan.persen || localMasukGaji !== ongkirTersimpan.masukGaji;
+  const batalOngkir = () => {
+    setLocalPegawaiPersen(ongkirTersimpan.persen);
+    setLocalMasukGaji(ongkirTersimpan.masukGaji);
+  };
 
   useEffect(() => {
     if (absenConfig) {
@@ -1431,7 +1437,7 @@ const Pengaturan: React.FC<Props> = ({
       {tab === "ongkir" && (
         <>
           {isOwner && (
-            <IOSGroup title="Bagi hasil ongkir" footer="Ongkir antar dibagi antara pegawai pengantar dan owner. Pembayaran ongkir per pegawai ada di Pegawai › Gaji.">
+            <IOSGroup title="Bagi hasil ongkir" footer="Ongkir antar dibagi antara pegawai pengantar dan owner. Perubahan baru berlaku setelah menekan Simpan. Pembayaran ongkir per pegawai ada di Pegawai › Gaji.">
               <SettingSliderRow
                 title="Bagi hasil pegawai"
                 description={`Porsi ongkir untuk pegawai (Owner: ${100 - localPegawaiPersen}%)`}
@@ -1443,16 +1449,14 @@ const Pengaturan: React.FC<Props> = ({
                 step={5}
                 value={localPegawaiPersen}
                 onChange={setLocalPegawaiPersen}
-                onCommit={(val) => runOrAlert(() => setOngkirConfig && setOngkirConfig({ pegawaiPersen: val, masukGaji: localMasukGaji }))}
+                onCommit={() => {}}
               />
               <SettingRow>
                 <button
                   type="button"
                   className="space-y-0.5 flex-1 min-w-0 text-left select-none"
                   onClick={() => {
-                    const nextVal = !localMasukGaji;
-                    setLocalMasukGaji(nextVal);
-                    runOrAlert(() => setOngkirConfig && setOngkirConfig({ pegawaiPersen: localPegawaiPersen, masukGaji: nextVal }));
+                    setLocalMasukGaji(!localMasukGaji);
                   }}
                 >
                   <div className="text-callout font-medium text-label">Masuk total gaji</div>
@@ -1460,14 +1464,29 @@ const Pengaturan: React.FC<Props> = ({
                 </button>
                 <Toggle
                   on={localMasukGaji}
-                  onChange={(nextVal) => {
-                    setLocalMasukGaji(nextVal);
-                    runOrAlert(() => setOngkirConfig && setOngkirConfig({ pegawaiPersen: localPegawaiPersen, masukGaji: nextVal }));
-                  }}
+                  onChange={setLocalMasukGaji}
                   label="Masuk total gaji"
                 />
               </SettingRow>
             </IOSGroup>
+          )}
+          {isOwner && (
+            <div className="mt-3 space-y-1 px-4 desk:flex desk:flex-row-reverse desk:gap-2 desk:space-y-0 desk:px-0">
+              <Button
+                variant="filled"
+                size="lg"
+                block
+                disabled={!ongkirBerubah}
+                onClick={() => runOrAlert(() => setOngkirConfig && setOngkirConfig({ pegawaiPersen: localPegawaiPersen, masukGaji: localMasukGaji }))}
+              >
+                Simpan
+              </Button>
+              {ongkirBerubah && (
+                <Button variant="plain" size="lg" block onClick={batalOngkir}>
+                  Batal
+                </Button>
+              )}
+            </div>
           )}
         </>
       )}
