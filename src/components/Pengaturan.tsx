@@ -41,6 +41,7 @@ import {
   Bell,
   MessageCircle,
   Clock,
+  Compass,
 } from "lucide-react";
 import { PengaturanShell, type ItemMenu } from "./PengaturanShell";
 import { useKeluar, useLapisanIos } from "../ui/presentations/lapisanIos";
@@ -140,7 +141,7 @@ interface Props {
   history?: any[];
 }
 
-type TabKey = "tampilan" | "notifikasi" | "whatsapp" | "ongkir" | "absensi" | "asisten" | "edit" | "backup" | "export" | "reset" | "info" | "profile" | "gaji" | "sop" | "keluar";
+type TabKey = "tur" | "tampilan" | "notifikasi" | "whatsapp" | "ongkir" | "absensi" | "asisten" | "edit" | "backup" | "export" | "reset" | "info" | "profile" | "gaji" | "sop" | "keluar";
 
 /** Aksi Backup & Restore / Reset yang wajib dikonfirmasi password akun. */
 type AksiAman = "backup" | "restore" | "restoreDrive" | "reset";
@@ -577,12 +578,16 @@ const Pengaturan: React.FC<Props> = ({
       export: { key: "export", label: "Export data", icon: <Upload size={15} />, color: "orange", kata: "csv laporan" },
       sop: { key: "sop", label: "Panduan", icon: <ClipboardList size={15} />, color: "teal", kata: "sop bantuan" },
       info: { key: "info", label: "Info", icon: <Info size={15} />, color: "indigo", kata: "versi tentang kontak" },
+      tur: {
+        key: "tur", label: "Tur fitur aplikasi", icon: <Compass size={15} />, color: "teal", kata: "tutorial panduan bantuan tour cara pakai",
+        aksi: () => { onClose(); setTimeout(() => window.dispatchEvent(new Event("urban:tur-mulai")), 450); },
+      },
       reset: { key: "reset", label: "Reset", icon: <Trash2 size={15} />, color: "red", kata: "hapus semua zona bahaya", bahaya: true },
       keluar: { key: "keluar", label: "Keluar", icon: <LogOut size={15} />, color: "red", kata: "logout", bahaya: true, aksi: () => setConfirmLogoutOpen(true) },
     };
     return isOwner
-      ? [[M.tampilan, M.notifikasi, M.whatsapp], [M.ongkir, M.absensi, M.edit, M.asisten], [M.backup, M.export], [M.sop, M.info], [M.reset, M.keluar]]
-      : [[M.tampilan, M.notifikasi, M.whatsapp], [M.gaji], [M.sop, M.info], [M.keluar]];
+      ? [[M.tampilan, M.notifikasi, M.whatsapp], [M.ongkir, M.absensi, M.edit, M.asisten], [M.backup, M.export], [M.tur, M.sop, M.info], [M.reset, M.keluar]]
+      : [[M.tampilan, M.notifikasi, M.whatsapp], [M.gaji], [M.tur, M.sop, M.info], [M.keluar]];
   }, [isOwner]);
   const judulTab = tab === "profile" ? "Akun" : grupMenu.flat().find((m) => m.key === tab)?.label || "Pengaturan";
 

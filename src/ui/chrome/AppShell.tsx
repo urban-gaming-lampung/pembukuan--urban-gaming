@@ -261,6 +261,7 @@ const MacShell: React.FC<{
                       return (
                         <button
                           key={item.key}
+                          data-tur={`nav-${item.key}`}
                           type="button"
                           onClick={() => onSelectKey(item.key)}
                           aria-current={active ? "page" : undefined}
@@ -477,6 +478,7 @@ export const AppShell: React.FC<{
                     return (
                       <button
                         key={item.key}
+                        data-tur={`nav-${item.key}`}
                         type="button"
                         onClick={() => pilih(item.key)}
                         aria-current={active ? "page" : undefined}
@@ -584,6 +586,7 @@ export const AppShell: React.FC<{
                 return (
                   <button
                     key={item.key}
+                    data-tur={`nav-${item.key}`}
                     type="button"
                     onClick={() => onSelectKey(item.key)}
                     aria-current={active ? "page" : undefined}

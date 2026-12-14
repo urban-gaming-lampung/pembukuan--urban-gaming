@@ -208,6 +208,7 @@ export default function Header({
       />
       {showSettings && onOpenSettings && (
         <IconButton
+          tur="pengaturan"
           onClick={onOpenSettings}
           icon={<Settings className="w-[18px] h-[18px] sm:w-[19px] sm:h-[19px]" />}
           title={mac ? `Pengaturan (${isAppleOs ? "⌘," : "Ctrl+,"})` : "Pengaturan"}
@@ -284,7 +285,7 @@ export default function Header({
   const gaya = useGayaHeader();
   const chipInfo = (
     <>
-                    <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-fill/85 border border-sep shrink-0">
+                    <div data-tur="tanggal" className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-fill/85 border border-sep shrink-0">
                       <Calendar className="w-3 h-3 text-label-3" />
                       <span className="text-caption font-semibold text-label-2 tabular-nums">{tanggal}</span>
                     </div>
@@ -382,7 +383,7 @@ export default function Header({
                 )}
                 <div className="flex shrink-0 items-center gap-1">
                   {utilityIcons(true, !isSuperAdminOrOwner)}
-                  {aksiPembukuan && aksiJudul}
+                  {aksiPembukuan && <div data-tur="aksi" className="contents">{aksiJudul}</div>}
                 </div>
               </div>
               <h1
@@ -440,7 +441,7 @@ export default function Header({
               <div className="flex items-center shrink-0">{utilityIcons(ringkas, !isSuperAdminOrOwner)}</div>
             </div>
 
-            {aksiPembukuan && renderActionButtons()}
+            {aksiPembukuan && <div data-tur="aksi" className="contents">{renderActionButtons()}</div>}
           </div>
           )}
 
@@ -469,7 +470,7 @@ export default function Header({
             {/* macOS: slot tengah toolbar untuk kontrol halaman (segmen, filter) */}
             {mac && <div id="mac-toolbar-tengah" className="flex min-w-0 flex-1 items-center justify-center gap-2" />}
             <div className="flex items-center gap-2 shrink-0">
-              {aksiPembukuan && renderActionButtons()}
+              {aksiPembukuan && <div data-tur="aksi" className="contents">{renderActionButtons()}</div>}
               {aksiPembukuan && <div className="w-px h-7 bg-sep mx-1" aria-hidden />}
               {utilityIcons(ringkas, false)}
             </div>
@@ -567,15 +568,18 @@ const IconButton = ({
   title,
   hasBadge,
   compact,
+  tur,
 }: {
   onClick: () => void;
   icon: React.ReactNode;
   title: string;
   hasBadge?: boolean;
   compact?: boolean;
+  tur?: string;
 }) => (
   <button
     type="button"
+    data-tur={tur}
     onClick={onClick}
     title={title}
     aria-label={title}

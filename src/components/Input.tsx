@@ -395,7 +395,7 @@ const Input: React.FC<InputProps> = ({
         </div>
 
         {/* --- SECTION 2: GRID TIME INPUTS (2 COLUMNS MOBILE + PC) --- */}
-        <div className="grid grid-cols-2 gap-1.5">
+        <div data-tur="absen" className="grid grid-cols-2 gap-1.5">
           {/* Absen Masuk */}
           <div className={`${tileBase} ${focusRing} overflow-hidden relative min-w-0`}>
             {onResetAbsenPagi && isOwner && absenPagi && (

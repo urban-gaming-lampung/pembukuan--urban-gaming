@@ -171,6 +171,7 @@ export default function TabPegawai({ history = [], isOwner = false }: { history?
         role: newRole,
         status: "aktif",
         createdAt: serverTimestamp(),
+        turBaru: true, // R14: tur fitur muncul otomatis sekali
         profileColor: "#0088FF",
         photoUrl: null
       });

@@ -22,6 +22,7 @@ import Reminder from "./components/Reminder";
 import PdfExporter from "./components/PdfExporter";
 import { sewaItemHint } from "./lib/priceLists";
 const Pengaturan = lazy(() => import("./components/Pengaturan"));
+const TurFitur = lazy(() => import("./components/TurFitur"));
 const EditRincian = lazy(() => import("./components/EditRincian"));
 const HalamanStok = lazy(() => import("./components/HalamanStok"));
 const PageOwner = lazy(() => import("./components/PageOwner"));
@@ -681,7 +682,7 @@ export default function App() {
               {rincianVisibility.harian !== false && <RincianHarian rows={rowsHarian} setRows={setRowsHarian} blank={blankHarian} hargaItems={hargaHarian} isMobileTable={isMobileTable} />}
               {rincianVisibility.jajanan !== false && <RincianJajanan rows={rowsJajanan} setRows={setRowsJajanan} blank={blankJajanan} hargaItems={hargaJajanan} isMobileTable={isMobileTable} />}
               {rincianVisibility.jasaAks !== false && <RincianJasaAksesoris rows={rowsJasaAks} setRows={setRowsJasaAks} blank={blankJasaAks} hargaItems={hargaJasaAks} isMobileTable={isMobileTable} barisNota={barisNotaJasa} notaBarang={notaBarangHari} salesNota={salesNotaHari} />}
-              {rincianVisibility.sewa !== false && <RincianSewa rows={rowsSewa} setRows={setRowsSewa} blank={blankSewaStable} hargaItems={hargaSewa} userEmail={user?.email} isMobileTable={isMobileTable} tanggal={tanggal} waTerakhir={waPenyewaTerakhir} />}
+              {rincianVisibility.sewa !== false && <div data-tur="rincian-sewa"><RincianSewa rows={rowsSewa} setRows={setRowsSewa} blank={blankSewaStable} hargaItems={hargaSewa} userEmail={user?.email} isMobileTable={isMobileTable} tanggal={tanggal} waTerakhir={waPenyewaTerakhir} /></div>}
                 </>}
                 keluar={
             <div className="space-y-5 sm:space-y-6">
@@ -774,6 +775,11 @@ export default function App() {
 
           <input ref={restoreInputRef} type="file" accept="application/json" className="hidden" onChange={(e) => onPickRestoreFile(e.target.files?.[0] ?? null)} />
           
+          {user?.email && (
+            <Suspense fallback={null}>
+              <TurFitur email={user.email} pengurus={isSuperAdminOrOwner} pindahTab={pilihTab} />
+            </Suspense>
+          )}
           {settingsMounted && (
             <Suspense fallback={null}>
               <Pengaturan
