@@ -5,6 +5,7 @@
  * HEN, servis). Penjualan barang (unit, stik, aksesoris) tidak ikut — uangnya langsung ke
  * owner, dan modal / laba tidak dibagikan ke karyawan.
  */
+import { useSyncExternalStore } from "react";
 import type { HistoryItem } from "./types";
 import { formatK, rupiah, tanggalAngka, toInt } from "./format";
 import { dariYmd } from "./dateLocal";
@@ -228,27 +229,28 @@ export function buatLaporanHariIni(history: HistoryItem[], tanggal: string, data
 }
 
 /**
- * Format laporan rental (per perangkat): bulanan = rekap s.d. hari ini, harian = hari itu saja.
- * Pilihan format eksklusif owner / super admin; akun admin selalu memakai format bulanan.
+ * Format laporan rental untuk SEMUA akun (Firestore `data/settings.formatLaporan`), diatur owner / super admin
+ * di Pengaturan › Format laporan. bulanan = rekap s.d. hari ini, harian = hari itu saja.
  */
 export type FormatLaporan = "bulanan" | "harian";
-const KUNCI_FORMAT = "urban.formatLaporan";
-export function bacaFormatLaporan(pengurus = false): FormatLaporan {
-  if (!pengurus) return "bulanan";
-  try {
-    return localStorage.getItem(KUNCI_FORMAT) === "harian" ? "harian" : "bulanan";
-  } catch {
-    return "bulanan";
-  }
+let formatGlobal: FormatLaporan = "bulanan";
+const pendengar = new Set<() => void>();
+/** Dipanggil dari snapshot `data/settings` (useAppController). */
+export function setFormatLaporanGlobal(v: unknown) {
+  const f: FormatLaporan = v === "harian" ? "harian" : "bulanan";
+  if (f === formatGlobal) return;
+  formatGlobal = f;
+  pendengar.forEach((fn) => fn());
 }
-export function simpanFormatLaporan(f: FormatLaporan) {
-  try {
-    localStorage.setItem(KUNCI_FORMAT, f);
-  } catch {
-    /* abaikan */
-  }
-}
-export const buatLaporanRental = (history: HistoryItem[], tanggal: string, dataForm?: any, format: FormatLaporan = "bulanan") =>
+export const formatLaporanGlobal = () => formatGlobal;
+export const useFormatLaporan = (): FormatLaporan =>
+  useSyncExternalStore((cb) => {
+    pendengar.add(cb);
+    return () => {
+      pendengar.delete(cb);
+    };
+  }, formatLaporanGlobal);
+export const buatLaporanRental = (history: HistoryItem[], tanggal: string, dataForm?: any, format: FormatLaporan = formatGlobal) =>
   format === "harian" ? buatLaporanHariIni(history, tanggal, dataForm) : buatLaporanHarian(history, tanggal, dataForm);
 
 /** Versi untuk PDF (font standar hanya ASCII): emoji status diganti teks. */

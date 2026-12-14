@@ -9,6 +9,8 @@ import { createPortal } from "react-dom";
 import { collection, addDoc, deleteDoc, onSnapshot, query, doc, updateDoc, where } from "firebase/firestore";
 const PengaturanGajiChart = lazy(() => import("./PengaturanGajiChart"));
 import { db } from "../lib/firebase";
+import { useFormatLaporan, type FormatLaporan } from "../lib/laporan";
+import { notify } from "../ui";
 import {
   Settings,
   Bot,
@@ -141,7 +143,7 @@ interface Props {
   history?: any[];
 }
 
-type TabKey = "tur" | "tampilan" | "notifikasi" | "whatsapp" | "ongkir" | "absensi" | "asisten" | "edit" | "backup" | "export" | "reset" | "info" | "profile" | "gaji" | "sop" | "keluar";
+type TabKey = "laporan" | "tur" | "tampilan" | "notifikasi" | "whatsapp" | "ongkir" | "absensi" | "asisten" | "edit" | "backup" | "export" | "reset" | "info" | "profile" | "gaji" | "sop" | "keluar";
 
 /** Aksi Backup & Restore / Reset yang wajib dikonfirmasi password akun. */
 type AksiAman = "backup" | "restore" | "restoreDrive" | "reset";
@@ -570,6 +572,7 @@ const Pengaturan: React.FC<Props> = ({
       notifikasi: { key: "notifikasi", label: "Notifikasi", icon: <Bell size={15} />, color: "red", kata: "pemberitahuan push" },
       whatsapp: { key: "whatsapp", label: "WhatsApp", icon: <MessageCircle size={15} />, color: "green", kata: "wa aplikasi bisnis" },
       ongkir: { key: "ongkir", label: "Ongkir pengantar", icon: <Truck size={15} />, color: "orange", kata: "bagi hasil persen pegawai antar" },
+      laporan: { key: "laporan", label: "Format laporan", icon: <FileText size={15} />, color: "indigo", kata: "laporan harian bulanan tutup buku wa" },
       absensi: { key: "absensi", label: "Absensi & denda", icon: <Clock size={15} />, color: "purple", kata: "cutoff telat toleransi potongan gaji bolos" },
       edit: { key: "edit", label: "Edit rincian", icon: <FileText size={15} />, color: "blue", kata: "harga item kategori tabel tampilkan" },
       asisten: { key: "asisten", label: "Asisten", icon: <Bot size={15} />, color: "cyan", kata: "pengingat bulanan" },
@@ -586,7 +589,7 @@ const Pengaturan: React.FC<Props> = ({
       keluar: { key: "keluar", label: "Keluar", icon: <LogOut size={15} />, color: "red", kata: "logout", bahaya: true, aksi: () => setConfirmLogoutOpen(true) },
     };
     return isOwner
-      ? [[M.tampilan, M.notifikasi, M.whatsapp], [M.ongkir, M.absensi, M.edit, M.asisten], [M.backup, M.export], [M.tur, M.sop, M.info], [M.reset, M.keluar]]
+      ? [[M.tampilan, M.notifikasi, M.whatsapp], [M.ongkir, M.absensi, M.laporan, M.edit, M.asisten], [M.backup, M.export], [M.tur, M.sop, M.info], [M.reset, M.keluar]]
       : [[M.tampilan, M.notifikasi, M.whatsapp], [M.gaji], [M.tur, M.sop, M.info], [M.keluar]];
   }, [isOwner]);
   const judulTab = tab === "profile" ? "Akun" : grupMenu.flat().find((m) => m.key === tab)?.label || "Pengaturan";
@@ -1496,6 +1499,8 @@ const Pengaturan: React.FC<Props> = ({
         </>
       )}
 
+      {tab === "laporan" && isOwner && <PengaturanFormatLaporan />}
+
       {tab === "absensi" && (
         <>
           {isOwner && (
@@ -2256,6 +2261,51 @@ const Pengaturan: React.FC<Props> = ({
   );
 };
 
+/** Format laporan rental untuk semua akun (owner / super admin), dengan tombol Simpan. */
+const PengaturanFormatLaporan: React.FC = () => {
+  const tersimpan = useFormatLaporan();
+  const [pilih, setPilih] = useState<FormatLaporan>(tersimpan);
+  const [sibuk, setSibuk] = useState(false);
+  useEffect(() => setPilih(tersimpan), [tersimpan]);
+  const berubah = pilih !== tersimpan;
+  const simpan = async () => {
+    setSibuk(true);
+    try {
+      await updateDoc(doc(db, "data", "settings"), { formatLaporan: pilih });
+      notify("Format laporan disimpan untuk semua akun.", "positive");
+    } catch (e: any) {
+      notify(e?.message || "Gagal menyimpan format laporan.", "negative");
+    } finally {
+      setSibuk(false);
+    }
+  };
+  return (
+    <>
+      <IOSGroup title="Format laporan rental" footer="Berlaku untuk semua akun saat membuat laporan tutup buku dan menyalin Laporan Rental. Perubahan berlaku setelah menekan Simpan.">
+        <PickerRow<FormatLaporan>
+          title="Format"
+          value={pilih}
+          onChange={setPilih}
+          options={[
+            { key: "harian", label: "Harian", desc: "Hari itu saja: target harian, setoran & pengeluaran hari itu" },
+            { key: "bulanan", label: "Bulanan", desc: "Rekap bulan berjalan per minggu s.d. hari ini" },
+          ]}
+        />
+      </IOSGroup>
+      <div className="mt-3 space-y-1 px-4 desk:flex desk:flex-row-reverse desk:gap-2 desk:space-y-0 desk:px-0">
+        <Button variant="filled" size="lg" block disabled={!berubah} loading={sibuk} onClick={simpan}>
+          Simpan
+        </Button>
+        {berubah && (
+          <Button variant="plain" size="lg" block onClick={() => setPilih(tersimpan)}>
+            Batal
+          </Button>
+        )}
+      </div>
+    </>
+  );
+};
+
 /** Aplikasi WhatsApp yang dibuka tombol WA (pengingat sewa, booking, nota) — disimpan per HP. */
 const PengaturanNotifikasi: React.FC<{ superAdmin: boolean; email?: string | null }> = ({ superAdmin, email }) => {
   const n = useNotifikasiHp();
@@ -2282,7 +2332,7 @@ const PengaturanNotifikasi: React.FC<{ superAdmin: boolean; email?: string | nul
           {superAdmin && n.status === "aktif" ? (
             <Button size="sm" variant="gray" disabled={n.sibuk} onClick={n.matikan}>Matikan</Button>
           ) : n.status !== "aktif" && !(dimatikan && !superAdmin) ? (
-            <Button size="sm" variant="filled" disabled={n.sibuk || n.status === "tidak-didukung" || n.status === "ditolak"} onClick={n.aktifkan}>Aktifkan</Button>
+            <Button size="sm" variant={n.status === "tidak-didukung" ? "gray" : "filled"} disabled={n.sibuk || n.status === "ditolak" || (n.status === "tidak-didukung" && n.iphone)} onClick={n.status === "tidak-didukung" ? n.cobaLagi : n.aktifkan}>{n.status === "tidak-didukung" ? "Coba lagi" : "Aktifkan"}</Button>
           ) : null}
         </SettingRow>
       </IOSGroup>

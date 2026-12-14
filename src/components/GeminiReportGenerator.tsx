@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Check, CheckCircle2, Copy, Package, RotateCcw, Sparkles } from "lucide-react";
 import type { MasterStokCategories, StokData } from "../hooks/useStokData";
 import { dariYmd } from "../lib/dateLocal";
-import { bacaFormatLaporan, buatLaporanRental, simpanFormatLaporan, type FormatLaporan } from "../lib/laporan";
+import { buatLaporanRental, useFormatLaporan } from "../lib/laporan";
 import { buildStokReport } from "../lib/stokReport";
 import { HistoryItem } from "../lib/types";
 import { Button, Card, Pill, SubTabs, notify } from "../ui";
@@ -52,7 +52,7 @@ export default function GeminiReportGenerator({
   const [usahaReport, setUsahaReport] = useState("");
   const [activePreview, setActivePreview] = useState<"rental" | "usaha">("rental");
   const [loading, setLoading] = useState(false);
-  const [format, setFormat] = useState<FormatLaporan>(() => bacaFormatLaporan(pengurus));
+  const format = useFormatLaporan();
   const [copiedRental, setCopiedRental] = useState(false);
   const [copiedUsaha, setCopiedUsaha] = useState(false);
 
@@ -76,16 +76,6 @@ export default function GeminiReportGenerator({
       setActivePreview("rental");
       setLoading(false);
     }, 350);
-  };
-
-  const gantiFormat = (f: FormatLaporan) => {
-    setFormat(f);
-    simpanFormatLaporan(f);
-    if (rentalReport) {
-      setRentalReport(buatLaporanRental(history, currentDate, currentData, f));
-      setCopiedRental(false);
-      setActivePreview("rental");
-    }
   };
 
   const resetLaporan = () => {
@@ -161,26 +151,13 @@ export default function GeminiReportGenerator({
           </div>
         }
       >
-        {pengurus && (
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-subhead font-medium text-label">Format laporan rental</p>
-            <p className="text-caption text-label-2">{format === "harian" ? "Hari ini saja: target harian, setoran & pengeluaran hari ini" : "Rekap bulan berjalan per minggu s.d. hari ini"}</p>
-          </div>
-          <SubTabs<FormatLaporan>
-            size="sm"
-            ariaLabel="Format laporan rental"
-            value={format}
-            onChange={gantiFormat}
-            options={[
-              { key: "harian", label: "Harian" },
-              { key: "bulanan", label: "Bulanan" },
-            ]}
-          />
-        </div>
+        {pengurus && !hasReport && (
+          <p className="text-caption text-label-2">
+            Format laporan rental: <b className="font-semibold text-label">{format === "harian" ? "Harian" : "Bulanan"}</b> · ubah di Pengaturan › Format laporan.
+          </p>
         )}
         {hasReport && (
-          <div className={pengurus ? "mt-3 space-y-3" : "space-y-3"}>
+          <div className="space-y-3">
             {/* Dua tombol salin wajib */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <Button

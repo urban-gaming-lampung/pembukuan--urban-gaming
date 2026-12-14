@@ -1,4 +1,5 @@
 import { tambahDendaAbsen } from "../lib/dendaAbsen";
+import { setFormatLaporanGlobal } from "../lib/laporan";
 import { bacaBetaDesktop, punyaBetaDesktopLokal, setBetaDesktop, usePlatform } from "../ui/foundations/platform";
 import { bacaGayaHeader, punyaGayaHeaderLokal, setGayaHeader } from "../ui/foundations/gayaHeader";
 import { EVENT_INTERVIEW_MODE, EVENT_MAC_LAYOUT, EVENT_PREF_CHANGE, type UserPrefsPatch } from "../lib/userPrefs";
@@ -2175,6 +2176,7 @@ export default function useAppController() {
            if (Array.isArray(pl.hargaJasaAks)) setHargaJasaAks(pl.hargaJasaAks);
            if (Array.isArray(pl.hargaSewa)) setHargaSewa(pl.hargaSewa);
         }
+        setFormatLaporanGlobal(data.formatLaporan);
         if (data.ongkirConfig) {
            setOngkirConfig({
              pegawaiPersen: typeof data.ongkirConfig.pegawaiPersen === "number" ? data.ongkirConfig.pegawaiPersen : 70,

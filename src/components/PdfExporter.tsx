@@ -7,7 +7,7 @@ import type { MasterStokCategories, StokData } from "../hooks/useStokData";
 import { dariYmd } from "../lib/dateLocal";
 import { rupiah } from "../lib/format";
 import { totalPemasukanHarian } from "../lib/keuangan";
-import { bacaFormatLaporan, buatLaporanRental } from "../lib/laporan";
+import { buatLaporanRental } from "../lib/laporan";
 import { buildStokReport } from "../lib/stokReport";
 import { ambilDataAnalitikBulanan, type DataAnalitikBulananRaw } from "../lib/analitikBulanan";
 import type { PdfExportData } from "../lib/pdfReportBuilder";
@@ -238,7 +238,7 @@ const PdfExporter = forwardRef<PdfExporterHandle, Props>(function PdfExporter(
   }, [closeReadySheet, triggerDownload]);
 
   const copyRentalReport = useCallback(async () => {
-    const text = buatLaporanRental(data.history, data.tanggal, data, bacaFormatLaporan(Boolean(isSuperAdminOrOwner)));
+    const text = buatLaporanRental(data.history, data.tanggal, data);
     const ok = await salinTeks(text);
     if (!ok) {
       notify("Gagal menyalin Laporan Rental.", "warning");

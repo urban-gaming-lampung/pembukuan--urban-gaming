@@ -3,20 +3,38 @@ import { BellRing } from "lucide-react";
 import { collection, doc, onSnapshot, setDoc } from "firebase/firestore";
 import { Button, ListGroup, ListRow, Sheet, Toggle, notify } from "../../ui";
 import { auth, db } from "../../lib/firebase";
-import { aktifkanPush, matikanPush, perluPasangIphone, statusPush, type StatusPush } from "../../lib/pushNotif";
+import { aktifkanPush, cekDukunganPush, hapusTandaTidakDidukung, matikanPush, perluPasangIphone, statusPush, tandaiTidakDidukung, type StatusPush } from "../../lib/pushNotif";
 
 const pesanStatus = (s: StatusPush) =>
   s === "aktif" ? "Aktif di HP ini"
   : s === "ditolak" ? "Diblokir di pengaturan browser"
-  : s === "tidak-didukung" ? (perluPasangIphone() ? "Pasang ke Layar Utama dulu" : "Browser ini belum mendukung")
+  : s === "tidak-didukung" ? (perluPasangIphone() ? "Pasang ke Layar Utama dulu" : "HP ini belum mendukung · tidak diwajibkan")
   : "Belum aktif";
 
 const LANGKAH_DIBLOKIR = "Ketuk ikon gembok/⋮ di samping alamat situs → Setelan situs → Notifikasi → Izinkan, lalu muat ulang.";
 const LANGKAH_IPHONE = "Ketuk Bagikan → Tambahkan ke Layar Utama, lalu buka URBAN dari ikon itu.";
+const PESAN_TIDAK_DIDUKUNG = "HP ini belum bisa menerima notifikasi, jadi notifikasi tidak diwajibkan di HP ini. Pengingat sewa tetap tampil di Monitoring.";
 
 export function useNotifikasiHp() {
   const [status, setStatus] = useState<StatusPush>(() => statusPush());
   const [sibuk, setSibuk] = useState(false);
+  // Cek penuh (Firebase Messaging) sebelum mewajibkan: HP yang tidak mendukung tidak dikunci lembar wajib
+  const [dicek, setDicek] = useState(() => statusPush() !== "mati");
+  useEffect(() => {
+    if (statusPush() !== "mati") return setDicek(true);
+    let batal = false;
+    cekDukunganPush().then((ok) => {
+      if (batal) return;
+      if (!ok) {
+        tandaiTidakDidukung(auth.currentUser?.email);
+        setStatus("tidak-didukung");
+      }
+      setDicek(true);
+    });
+    return () => {
+      batal = true;
+    };
+  }, []);
   // Izin bisa diubah dari pengaturan browser: cek ulang saat aplikasi kembali dibuka
   useEffect(() => {
     const cek = () => { if (document.visibilityState === "visible") setStatus(statusPush()); };
@@ -31,7 +49,7 @@ export function useNotifikasiHp() {
       setStatus(s);
       if (s === "aktif") notify("Notifikasi HP aktif.", "positive");
       else if (s === "ditolak") notify(LANGKAH_DIBLOKIR, "warning");
-      else if (s === "tidak-didukung") notify(perluPasangIphone() ? LANGKAH_IPHONE : "Browser ini belum mendukung notifikasi.", "warning");
+      else if (s === "tidak-didukung") notify(perluPasangIphone() ? LANGKAH_IPHONE : PESAN_TIDAK_DIDUKUNG, perluPasangIphone() ? "warning" : "info");
     } catch (e: any) {
       notify(e?.message || "Gagal mengaktifkan notifikasi.", "negative");
     } finally { setSibuk(false); }
@@ -40,7 +58,11 @@ export function useNotifikasiHp() {
     setSibuk(true);
     try { await matikanPush(email); setStatus(statusPush()); notify("Notifikasi HP dimatikan."); } finally { setSibuk(false); }
   };
-  return { status, sibuk, aktifkan, matikan, label: pesanStatus(status) };
+  const cobaLagi = async () => {
+    hapusTandaTidakDidukung();
+    await aktifkan();
+  };
+  return { status, sibuk, aktifkan, matikan, cobaLagi, dicek, iphone: perluPasangIphone(), label: pesanStatus(status) };
 }
 
 /**
@@ -50,7 +72,7 @@ export function useNotifikasiHp() {
  */
 export const NotifikasiWajib: React.FC<{ wajib: boolean }> = ({ wajib }) => {
   const n = useNotifikasiHp();
-  if (!wajib || n.status === "aktif") return null;
+  if (!wajib || n.status === "aktif" || !n.dicek) return null;
   if (n.status === "mati") {
     return (
       <Sheet
@@ -127,7 +149,7 @@ export const KelolaNotifikasiPegawai: React.FC = () => {
           <ListRow
             key={u.email}
             title={u.email.split("@")[0]}
-            subtitle={`${String(u.role || "admin")} · ${!nyala ? "Dimatikan" : hp ? `${hp} HP aktif` : "Belum ada HP aktif"}`}
+            subtitle={`${String(u.role || "admin")} · ${!nyala ? "Dimatikan" : hp ? `${hp} HP aktif` : u.pushTidakDidukung ? "HP tidak mendukung notifikasi" : "Belum ada HP aktif"}`}
             value={<Toggle on={nyala} onChange={(v) => ubah(u.email, v)} label={`Notifikasi ${u.email}`} />}
             chevron={false}
           />
