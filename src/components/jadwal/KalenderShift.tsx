@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeftRight, ChevronDown, ChevronLeft, ChevronRight, Motorbike, Repeat, Store } from "lucide-react";
 import { AKSEN_TILE, Button, IconButton, ListGroup, Notice, Pill, PopUpButton, Sheet, SubTabs, cx, kartu, konfirmasi, notify, tile } from "../../ui";
 import { dariYmd, tanggalHariKerja, toLocalYmd } from "../../lib/dateLocal";
@@ -182,7 +182,7 @@ const SelHari: React.FC<{
         disabled={redup}
         onClick={onClick}
         aria-label={`${fmtPanjang(h)}: ${INFO_SHIFT[satu.shift].label}${peran?.[satu.email] && peran[satu.email] !== "LIBUR" ? `, ${LABEL_PERAN[peran[satu.email]]}` : ""}`}
-        className={cx("relative flex min-h-[48px] flex-col justify-between gap-1 rounded-control p-1 text-left transition-colors disabled:pointer-events-none", aksen.bg, redup && "opacity-30")}
+        className={cx("relative flex min-h-[62px] flex-col justify-between gap-1 rounded-control p-1 pb-1.5 text-left transition-colors disabled:pointer-events-none", aksen.bg, redup && "opacity-30")}
       >
         <span className="flex items-start justify-between gap-0.5">
           {angka}
@@ -201,7 +201,7 @@ const SelHari: React.FC<{
       onClick={onClick}
       aria-label={`${fmtPanjang(h)}${baris ? ": " + baris.map((b) => `${b.nama} ${INFO_SHIFT[b.shift].label}`).join(", ") : ""}`}
       className={cx(
-        "relative flex min-h-[46px] flex-col items-center justify-center gap-1 rounded-control py-1 transition-colors hover:bg-fill/60 active:bg-fill disabled:pointer-events-none",
+        "relative flex min-h-[58px] flex-col items-center justify-center gap-1.5 rounded-control py-1 transition-colors hover:bg-fill/60 active:bg-fill disabled:pointer-events-none",
         redup && "opacity-30"
       )}
     >
@@ -232,6 +232,9 @@ export default function KalenderShift({ config, tukar, email, pengurus }: { conf
   const [fokus, setFokus] = useState(() => tanggalHariKerja());
   const [tampil, setTampil] = useState(bacaTampilan);
   const [buka, setBuka] = useState<string | null>(null);
+  const [arah, setArah] = useState<"kanan" | "kiri" | null>(null);
+  const sentuh = useRef<{ x: number; y: number; t: number } | null>(null);
+  const abaikanKlik = useRef(false);
   const saya = email.toLowerCase().trim();
   useEffect(() => setFokus(hariIni), [hariIni]);
   useEffect(() => simpanTampilan(tampil), [tampil]);
@@ -278,7 +281,32 @@ export default function KalenderShift({ config, tukar, email, pengurus }: { conf
     );
   }
 
-  const geser = (n: number) => setFokus(bulan ? geserBulan(fokus, n) : tambahHari(fokus, 7 * n));
+  const geser = (n: number) => {
+    setArah(n > 0 ? "kanan" : "kiri");
+    setFokus(bulan ? geserBulan(fokus, n) : tambahHari(fokus, 7 * n));
+  };
+  const keHariIni = () => {
+    setArah(hariIni > fokus ? "kanan" : "kiri");
+    setFokus(hariIni);
+  };
+  // Geser kiri/kanan di kalender = bulan / minggu berikutnya / sebelumnya
+  const mulaiSentuh = (e: React.TouchEvent) => {
+    const t = e.touches[0];
+    sentuh.current = { x: t.clientX, y: t.clientY, t: Date.now() };
+  };
+  const akhirSentuh = (e: React.TouchEvent) => {
+    const s = sentuh.current;
+    sentuh.current = null;
+    if (!s) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - s.x;
+    const dy = t.clientY - s.y;
+    if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.4 && Date.now() - s.t < 800) {
+      abaikanKlik.current = true;
+      window.setTimeout(() => (abaikanKlik.current = false), 400);
+      geser(dx < 0 ? 1 : -1);
+    }
+  };
   const ciut = tampil.ciut;
 
   return (
@@ -303,7 +331,10 @@ export default function KalenderShift({ config, tukar, email, pengurus }: { conf
           ariaLabel="Tampilan kalender"
           className="ml-auto w-[156px]"
           value={tampil.mode}
-          onChange={(m) => setTampil((t) => ({ ...t, mode: m }))}
+          onChange={(m) => {
+            setArah(null);
+            setTampil((t) => ({ ...t, mode: m }));
+          }}
           options={[
             { key: "minggu", label: "Minggu" },
             { key: "bulan", label: "Bulan" },
@@ -337,7 +368,7 @@ export default function KalenderShift({ config, tukar, email, pengurus }: { conf
           <ChevronRight />
         </IconButton>
         {!memuatHariIni && (
-          <button type="button" onClick={() => setFokus(hariIni)} className="hit-44 shrink-0 rounded-full px-1.5 text-footnote font-semibold text-tint">
+          <button type="button" onClick={keHariIni} className="hit-44 shrink-0 rounded-full px-1.5 text-footnote font-semibold text-tint">
             Hari ini
           </button>
         )}
@@ -350,13 +381,22 @@ export default function KalenderShift({ config, tukar, email, pengurus }: { conf
         />
       </div>
 
-      {/* Kalender */}
-      <div className="mt-1.5 grid grid-cols-7 gap-1">
+      {/* Kalender (geser kiri/kanan untuk pindah bulan / minggu) */}
+      <div className="mt-1.5 grid grid-cols-7 gap-x-1">
         {HARI.map((h, i) => (
-          <div key={h} className={cx("pb-0.5 text-center text-caption2", i >= 5 ? "text-label-2" : "text-label-3")}>
+          <div key={h} className={cx("pb-1 text-center text-caption2", i >= 5 ? "text-label-2" : "text-label-3")}>
             {h}
           </div>
         ))}
+      </div>
+      <div
+        key={`${tampil.mode}-${dari}`}
+        data-no-swipe-back
+        onTouchStart={mulaiSentuh}
+        onTouchEnd={akhirSentuh}
+        style={{ touchAction: "pan-y" }}
+        className={cx("grid grid-cols-7 gap-x-1 gap-y-1.5", arah === "kanan" && "kalender-dari-kanan", arah === "kiri" && "kalender-dari-kiri")}
+      >
         {sel.map((h, i) => (
           <SelHari
             key={h}
@@ -368,7 +408,7 @@ export default function KalenderShift({ config, tukar, email, pengurus }: { conf
             ini={h === hariIni}
             redup={bulan && (h < awalBulan || h > sampai)}
             menunggu={adaMenunggu(h)}
-            onClick={() => setBuka(h)}
+            onClick={() => !abaikanKlik.current && setBuka(h)}
           />
         ))}
       </div>
