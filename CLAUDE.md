@@ -19,6 +19,8 @@ Aplikasi pembukuan rental PS & usaha jualan URBAN Gaming (Vite + React + TypeScr
 - Tanggal & hari kerja (ganti hari pukul 06.00): `src/lib/dateLocal.ts`.
 - Uang rental / usaha, periode filter: `src/lib/keuangan.ts`. Target harian: `src/lib/laporan.ts`.
 - Stok & penjualan POS: `src/lib/stokJualan.ts`, `src/lib/posSales.ts`, `src/lib/barangJualan.ts`.
+- Rekap absen satu hari (masuk/pulang per pegawai, absen paling pagi & paling malam, foto bukti): `src/lib/absenHari.ts` (`rekapAbsenHari`) — dipakai sinkron Absen/Ruko di Pembukuan & panel "Masuk hari ini" owner.
+- Jadwal kerja 3 orang (beta), peran jaga/antar, tukar shift/libur: `src/lib/jadwalShift.ts`.
 - Tukar tambah: `src/lib/tukarTambah.ts`. Uang yang berpindah di nota = `bayarNota(s)` (= `total` − `nilaiTukar`, bisa minus = URBAN bayar ke pembeli); `total` tetap omzet; nilai tukar dihitung sebagai belanja stok pada tanggal nota (bukan `owner_expenses`).
 
 ## Performa & Modern Web Guidance (v4.6.6–v4.6.7)
