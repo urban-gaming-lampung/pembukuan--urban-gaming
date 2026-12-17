@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { ArrowLeftRight, ChevronLeft, ChevronRight, Repeat } from "lucide-react";
+import { ArrowLeftRight, ChevronLeft, ChevronRight, Motorbike, Repeat, Store } from "lucide-react";
 import { AKSEN_TILE, Button, IconButton, ListGroup, Notice, Pill, PopUpButton, Sheet, SubTabs, cx, kartu, konfirmasi, notify, tile } from "../../ui";
 import { dariYmd, tanggalHariKerja, toLocalYmd } from "../../lib/dateLocal";
 import {
@@ -27,6 +27,7 @@ import {
   type ConfigJadwal,
   type JenisTukar,
   type KodeShift,
+  type Peran,
   type TukarShift,
 } from "../../lib/jadwalShift";
 import { ajukanTukar, balikPeran, jawabTukar } from "../../hooks/useJadwalShift";
@@ -95,6 +96,13 @@ function useHariIni() {
   return h;
 }
 
+/** Ikon peran: toko = jaga toko, motor = kurir antar/jemput. */
+const IkonPeran: React.FC<{ peran?: Peran; className?: string }> = ({ peran, className }) => {
+  if (!peran || peran === "LIBUR") return null;
+  const Ikon = peran === "JAGA" ? Store : Motorbike;
+  return <Ikon className={cx("inline shrink-0", className)} aria-label={LABEL_PERAN[peran]} role="img" />;
+};
+
 const LabelShift: React.FC<{ shift: KodeShift; className?: string }> = ({ shift, className }) => (
   <span className={cx("font-semibold", AKSEN_TILE[INFO_SHIFT[shift].warna].iconText, className)}>{INFO_SHIFT[shift].label}</span>
 );
@@ -130,11 +138,13 @@ const SelHari: React.FC<{
   baris: BarisJadwal[] | null;
   orang: string;
   inisial: Record<string, string>;
+  /** Peran tiap orang di tanggal ini */
+  peran: Record<string, Peran> | null;
   ini: boolean;
   redup: boolean;
   menunggu: boolean;
   onClick: () => void;
-}> = ({ h, baris, orang, inisial, ini, redup, menunggu, onClick }) => {
+}> = ({ h, baris, orang, inisial, peran, ini, redup, menunggu, onClick }) => {
   const satu = orang !== "semua" ? baris?.find((b) => b.email === orang) : undefined;
   const aksen = satu ? AKSEN_TILE[INFO_SHIFT[satu.shift].warna] : null;
   return (
@@ -154,7 +164,10 @@ const SelHari: React.FC<{
       </span>
       {baris &&
         (satu ? (
-          <span className={cx("text-caption2 font-semibold leading-none", aksen?.iconText)}>{INFO_SHIFT[satu.shift].label}</span>
+          <span className={cx("flex items-center gap-0.5 text-caption2 font-semibold leading-none", aksen?.iconText)}>
+            {INFO_SHIFT[satu.shift].label}
+            <IkonPeran peran={peran?.[satu.email]} className="h-2.5 w-2.5" />
+          </span>
         ) : (
           <span className="flex gap-px" aria-hidden>
             {baris.map((b) => (
@@ -206,6 +219,7 @@ export default function KalenderShift({ config, tukar, email, pengurus }: { conf
   const memuatHariIni = hariIni >= dari && hariIni <= sampai;
 
   const barisSel = useMemo(() => sel.map((h) => (siap ? jadwalHari(config, h, tukar) : null)), [sel, config, tukar, siap]);
+  const peranSel = useMemo(() => barisSel.map((b, i) => (b ? peranHari(b, peranDibalikDi(config, sel[i])) : null)), [barisSel, sel, config]);
   const barisHariIni = useMemo(() => (siap ? jadwalHari(config, hariIni, tukar) : null), [config, tukar, hariIni, siap]);
   const peranIni = useMemo(() => (barisHariIni ? peranHari(barisHariIni, peranDibalikDi(config, hariIni)) : {}), [barisHariIni, config, hariIni]);
   const menunggu = useMemo(
@@ -288,6 +302,7 @@ export default function KalenderShift({ config, tukar, email, pengurus }: { conf
             baris={barisSel[i]}
             orang={orang}
             inisial={inisial}
+            peran={peranSel[i]}
             ini={h === hariIni}
             redup={bulan && (h < awalBulan || h > sampai)}
             menunggu={adaMenunggu(h)}
@@ -295,6 +310,18 @@ export default function KalenderShift({ config, tukar, email, pengurus }: { conf
           />
         ))}
       </div>
+
+      {/* Keterangan ikon peran (tampilan satu orang) */}
+      {orang !== "semua" && (
+        <div className="mt-1.5 flex items-center justify-center gap-3 text-caption2 text-label-2">
+          <span className="inline-flex items-center gap-1">
+            <Store className="h-3 w-3" aria-hidden /> Jaga toko
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <Motorbike className="h-3 w-3" aria-hidden /> Kurir antar/jemput
+          </span>
+        </div>
+      )}
 
       {/* Keterangan warna (tampilan semua orang) */}
       {orang === "semua" && (
@@ -321,9 +348,14 @@ export default function KalenderShift({ config, tukar, email, pengurus }: { conf
                 {b.nama}
                 {b.email === saya ? " · kamu" : ""}
               </div>
-              <div className="truncate text-footnote">
+              <div className="flex items-center gap-1 truncate text-footnote">
                 <LabelShift shift={b.shift} />
-                {peranIni[b.email] !== "LIBUR" && <span className="text-label-2"> · {LABEL_PERAN_PENDEK[peranIni[b.email]]}</span>}
+                {peranIni[b.email] !== "LIBUR" && (
+                  <span className="inline-flex min-w-0 items-center gap-0.5 text-label-2">
+                    <IkonPeran peran={peranIni[b.email]} className="h-3 w-3" />
+                    <span className="truncate">{LABEL_PERAN_PENDEK[peranIni[b.email]]}</span>
+                  </span>
+                )}
               </div>
             </button>
           ))}
@@ -467,9 +499,12 @@ function DetailTanggal({
                         {b.nama}
                         {b.email === saya ? <span className="text-label-3"> · kamu</span> : null}
                       </div>
-                      <div className="truncate text-caption text-label-2">
-                        {b.shift === "LIBUR" ? "Libur" : `${LABEL_PERAN[p]} · ${INFO_SHIFT[b.shift].jam}`}
-                        {b.tukar ? ` · hasil tukar ${b.tukar.jenis === "SHIFT" ? "shift" : "libur"}` : ""}
+                      <div className="flex min-w-0 items-center gap-1 text-caption text-label-2">
+                        <IkonPeran peran={p} className="h-3.5 w-3.5" />
+                        <span className="truncate">
+                          {b.shift === "LIBUR" ? "Libur" : `${LABEL_PERAN[p]} · ${INFO_SHIFT[b.shift].jam}`}
+                          {b.tukar ? ` · hasil tukar ${b.tukar.jenis === "SHIFT" ? "shift" : "libur"}` : ""}
+                        </span>
                       </div>
                     </div>
                     <Pill color={INFO_SHIFT[b.shift].warna}>{INFO_SHIFT[b.shift].label}</Pill>
