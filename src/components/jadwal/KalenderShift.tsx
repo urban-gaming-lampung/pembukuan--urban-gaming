@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeftRight, ChevronDown, ChevronLeft, ChevronRight, Motorbike, Pencil, Repeat, Store } from "lucide-react";
-import { AKSEN_TILE, Button, IconButton, ListGroup, Notice, Pill, PopUpButton, Sheet, SubTabs, cx, kartu, konfirmasi, notify, tile } from "../../ui";
+import { AKSEN_TILE, Button, IconButton, ListGroup, Notice, Pill, PopUpButton, Sheet, cx, kartu, konfirmasi, notify, tile } from "../../ui";
 import { dariYmd, tanggalHariKerja, toLocalYmd } from "../../lib/dateLocal";
 import {
   INFO_SHIFT,
@@ -295,7 +295,7 @@ export default function KalenderShift({ config, tukar, email, pengurus }: { conf
           <span className="text-footnote font-semibold text-label">Jadwal kerja</span>
           {!config.rilis && <Pill tone="tint">Beta</Pill>}
         </div>
-        <p className="mt-1 text-caption text-label-2">Susunan 3 orang belum lengkap. Atur di Pengaturan › Absensi & denda › Format kerja.</p>
+        <p className="mt-1 text-caption text-label-2">Susunan 3 orang belum lengkap. Atur di Pengaturan › Jadwal kerja.</p>
       </section>
     );
   }
@@ -339,7 +339,7 @@ export default function KalenderShift({ config, tukar, email, pengurus }: { conf
 
   return (
     <section className={cx(kartu, "px-2.5 pt-2", ciut ? "pb-2" : "pb-2.5")} aria-label="Jadwal kerja" data-tur="jadwal-kerja">
-      {/* Baris 1: judul (ketuk = buka/tutup) + Minggu/Bulan */}
+      {/* Baris 1: judul (ketuk = buka/tutup) + label hari ini (tetap tampil saat diciutkan) */}
       <div className="flex min-h-[34px] items-center gap-1.5">
         <button
           type="button"
@@ -352,23 +352,26 @@ export default function KalenderShift({ config, tukar, email, pengurus }: { conf
           {!config.rilis && <Pill tone="tint">Beta</Pill>}
           <ChevronDown className={cx("h-4 w-4 shrink-0 text-label-3 transition-transform duration-200", ciut && "-rotate-90")} aria-hidden />
         </button>
-        {ciut && <span className="ml-auto pr-1.5 text-caption text-label-3">Hari ini</span>}
-        {!ciut && (
-        <SubTabs<ModeTampil>
-          size="sm"
-          ariaLabel="Tampilan kalender"
-          className="ml-auto w-[156px]"
-          value={tampil.mode}
-          onChange={(m) => {
-            setArah(null);
-            setTampil((t) => ({ ...t, mode: m }));
-          }}
-          options={[
-            { key: "minggu", label: "Minggu" },
-            { key: "bulan", label: "Bulan" },
-          ]}
-        />
-        )}
+        <div className="ml-auto flex min-w-0 items-center">
+          {sorotan ? (
+            <button
+              type="button"
+              onClick={() => (!ciut && !memuatHariIni ? keHariIni() : setBuka(hariIni))}
+              aria-label={`${sorotan.judul}: ${INFO_SHIFT[sorotan.b.shift].label}`}
+              className={cx("flex min-w-0 items-center gap-1.5 rounded-full py-1 pl-2.5 pr-2 transition-opacity active:opacity-70", AKSEN_TILE[INFO_SHIFT[sorotan.b.shift].warna].bg)}
+            >
+              <span className="min-w-0 truncate text-caption2 text-label-2">{sorotan.judul}</span>
+              <span className={cx("shrink-0 text-footnote font-bold", AKSEN_TILE[INFO_SHIFT[sorotan.b.shift].warna].iconText)}>{INFO_SHIFT[sorotan.b.shift].label}</span>
+              <IkonPeran peran={peranIni[sorotan.b.email]} />
+            </button>
+          ) : ciut ? (
+            <span className="pr-1.5 text-caption text-label-3">Hari ini</span>
+          ) : !memuatHariIni ? (
+            <button type="button" onClick={keHariIni} className="hit-44 shrink-0 rounded-full px-1.5 text-footnote font-semibold text-tint">
+              Hari ini
+            </button>
+          ) : null}
+        </div>
       </div>
 
       {/* Ringkas: jadwal hari ini satu baris */}
@@ -386,7 +389,7 @@ export default function KalenderShift({ config, tukar, email, pengurus }: { conf
 
       {!ciut && (
       <>
-      {/* Baris 2: navigasi periode + filter pegawai */}
+      {/* Baris 2: navigasi periode + Minggu/Bulan + filter pegawai */}
       <div className="mt-1 flex items-center gap-0.5">
         <IconButton size="sm" variant="plain" label={bulan ? "Bulan sebelumnya" : "Minggu sebelumnya"} onClick={() => geser(-1)}>
           <ChevronLeft />
@@ -395,26 +398,19 @@ export default function KalenderShift({ config, tukar, email, pengurus }: { conf
         <IconButton size="sm" variant="plain" label={bulan ? "Bulan berikutnya" : "Minggu berikutnya"} onClick={() => geser(1)}>
           <ChevronRight />
         </IconButton>
-        {!sorotan && !memuatHariIni && (
-          <button type="button" onClick={keHariIni} className="hit-44 shrink-0 rounded-full px-1.5 text-footnote font-semibold text-tint">
-            Hari ini
-          </button>
-        )}
-        <div className="ml-auto flex min-w-0 items-center gap-1.5">
-          {sorotan && (
-            <button
-              type="button"
-              onClick={() => (memuatHariIni ? setBuka(hariIni) : keHariIni())}
-              aria-label={`${sorotan.judul}: ${INFO_SHIFT[sorotan.b.shift].label}${memuatHariIni ? "" : ", ketuk untuk kembali ke hari ini"}`}
-              className={cx("flex min-w-0 flex-col items-start rounded-control px-2.5 py-1 text-left transition-opacity active:opacity-70", AKSEN_TILE[INFO_SHIFT[sorotan.b.shift].warna].bg)}
-            >
-              <span className="max-w-full truncate text-caption2 leading-tight text-label-2">{sorotan.judul}</span>
-              <span className={cx("flex items-center gap-1 text-subhead font-bold leading-tight", AKSEN_TILE[INFO_SHIFT[sorotan.b.shift].warna].iconText)}>
-                {INFO_SHIFT[sorotan.b.shift].label}
-                <IkonPeran peran={peranIni[sorotan.b.email]} />
-              </span>
-            </button>
-          )}
+        <div className="ml-auto flex min-w-0 items-center gap-1">
+          <PopUpButton<ModeTampil>
+            label="Tampilan kalender"
+            value={tampil.mode}
+            onChange={(m) => {
+              setArah(null);
+              setTampil((t) => ({ ...t, mode: m }));
+            }}
+            options={[
+              { key: "minggu", label: "Minggu" },
+              { key: "bulan", label: "Bulan" },
+            ]}
+          />
           <PopUpButton<string>
             label="Tampilkan pegawai"
             value={orang}
