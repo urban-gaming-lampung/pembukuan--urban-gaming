@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { addDoc, collection, doc, onSnapshot, query, setDoc, updateDoc, where } from "firebase/firestore";
+import { addDoc, arrayRemove, arrayUnion, collection, doc, onSnapshot, query, setDoc, updateDoc, where } from "firebase/firestore";
 import { db } from "../lib/firebase";
 import { tanggalHariKerja } from "../lib/dateLocal";
 import { CONFIG_KOSONG, namaDariEmail, tambahHari, type ConfigJadwal, type StatusTukar, type TukarShift } from "../lib/jadwalShift";
@@ -51,8 +51,13 @@ export function useJadwalShift(aktif: boolean) {
 
 export async function simpanConfigJadwal(cfg: ConfigJadwal, oleh: string) {
   const data = { ...cfg, diubahAt: Date.now(), diubahOleh: oleh.toLowerCase().trim() };
-  // JSON round-trip: buang key undefined (Firestore menolak undefined)
-  await setDoc(doc(db, "data", "jadwal_shift"), JSON.parse(JSON.stringify(data)));
+  // JSON round-trip: buang key undefined (Firestore menolak undefined). merge: peranDibalik tetap tersimpan
+  await setDoc(doc(db, "data", "jadwal_shift"), JSON.parse(JSON.stringify(data)), { merge: true });
+}
+
+/** Balik / kembalikan peran jaga toko ⇄ kurir di satu tanggal. */
+export async function balikPeran(ymd: string, dibalik: boolean) {
+  await updateDoc(doc(db, "data", "jadwal_shift"), { peranDibalik: dibalik ? arrayUnion(ymd) : arrayRemove(ymd) });
 }
 
 export async function ajukanTukar(data: Omit<TukarShift, "id">) {

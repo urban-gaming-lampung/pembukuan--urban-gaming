@@ -1,10 +1,12 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { ArrowLeftRight, ChevronLeft, ChevronRight } from "lucide-react";
-import { AKSEN_TILE, Button, IconButton, ListGroup, Notice, Pill, Sheet, cx, kartu, konfirmasi, notify, tile } from "../../ui";
+import { ArrowLeftRight, ChevronLeft, ChevronRight, Repeat } from "lucide-react";
+import { AKSEN_TILE, Button, IconButton, ListGroup, Notice, Pill, PopUpButton, Sheet, SubTabs, cx, kartu, konfirmasi, notify, tile } from "../../ui";
 import { dariYmd, tanggalHariKerja, toLocalYmd } from "../../lib/dateLocal";
 import {
   INFO_SHIFT,
   KUOTA_TUKAR_PER_BULAN,
+  LABEL_PERAN,
+  LABEL_PERAN_PENDEK,
   bulanDari,
   cakupanHari,
   calonTanggalBalas,
@@ -15,6 +17,8 @@ import {
   jadwalHari,
   jamKerjaRentang,
   jamTeks,
+  peranDibalikDi,
+  peranHari,
   seninDari,
   sisaKuota,
   tambahHari,
@@ -25,11 +29,11 @@ import {
   type KodeShift,
   type TukarShift,
 } from "../../lib/jadwalShift";
-import { ajukanTukar, jawabTukar } from "../../hooks/useJadwalShift";
+import { ajukanTukar, balikPeran, jawabTukar } from "../../hooks/useJadwalShift";
 
 /**
  * Kalender shift 3 orang (beta) — kartu ringkas di atas Input Pembukuan.
- * Strip 1 minggu (ketuk tanggal = detail), jadwal hari ini, lembar bulan, tukar shift & tukar libur.
+ * Tampilan Minggu / Bulan, filter per pegawai, peran jaga toko / kurir, detail tanggal, tukar shift & libur.
  */
 
 const HARI = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"];
@@ -40,13 +44,46 @@ const fmt = (ymd: string, o: Intl.DateTimeFormatOptions) => {
 const fmtPendek = (ymd: string) => fmt(ymd, { weekday: "short", day: "numeric", month: "short" });
 const fmtPanjang = (ymd: string) => fmt(ymd, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 const fmtBulan = (ymd: string) => fmt(ymd, { month: "long", year: "numeric" });
-const fmtBulanPendek = (ymd: string) => fmt(ymd, { month: "short", year: "numeric" });
+const fmtBulanNama = (ymd: string) => fmt(ymd, { month: "long" });
+/** "14–20 Des 2026" / "28 Des – 3 Jan 2027" */
+const fmtRentangMinggu = (senin: string) => {
+  const a = dariYmd(senin), b = dariYmd(tambahHari(senin, 6));
+  if (!a || !b) return senin;
+  const bln = (d: Date) => d.toLocaleDateString("id-ID", { month: "short" });
+  return a.getMonth() === b.getMonth() ? `${a.getDate()}–${b.getDate()} ${bln(b)} ${b.getFullYear()}` : `${a.getDate()} ${bln(a)} – ${b.getDate()} ${bln(b)} ${b.getFullYear()}`;
+};
+const akhirBulan = (ymd: string) => {
+  const d = dariYmd(ymd) || new Date();
+  return toLocalYmd(new Date(d.getFullYear(), d.getMonth() + 1, 0));
+};
+const geserBulan = (ymd: string, n: number) => {
+  const d = dariYmd(ymd) || new Date();
+  return toLocalYmd(new Date(d.getFullYear(), d.getMonth() + n, 1));
+};
 
 const LABEL_CAKUPAN = ["Kosong", "Sendirian", "Berdua", "Bertiga"];
 const TEKS_CAKUPAN = ["text-negative", "text-warning", "text-positive", "text-tint"];
 const LATAR_CAKUPAN = ["bg-negative", "bg-warning", "bg-positive", "bg-tint"];
 const LABEL_STATUS: Record<TukarShift["status"], string> = { MENUNGGU: "Menunggu", DISETUJUI: "Disetujui", DITOLAK: "Ditolak", DIBATALKAN: "Dibatalkan" };
 const NADA_STATUS = { MENUNGGU: "warning", DISETUJUI: "positive", DITOLAK: "negative", DIBATALKAN: "neutral" } as const;
+
+type ModeTampil = "minggu" | "bulan";
+const KUNCI_TAMPIL = "urban_jadwal_tampilan";
+const bacaTampilan = (): { mode: ModeTampil; orang: string } => {
+  try {
+    const v = JSON.parse(localStorage.getItem(KUNCI_TAMPIL) || "{}");
+    return { mode: v.mode === "bulan" ? "bulan" : "minggu", orang: typeof v.orang === "string" ? v.orang : "semua" };
+  } catch {
+    return { mode: "minggu", orang: "semua" };
+  }
+};
+const simpanTampilan = (v: { mode: ModeTampil; orang: string }) => {
+  try {
+    localStorage.setItem(KUNCI_TAMPIL, JSON.stringify(v));
+  } catch {
+    /* abaikan */
+  }
+};
 
 /** Hari kerja sekarang (berganti pukul 06.00), diperbarui tiap menit. */
 function useHariIni() {
@@ -57,19 +94,6 @@ function useHariIni() {
   }, []);
   return h;
 }
-
-/** Tiga garis kecil warna shift (urut orang di jadwal). */
-const GarisShift: React.FC<{ baris: BarisJadwal[] | null }> = ({ baris }) => (
-  <span className="flex h-1 items-center gap-0.5" aria-hidden>
-    {baris?.map((b) => (
-      <span
-        key={b.email}
-        className={cx("h-1 w-1.5 rounded-full", b.shift === "LIBUR" && "bg-fill")}
-        style={b.shift === "LIBUR" ? undefined : { background: AKSEN_TILE[INFO_SHIFT[b.shift].warna].bar }}
-      />
-    ))}
-  </span>
-);
 
 const LabelShift: React.FC<{ shift: KodeShift; className?: string }> = ({ shift, className }) => (
   <span className={cx("font-semibold", AKSEN_TILE[INFO_SHIFT[shift].warna].iconText, className)}>{INFO_SHIFT[shift].label}</span>
@@ -94,27 +118,105 @@ const LabelBagian: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <div className="px-1 pb-1.5 text-footnote font-semibold uppercase tracking-[0.06em] text-label-2">{children}</div>
 );
 
+/** Inisial unik tiap orang (1 huruf; 2 huruf bila ada yang sama). */
+const buatInisial = (baris: { email: string; nama: string }[]) => {
+  const satu = baris.map((b) => b.nama.charAt(0).toUpperCase());
+  return Object.fromEntries(baris.map((b, i) => [b.email, satu.filter((x) => x === satu[i]).length > 1 ? b.nama.slice(0, 2) : satu[i]]));
+};
+
+/** Satu sel tanggal: semua orang = kotak inisial berwarna shift; satu orang = sel berwarna + label shift. */
+const SelHari: React.FC<{
+  h: string;
+  baris: BarisJadwal[] | null;
+  orang: string;
+  inisial: Record<string, string>;
+  ini: boolean;
+  redup: boolean;
+  menunggu: boolean;
+  onClick: () => void;
+}> = ({ h, baris, orang, inisial, ini, redup, menunggu, onClick }) => {
+  const satu = orang !== "semua" ? baris?.find((b) => b.email === orang) : undefined;
+  const aksen = satu ? AKSEN_TILE[INFO_SHIFT[satu.shift].warna] : null;
+  return (
+    <button
+      type="button"
+      disabled={redup}
+      onClick={onClick}
+      aria-label={`${fmtPanjang(h)}${baris ? ": " + baris.map((b) => `${b.nama} ${INFO_SHIFT[b.shift].label}`).join(", ") : ""}`}
+      className={cx(
+        "relative flex min-h-[46px] flex-col items-center justify-center gap-1 rounded-control py-1 transition-colors disabled:pointer-events-none",
+        aksen ? aksen.bg : "hover:bg-fill/60 active:bg-fill",
+        redup && "opacity-30"
+      )}
+    >
+      <span className={cx("flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-footnote tabular-nums leading-none", ini ? "bg-tint font-semibold text-white" : baris ? "font-semibold text-label" : "text-label-3")}>
+        {dariYmd(h)?.getDate()}
+      </span>
+      {baris &&
+        (satu ? (
+          <span className={cx("text-caption2 font-semibold leading-none", aksen?.iconText)}>{INFO_SHIFT[satu.shift].label}</span>
+        ) : (
+          <span className="flex gap-px" aria-hidden>
+            {baris.map((b) => (
+              <span
+                key={b.email}
+                className={cx("flex h-3.5 min-w-3.5 items-center justify-center rounded px-px text-caption2 font-semibold leading-none", b.shift === "LIBUR" ? "bg-fill text-label-3" : "text-white")}
+                style={b.shift === "LIBUR" ? undefined : { background: AKSEN_TILE[INFO_SHIFT[b.shift].warna].bar }}
+              >
+                {inisial[b.email]}
+              </span>
+            ))}
+          </span>
+        ))}
+      {menunggu && <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-warning" aria-hidden />}
+    </button>
+  );
+};
+
 // =====================================================================
-// Kartu ringkas di Pembukuan
+// Kartu di Pembukuan
 // =====================================================================
 export default function KalenderShift({ config, tukar, email, pengurus }: { config: ConfigJadwal; tukar: TukarShift[]; email: string; pengurus: boolean }) {
   const hariIni = useHariIni();
-  const [senin, setSenin] = useState(() => seninDari(tanggalHariKerja()));
+  const [fokus, setFokus] = useState(() => tanggalHariKerja());
+  const [tampil, setTampil] = useState(bacaTampilan);
   const [buka, setBuka] = useState<string | null>(null);
-  const [bulanBuka, setBulanBuka] = useState(false);
   const saya = email.toLowerCase().trim();
-
-  useEffect(() => setSenin(seninDari(hariIni)), [hariIni]);
+  useEffect(() => setFokus(hariIni), [hariIni]);
+  useEffect(() => simpanTampilan(tampil), [tampil]);
 
   const siap = configSiap(config);
-  const minggu = useMemo(() => Array.from({ length: 7 }, (_, i) => tambahHari(senin, i)), [senin]);
-  const barisMinggu = useMemo(() => minggu.map((h) => (siap ? jadwalHari(config, h, tukar) : null)), [minggu, config, tukar, siap]);
+  const orangList = useMemo(() => (siap ? daftarOrang(config) : []), [config, siap]);
+  const inisial = useMemo(() => buatInisial(orangList), [orangList]);
+  const orang = orangList.some((o) => o.email === tampil.orang) ? tampil.orang : "semua";
+  const bulan = tampil.mode === "bulan";
+
+  // Rentang tampilan
+  const awalBulan = `${bulanDari(fokus)}-01`;
+  const senin = seninDari(fokus);
+  const sel = useMemo(() => {
+    if (!bulan) return Array.from({ length: 7 }, (_, i) => tambahHari(senin, i));
+    const akhir = akhirBulan(awalBulan);
+    const out: string[] = [];
+    for (let h = seninDari(awalBulan); h <= akhir || out.length % 7 !== 0; h = tambahHari(h, 1)) out.push(h);
+    return out;
+  }, [bulan, senin, awalBulan]);
+  const dari = bulan ? awalBulan : senin;
+  const sampai = bulan ? akhirBulan(awalBulan) : tambahHari(senin, 6);
+  const memuatHariIni = hariIni >= dari && hariIni <= sampai;
+
+  const barisSel = useMemo(() => sel.map((h) => (siap ? jadwalHari(config, h, tukar) : null)), [sel, config, tukar, siap]);
   const barisHariIni = useMemo(() => (siap ? jadwalHari(config, hariIni, tukar) : null), [config, tukar, hariIni, siap]);
+  const peranIni = useMemo(() => (barisHariIni ? peranHari(barisHariIni, peranDibalikDi(config, hariIni)) : {}), [barisHariIni, config, hariIni]);
   const menunggu = useMemo(
     () => tukar.filter((t) => t.status === "MENUNGGU" && (t.tanggal >= hariIni || (t.tanggalBalas || "") >= hariIni)).sort((a, b) => a.tanggal.localeCompare(b.tanggal)),
     [tukar, hariIni]
   );
   const adaMenunggu = (h: string) => menunggu.some((t) => t.tanggal === h || t.tanggalBalas === h);
+  const jam = useMemo(
+    () => orangList.filter((o) => orang === "semua" || o.email === orang).map((o) => ({ ...o, ...jamKerjaRentang(config, o.email, dari, sampai, tukar) })),
+    [orangList, orang, config, dari, sampai, tukar]
+  );
 
   if (!siap) {
     return (
@@ -128,83 +230,120 @@ export default function KalenderShift({ config, tukar, email, pengurus }: { conf
     );
   }
 
+  const geser = (n: number) => setFokus(bulan ? geserBulan(fokus, n) : tambahHari(fokus, 7 * n));
+
   return (
     <section className={cx(kartu, "px-2.5 pb-2.5 pt-2")} aria-label="Jadwal kerja">
-      {/* Kepala: judul · bulan · navigasi minggu */}
+      {/* Baris 1: judul + Minggu/Bulan */}
       <div className="flex items-center gap-1.5 pl-1.5">
         <span className="text-footnote font-semibold text-label">Jadwal kerja</span>
         <Pill tone="tint">Beta</Pill>
-        <div className="ml-auto flex items-center">
-          <IconButton size="sm" variant="plain" label="Minggu sebelumnya" onClick={() => setSenin(tambahHari(senin, -7))}>
-            <ChevronLeft />
-          </IconButton>
-          <button
-            type="button"
-            onClick={() => setBulanBuka(true)}
-            className="hit-44 rounded-full px-2 py-1 text-footnote font-semibold capitalize text-tint transition-colors hover:bg-fill/60"
-            aria-label={`Buka kalender ${fmtBulan(minggu[3])}`}
-          >
-            {fmtBulanPendek(minggu[3])}
+        <SubTabs<ModeTampil>
+          size="sm"
+          ariaLabel="Tampilan kalender"
+          className="ml-auto w-[156px]"
+          value={tampil.mode}
+          onChange={(m) => setTampil((t) => ({ ...t, mode: m }))}
+          options={[
+            { key: "minggu", label: "Minggu" },
+            { key: "bulan", label: "Bulan" },
+          ]}
+        />
+      </div>
+
+      {/* Baris 2: navigasi periode + filter pegawai */}
+      <div className="mt-1 flex items-center gap-0.5">
+        <IconButton size="sm" variant="plain" label={bulan ? "Bulan sebelumnya" : "Minggu sebelumnya"} onClick={() => geser(-1)}>
+          <ChevronLeft />
+        </IconButton>
+        <span className="min-w-0 truncate text-subhead font-semibold capitalize text-label">{bulan ? fmtBulan(awalBulan) : fmtRentangMinggu(senin)}</span>
+        <IconButton size="sm" variant="plain" label={bulan ? "Bulan berikutnya" : "Minggu berikutnya"} onClick={() => geser(1)}>
+          <ChevronRight />
+        </IconButton>
+        {!memuatHariIni && (
+          <button type="button" onClick={() => setFokus(hariIni)} className="hit-44 shrink-0 rounded-full px-1.5 text-footnote font-semibold text-tint">
+            Hari ini
           </button>
-          <IconButton size="sm" variant="plain" label="Minggu berikutnya" onClick={() => setSenin(tambahHari(senin, 7))}>
-            <ChevronRight />
-          </IconButton>
+        )}
+        <PopUpButton<string>
+          label="Tampilkan pegawai"
+          className="ml-auto"
+          value={orang}
+          onChange={(v) => setTampil((t) => ({ ...t, orang: v }))}
+          options={[{ key: "semua", label: "Semua" }, ...orangList.map((o) => ({ key: o.email, label: o.nama }))]}
+        />
+      </div>
+
+      {/* Kalender */}
+      <div className="mt-1.5 grid grid-cols-7 gap-1">
+        {HARI.map((h, i) => (
+          <div key={h} className={cx("pb-0.5 text-center text-caption2", i >= 5 ? "text-label-2" : "text-label-3")}>
+            {h}
+          </div>
+        ))}
+        {sel.map((h, i) => (
+          <SelHari
+            key={h}
+            h={h}
+            baris={barisSel[i]}
+            orang={orang}
+            inisial={inisial}
+            ini={h === hariIni}
+            redup={bulan && (h < awalBulan || h > sampai)}
+            menunggu={adaMenunggu(h)}
+            onClick={() => setBuka(h)}
+          />
+        ))}
+      </div>
+
+      {/* Keterangan warna (tampilan semua orang) */}
+      {orang === "semua" && (
+        <div className="mt-1.5 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-0.5 text-caption2 text-label-2">
+          {(["FULL", "PAGI", "SORE"] as const).map((k) => (
+            <span key={k} className="inline-flex items-center gap-1">
+              <span className="h-2 w-2 rounded-sm" style={{ background: AKSEN_TILE[INFO_SHIFT[k].warna].bar }} aria-hidden />
+              {INFO_SHIFT[k].label} {INFO_SHIFT[k].mulai}–{INFO_SHIFT[k].selesai}
+            </span>
+          ))}
+          <span className="inline-flex items-center gap-1">
+            <span className="h-2 w-2 rounded-sm bg-fill" aria-hidden />
+            Libur
+          </span>
         </div>
-      </div>
+      )}
 
-      {/* Strip minggu */}
-      <div className="mt-0.5 grid grid-cols-7">
-        {minggu.map((h, i) => {
-          const b = barisMinggu[i];
-          const ini = h === hariIni;
-          return (
-            <button
-              key={h}
-              type="button"
-              onClick={() => setBuka(h)}
-              aria-label={`${fmtPanjang(h)}${b ? ": " + b.map((x) => `${x.nama} ${INFO_SHIFT[x.shift].label}`).join(", ") : ""}`}
-              className="relative flex min-h-[54px] flex-col items-center justify-center gap-1 rounded-tile transition-colors hover:bg-fill/60 active:bg-fill"
-            >
-              <span className={cx("text-caption2", ini ? "font-semibold text-tint" : "text-label-3")}>{HARI[i]}</span>
-              <span className={cx("flex h-7 w-7 items-center justify-center rounded-full text-subhead tabular-nums", ini ? "bg-tint font-semibold text-white" : b ? "text-label" : "text-label-3")}>
-                {dariYmd(h)?.getDate()}
-              </span>
-              <GarisShift baris={b} />
-              {adaMenunggu(h) && <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-warning" aria-hidden />}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Hari ini */}
-      {barisHariIni ? (
-        <div className="mt-1.5 grid grid-cols-3 gap-1">
+      {/* Hari ini + peran (tampilan minggu, semua orang) */}
+      {!bulan && orang === "semua" && barisHariIni && (
+        <div className="mt-2 grid grid-cols-3 gap-1">
           {barisHariIni.map((b) => (
             <button key={b.email} type="button" onClick={() => setBuka(hariIni)} className={cx(tile, "min-w-0 px-2.5 py-1.5 text-left transition-colors active:bg-fill")}>
               <div className="truncate text-caption2 text-label-2">
                 {b.nama}
                 {b.email === saya ? " · kamu" : ""}
               </div>
-              <div className="flex items-baseline gap-1 truncate text-footnote">
+              <div className="truncate text-footnote">
                 <LabelShift shift={b.shift} />
-                {b.shift !== "LIBUR" && (
-                  <span className="text-caption2 tabular-nums text-label-3">
-                    {INFO_SHIFT[b.shift].mulai}–{INFO_SHIFT[b.shift].selesai}
-                  </span>
-                )}
+                {peranIni[b.email] !== "LIBUR" && <span className="text-label-2"> · {LABEL_PERAN_PENDEK[peranIni[b.email]]}</span>}
               </div>
             </button>
           ))}
         </div>
-      ) : (
-        <p className="mt-1 px-1.5 text-caption text-label-2">Jadwal mulai {fmtPendek(config.mulai || hariIni)}.</p>
+      )}
+
+      {/* Jam kerja periode (tampilan minggu semua orang: cukup kotak hari ini) */}
+      {(bulan || orang !== "semua") && (
+        <p className="mt-1.5 px-1.5 text-caption text-label-2">
+          {orang === "semua"
+            ? `${fmtBulanNama(awalBulan)}: ${jam.map((o) => `${o.nama} ${o.jam}`).join(" · ")} jam`
+            : jam.map((o) => `${o.nama} · ${bulan ? fmtBulanNama(awalBulan) : "minggu ini"}: ${o.jam} jam · ${o.hariKerja} hari kerja · ${o.libur} libur`).join("")}
+        </p>
       )}
 
       {menunggu.length > 0 && (
         <button
           type="button"
           onClick={() => setBuka(menunggu[0].tanggal)}
-          className="mt-1.5 flex w-full items-center gap-1.5 rounded-full px-2 py-1 text-caption font-semibold text-warning transition-colors hover:bg-fill/60"
+          className="mt-1 flex w-full items-center gap-1.5 rounded-full px-1.5 py-1 text-caption font-semibold text-warning transition-colors hover:bg-fill/60"
         >
           <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden />
           {menunggu.length} permintaan tukar menunggu persetujuan
@@ -212,132 +351,13 @@ export default function KalenderShift({ config, tukar, email, pengurus }: { conf
         </button>
       )}
 
-      <BulanSheet open={bulanBuka} onClose={() => setBulanBuka(false)} config={config} tukar={tukar} hariIni={hariIni} awal={minggu[3]} onPilih={setBuka} adaMenunggu={adaMenunggu} />
       <DetailTanggal ymd={buka} onClose={() => setBuka(null)} onPindah={setBuka} config={config} tukar={tukar} hariIni={hariIni} saya={saya} pengurus={pengurus} />
     </section>
   );
 }
 
 // =====================================================================
-// Lembar bulan
-// =====================================================================
-function BulanSheet({
-  open,
-  onClose,
-  config,
-  tukar,
-  hariIni,
-  awal,
-  onPilih,
-  adaMenunggu,
-}: {
-  open: boolean;
-  onClose: () => void;
-  config: ConfigJadwal;
-  tukar: TukarShift[];
-  hariIni: string;
-  awal: string;
-  onPilih: (ymd: string) => void;
-  adaMenunggu: (ymd: string) => boolean;
-}) {
-  const [bulan, setBulan] = useState(() => `${bulanDari(awal)}-01`);
-  useEffect(() => {
-    if (open) setBulan(`${bulanDari(awal)}-01`);
-  }, [open, awal]);
-  const d = dariYmd(bulan) || new Date();
-  const akhir = toLocalYmd(new Date(d.getFullYear(), d.getMonth() + 1, 0));
-  const mulaiGrid = seninDari(bulan);
-  const sel = useMemo(() => {
-    const out: string[] = [];
-    for (let h = mulaiGrid; h <= akhir || out.length % 7 !== 0; h = tambahHari(h, 1)) out.push(h);
-    return out;
-  }, [mulaiGrid, akhir]);
-  const orang = useMemo(() => (configSiap(config) ? daftarOrang(config) : []), [config]);
-  const dari = config.mulai && config.mulai > bulan ? config.mulai : bulan;
-  const jam = useMemo(() => orang.map((o) => ({ ...o, ...jamKerjaRentang(config, o.email, dari, akhir, tukar) })), [orang, config, tukar, dari, akhir]);
-  const geser = (n: number) => setBulan(toLocalYmd(new Date(d.getFullYear(), d.getMonth() + n, 1)));
-
-  return (
-    <Sheet open={open} onClose={onClose} title="Jadwal kerja" subtitle="Format 3 orang · beta" size="md" zClassName="z-[255]">
-      <div className="space-y-4">
-        <div className={cx(kartu, "px-2.5 pb-2.5 pt-2")}>
-          <div className="flex items-center justify-between px-1">
-            <IconButton size="sm" variant="plain" label="Bulan sebelumnya" onClick={() => geser(-1)}>
-              <ChevronLeft />
-            </IconButton>
-            <span className="text-headline capitalize text-label">{fmtBulan(bulan)}</span>
-            <IconButton size="sm" variant="plain" label="Bulan berikutnya" onClick={() => geser(1)}>
-              <ChevronRight />
-            </IconButton>
-          </div>
-          <div className="mt-1 grid grid-cols-7">
-            {HARI.map((h) => (
-              <div key={h} className="py-1 text-center text-caption2 text-label-3">
-                {h}
-              </div>
-            ))}
-            {sel.map((h) => {
-              const diBulan = h >= bulan && h <= akhir;
-              const b = diBulan ? jadwalHari(config, h, tukar) : null;
-              const ini = h === hariIni;
-              return (
-                <button
-                  key={h}
-                  type="button"
-                  disabled={!diBulan}
-                  onClick={() => onPilih(h)}
-                  className={cx("relative flex min-h-[52px] flex-col items-center justify-center gap-1 rounded-tile transition-colors hover:bg-fill/60 active:bg-fill disabled:pointer-events-none", !diBulan && "opacity-0")}
-                  aria-label={fmtPanjang(h)}
-                >
-                  <span className={cx("flex h-7 w-7 items-center justify-center rounded-full text-subhead tabular-nums", ini ? "bg-tint font-semibold text-white" : b ? "text-label" : "text-label-3")}>
-                    {dariYmd(h)?.getDate()}
-                  </span>
-                  <GarisShift baris={b} />
-                  {diBulan && adaMenunggu(h) && <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-warning" aria-hidden />}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Keterangan */}
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-caption text-label-2">
-          {(["FULL", "PAGI", "SORE"] as const).map((k) => (
-            <span key={k} className="inline-flex items-center gap-1.5">
-              <span className="h-1 w-3 rounded-full" style={{ background: AKSEN_TILE[INFO_SHIFT[k].warna].bar }} aria-hidden />
-              {INFO_SHIFT[k].label} {INFO_SHIFT[k].jam}
-            </span>
-          ))}
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-1 w-3 rounded-full bg-fill" aria-hidden />
-            Libur
-          </span>
-        </div>
-        <p className="px-1 text-caption text-label-2">Urutan garis: {orang.map((o) => o.nama).join(" · ")}.</p>
-
-        <div>
-          <LabelBagian>Jam kerja {fmtBulan(bulan)}</LabelBagian>
-          <ListGroup>
-            {jam.map((o) => (
-              <div key={o.email} className="flex min-h-[48px] items-center gap-3 border-b border-sep px-4 py-2 last:border-b-0">
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-callout text-label">{o.nama}</div>
-                  <div className="text-caption text-label-2">
-                    {o.hariKerja} hari kerja · {o.libur} libur{o.peran === "sore" ? " · sore tetap" : ""}
-                  </div>
-                </div>
-                <div className="text-callout font-semibold tabular-nums text-label">{o.jam} jam</div>
-              </div>
-            ))}
-          </ListGroup>
-        </div>
-      </div>
-    </Sheet>
-  );
-}
-
-// =====================================================================
-// Detail tanggal + tukar shift / libur
+// Detail tanggal + peran + tukar shift / libur
 // =====================================================================
 type Mode = "lihat" | JenisTukar;
 
@@ -362,6 +382,7 @@ function DetailTanggal({
 }) {
   const [mode, setMode] = useState<Mode>("lihat");
   const [tgl, setTgl] = useState(ymd || hariIni);
+  const [sibukPeran, setSibukPeran] = useState(false);
   useEffect(() => {
     if (ymd) {
       setTgl(ymd);
@@ -370,6 +391,8 @@ function DetailTanggal({
   }, [ymd]);
 
   const baris = useMemo(() => jadwalHari(config, tgl, tukar), [config, tgl, tukar]);
+  const dibalik = peranDibalikDi(config, tgl);
+  const peran = useMemo(() => (baris ? peranHari(baris, dibalik) : {}), [baris, dibalik]);
   const namaDari = (em: string) => baris?.find((b) => b.email === em)?.nama || em.split("@")[0];
   const terkait = useMemo(
     () => tukar.filter((t) => (t.tanggal === tgl || t.tanggalBalas === tgl) && (t.status === "MENUNGGU" || t.status === "DISETUJUI")).sort((a, b) => b.dibuatAt - a.dibuatAt),
@@ -377,11 +400,24 @@ function DetailTanggal({
   );
   const lampau = tgl < hariIni;
   const seg = baris ? cakupanHari(baris) : [];
+  const sendirian = seg.filter((s) => s.jumlah === 1);
+  const bisaBalik = pengurus && !lampau && (baris?.filter((b) => b.shift !== "LIBUR").length || 0) >= 2;
   const pindah = (n: number) => {
     const h = tambahHari(tgl, n);
     setTgl(h);
     setMode("lihat");
     onPindah(h);
+  };
+  const ubahPeran = async () => {
+    setSibukPeran(true);
+    try {
+      await balikPeran(tgl, !dibalik);
+      notify(dibalik ? "Peran kembali sesuai jadwal." : "Peran jaga toko & kurir dibalik untuk hari ini.", "positive");
+    } catch (e: any) {
+      notify(e?.message || "Gagal mengubah peran.", "negative");
+    } finally {
+      setSibukPeran(false);
+    }
   };
 
   return (
@@ -415,30 +451,41 @@ function DetailTanggal({
             </Button>
           </div>
 
-          {/* Orang & shift */}
-          <ListGroup>
-            {baris.map((b) => {
-              const w = AKSEN_TILE[INFO_SHIFT[b.shift].warna];
-              return (
-                <div key={b.email} className="flex min-h-[56px] items-center gap-3 border-b border-sep px-4 py-2.5 last:border-b-0">
-                  <span className={cx("flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-subhead font-semibold", w.iconBg, w.iconText)} aria-hidden>
-                    {b.nama.charAt(0)}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-callout text-label">
-                      {b.nama}
-                      {b.email === saya ? <span className="text-label-3"> · kamu</span> : null}
+          {/* Orang, shift & peran */}
+          <div>
+            <ListGroup>
+              {baris.map((b) => {
+                const w = AKSEN_TILE[INFO_SHIFT[b.shift].warna];
+                const p = peran[b.email];
+                return (
+                  <div key={b.email} className="flex min-h-[56px] items-center gap-3 border-b border-sep px-4 py-2.5 last:border-b-0">
+                    <span className={cx("flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-subhead font-semibold", w.iconBg, w.iconText)} aria-hidden>
+                      {b.nama.charAt(0)}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-callout text-label">
+                        {b.nama}
+                        {b.email === saya ? <span className="text-label-3"> · kamu</span> : null}
+                      </div>
+                      <div className="truncate text-caption text-label-2">
+                        {b.shift === "LIBUR" ? "Libur" : `${LABEL_PERAN[p]} · ${INFO_SHIFT[b.shift].jam}`}
+                        {b.tukar ? ` · hasil tukar ${b.tukar.jenis === "SHIFT" ? "shift" : "libur"}` : ""}
+                      </div>
                     </div>
-                    <div className="truncate text-caption text-label-2">
-                      {b.shift === "LIBUR" ? "Libur" : `${INFO_SHIFT[b.shift].jam} · ${INFO_SHIFT[b.shift].jamKerja} jam`}
-                      {b.tukar ? ` · hasil tukar ${b.tukar.jenis === "SHIFT" ? "shift" : "libur"}` : ""}
-                    </div>
+                    <Pill color={INFO_SHIFT[b.shift].warna}>{INFO_SHIFT[b.shift].label}</Pill>
                   </div>
-                  <Pill color={INFO_SHIFT[b.shift].warna}>{INFO_SHIFT[b.shift].label}</Pill>
-                </div>
-              );
-            })}
-          </ListGroup>
+                );
+              })}
+            </ListGroup>
+            <div className="mt-1.5 flex items-center justify-between gap-2 px-1">
+              <p className="text-caption text-label-2">{dibalik ? "Peran dibalik hari ini: yang Full jadi kurir." : "Yang Full jaga toko, yang lain kurir antar/jemput."}</p>
+              {bisaBalik && (
+                <Button variant="plain" size="sm" icon={<Repeat />} loading={sibukPeran} onClick={ubahPeran} className="shrink-0 text-tint">
+                  {dibalik ? "Kembalikan" : "Balik peran"}
+                </Button>
+              )}
+            </div>
+          </div>
 
           {/* Cakupan jaga toko */}
           <div>
@@ -471,6 +518,11 @@ function DetailTanggal({
                   );
                 })}
               </div>
+              {sendirian.length > 0 && (
+                <p className="mt-2 border-t border-sep pt-2 text-caption text-label-2">
+                  Jam {sendirian.map((s) => `${jamTeks(s.dari)}–${jamTeks(s.sampai)}`).join(", ")} tanpa kurir: antar/jemput digeser ke jam berdua atau sebelum toko buka.
+                </p>
+              )}
             </div>
           </div>
 

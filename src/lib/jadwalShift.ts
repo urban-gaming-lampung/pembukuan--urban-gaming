@@ -45,6 +45,8 @@ export interface ConfigJadwal {
   gilir?: PegawaiJadwal[];
   /** YYYY-MM-DD: hari pertama siklus, pegawai bergiliran pertama libur */
   mulai?: string;
+  /** Tanggal yang peran jaga toko / kurirnya dibalik (diatur owner / super admin) */
+  peranDibalik?: string[];
   diubahAt?: number;
   diubahOleh?: string;
 }
@@ -197,6 +199,28 @@ export const shiftOrang = (c: ConfigJadwal, ymd: string, email: string, tukar: T
   const em = email.toLowerCase().trim();
   return jadwalHari(c, ymd, tukar)?.find((b) => b.email === em)?.shift ?? null;
 };
+
+// ---------- peran harian ----------
+export type Peran = "JAGA" | "KURIR" | "LIBUR";
+export const LABEL_PERAN: Record<Peran, string> = { JAGA: "Jaga toko", KURIR: "Kurir antar/jemput", LIBUR: "Libur" };
+export const LABEL_PERAN_PENDEK: Record<Peran, string> = { JAGA: "Jaga", KURIR: "Kurir", LIBUR: "" };
+
+export const peranDibalikDi = (c: ConfigJadwal, ymd: string) => (c.peranDibalik || []).includes(ymd);
+
+/**
+ * Peran tiap orang: yang Full jaga toko, yang lain (Pagi / Sore) kurir antar/jemput.
+ * `dibalik` = Full jadi kurir, yang lain jaga. Orang yang masuk sendirian selalu jaga.
+ */
+export function peranHari(baris: BarisJadwal[], dibalik = false): Record<string, Peran> {
+  const out: Record<string, Peran> = {};
+  baris.forEach((b) => (out[b.email] = "LIBUR"));
+  const masuk = baris.filter((b) => b.shift !== "LIBUR");
+  if (!masuk.length) return out;
+  const utama = masuk.find((b) => b.shift === "FULL") || [...masuk].sort((a, b) => INFO_SHIFT[a.shift].mulai - INFO_SHIFT[b.shift].mulai)[0];
+  masuk.forEach((b) => (out[b.email] = (b.email === utama.email) !== dibalik ? "JAGA" : "KURIR"));
+  if (masuk.length === 1) out[utama.email] = "JAGA";
+  return out;
+}
 
 // ---------- cakupan jaga ----------
 export interface SegmenCakupan { dari: number; sampai: number; jumlah: number }
