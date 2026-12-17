@@ -202,8 +202,10 @@ export const shiftOrang = (c: ConfigJadwal, ymd: string, email: string, tukar: T
 
 // ---------- peran harian ----------
 export type Peran = "JAGA" | "KURIR" | "LIBUR";
-export const LABEL_PERAN: Record<Peran, string> = { JAGA: "Jaga toko", KURIR: "Kurir antar/jemput", LIBUR: "Libur" };
-export const LABEL_PERAN_PENDEK: Record<Peran, string> = { JAGA: "Jaga", KURIR: "Kurir", LIBUR: "" };
+export const LABEL_PERAN: Record<Peran, string> = { JAGA: "Jaga toko", KURIR: "Antar/jemput", LIBUR: "Libur" };
+export const LABEL_PERAN_PENDEK: Record<Peran, string> = { JAGA: "Jaga", KURIR: "Antar", LIBUR: "" };
+/** Warna lencana peran (beda dari warna shift): jaga = biru, antar = hijau */
+export const WARNA_PERAN: Record<Exclude<Peran, "LIBUR">, WarnaIkon> = { JAGA: "blue", KURIR: "green" };
 
 export const peranDibalikDi = (c: ConfigJadwal, ymd: string) => (c.peranDibalik || []).includes(ymd);
 
