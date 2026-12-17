@@ -387,13 +387,17 @@ export interface JemputJadwal {
   waktu: string;
   /** Yang berperan antar/jemput & tersedia di jam itu (orang yang jaga sendirian tidak termasuk) */
   kurir: { email: string; nama: string }[];
+  /** Semua yang masuk di jam itu = pilihan penjemput (antar/jemput dulu, lalu jaga toko) */
+  pilihan: { email: string; nama: string; peran: "KURIR" | "JAGA" }[];
+  /** Hanya satu orang yang masuk (jemput = toko tutup sebentar) */
+  sendirian: boolean;
   /** Email semua yang masuk di jam itu */
   masuk: string[];
 }
 
 /**
- * Pegawai yang boleh dipilih sebagai penjemput unit sewa saat unit kembali (`ms`): yang berperan
- * antar/jemput di jam itu. Admin tetap yang memilih (atau pengantar sendiri / penyewa datang sendiri);
+ * Pegawai yang bisa dipilih sebagai penjemput unit sewa saat unit kembali (`ms`): semua yang masuk di jam itu,
+ * yang berperan antar/jemput didahulukan. Admin tetap yang memilih (atau pengantar sendiri / penyewa datang sendiri);
  * penjemput ≠ pengantar → bagian ongkir pegawai dibagi 2 (lib/sewa penerimaOngkir).
  * Toko tutup (00.00–10.00) → dihitung jam buka 10.00 hari itu. null = jadwal belum ada.
  */
@@ -408,9 +412,12 @@ export function jemputSesuaiJadwal(c: ConfigJadwal, tukar: TukarShift[], ms?: nu
   const ada = baris.filter((b) => b.shift !== "LIBUR" && INFO_SHIFT[b.shift].mulai <= jam && jam < INFO_SHIFT[b.shift].selesai);
   const peran = peranHari(baris, peranDibalikDi(c, tanggal));
   const kurir = ada.length > 1 ? ada.filter((b) => peran[b.email] === "KURIR").map((b) => ({ email: b.email, nama: b.nama })) : [];
+  const pilihan = ada
+    .map((b) => ({ email: b.email, nama: b.nama, peran: (kurir.some((k) => k.email === b.email) ? "KURIR" : "JAGA") as "KURIR" | "JAGA" }))
+    .sort((x, y) => (x.peran === "KURIR" ? 0 : 1) - (y.peran === "KURIR" ? 0 : 1));
   const hari = d.toLocaleDateString("id-ID", { weekday: "short", day: "numeric", month: "short" });
   const jamMenit = buka ? `${String(d.getHours()).padStart(2, "0")}.${String(d.getMinutes()).padStart(2, "0")}` : jamTeks(JAM_BUKA);
-  return { tanggal, waktu: `${hari}, ${jamMenit}`, kurir, masuk: ada.map((b) => b.email) };
+  return { tanggal, waktu: `${hari}, ${jamMenit}`, kurir, pilihan, sendirian: ada.length === 1, masuk: ada.map((b) => b.email) };
 }
 
 // Aturan jemput aktif (format 3 orang, beta: hanya owner / super admin) — dipasang App, dibaca peringatan & rincian sewa

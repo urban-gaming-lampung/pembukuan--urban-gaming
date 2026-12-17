@@ -585,9 +585,19 @@ const RincianSewa: React.FC<{
           const antar = String((row as any).diantarOleh || "");
           const tanpaOngkir = (row as any).isOngkir !== "YA" || !antar;
           const jemput = String((row as any).dijemputOleh || "");
-          // Format kerja 3 orang: pilihan penjemput hanya yang berperan antar/jemput saat unit kembali
+          // Format kerja 3 orang: pilihan penjemput = yang masuk saat unit kembali (antar/jemput dulu, lalu jaga toko)
           const jadwal = !tanpaOngkir && jemputJadwal ? jemputJadwal(waktuSewa(row as any, tanggal)?.selesai) : null;
-          const opsiJemput = allUsers.filter((u) => u.id !== antar && (!jadwal || u.id === jemput || jadwal.kurir.some((k) => k.email === u.id.toLowerCase().trim())));
+          const peranDi = (id: string) => jadwal?.pilihan.find((k) => k.email === id.toLowerCase().trim());
+          const opsiJemput = jadwal
+            ? [
+                ...jadwal.pilihan.map((k) => allUsers.find((u) => u.id.toLowerCase().trim() === k.email)).filter((u): u is { id: string } => !!u && u.id !== antar),
+                ...allUsers.filter((u) => u.id === jemput && u.id !== antar && !peranDi(u.id)),
+              ]
+            : allUsers.filter((u) => u.id !== antar);
+          const labelPeran = (id: string) => {
+            const p = peranDi(id);
+            return !p ? "" : p.peran === "KURIR" ? " · antar/jemput" : jadwal?.sendirian ? " · jaga sendiri" : " · jaga toko";
+          };
           return (
             <div className="min-w-0">
               <AutoFitSelect
@@ -601,7 +611,7 @@ const RincianSewa: React.FC<{
               >
                 <option value="" className="bg-surface text-label">{antar ? `Sama (${antar.split("@")[0]})` : "Sama dengan pengantar"}</option>
                 {opsiJemput.map((u, i) => (
-                  <option key={i} value={u.id} className="bg-surface text-label">{u.id.split("@")[0]}</option>
+                  <option key={i} value={u.id} className="bg-surface text-label">{u.id.split("@")[0]}{labelPeran(u.id)}</option>
                 ))}
               </AutoFitSelect>
               {!tanpaOngkir && jemput && (
@@ -609,7 +619,7 @@ const RincianSewa: React.FC<{
               )}
               {jadwal && !jemput && (
                 <div className="mt-1 truncate text-caption text-label-3">
-                  {opsiJemput.length ? `Antar/jemput ${jadwal.waktu}` : `Tidak ada yang antar/jemput ${jadwal.waktu}`}
+                  {opsiJemput.length ? `Yang masuk ${jadwal.waktu}` : `Tidak ada yang masuk ${jadwal.waktu}`}
                 </div>
               )}
             </div>

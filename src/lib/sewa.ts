@@ -284,7 +284,9 @@ export const perluKonfirmasiPenjemput = (u: SewaBerjalan, email: string | null |
   const em = String(email || "").toLowerCase().trim();
   if (!em || u.addedBy === email || !u.isDone || u.isVerified || u.endMs === null || now - u.endMs > 2.5 * 86400000) return false;
   const j = jemputUntuk(u.endMs);
-  return !!j && j.kurir.some((k) => k.email === em) && !j.masuk.includes(String(u.addedBy || "").toLowerCase().trim());
+  // Yang antar/jemput; bila tidak ada (jaga sendirian) → yang sedang jaga
+  const sasaran = j ? (j.kurir.length ? j.kurir : j.pilihan) : [];
+  return !!j && sasaran.some((k) => k.email === em) && !j.masuk.includes(String(u.addedBy || "").toLowerCase().trim());
 };
 
 /** Index baris sewa di history yang dimaksud (pakai _rowId; bila tidak ada, baris cocok pertama yang belum dikonfirmasi). */

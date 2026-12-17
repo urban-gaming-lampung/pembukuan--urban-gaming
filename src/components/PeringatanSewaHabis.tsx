@@ -81,9 +81,9 @@ const PeringatanSewaHabis: React.FC<{
   const raw: any = u._rawRow || {};
   const emailSaya = String(userEmail || "").toLowerCase().trim();
   const pengantar = String(raw.diantarOleh || "").toLowerCase().trim();
-  // Format kerja 3 orang: pilihan penjemput hanya yang berperan antar/jemput saat unit kembali; admin tetap yang memilih
+  // Format kerja 3 orang: pilihan penjemput = yang masuk saat unit kembali (antar/jemput dulu, lalu jaga toko); admin tetap yang memilih
   const jadwal = raw.isOngkir === "YA" && !!pengantar && !raw.dijemputOleh && jemputJadwal ? jemputJadwal(u.endMs) : null;
-  const kurirLain = jadwal ? jadwal.kurir.filter((k) => k.email !== pengantar) : [];
+  const kurirLain = jadwal ? jadwal.pilihan.filter((k) => k.email !== pengantar).slice(0, 3) : [];
   const tanyaJemput = raw.isOngkir === "YA" && !!pengantar && !!emailSaya && !raw.dijemputOleh && (jadwal ? kurirLain.length > 0 : pengantar !== emailSaya);
   const pilihan = jemput?.uid === u.uid ? jemput.pilih : null;
   const belumPilih = tanyaJemput && !pilihan;
@@ -97,17 +97,17 @@ const PeringatanSewaHabis: React.FC<{
   const opsiJemput: { k: string; l: string; s: string }[] = [
     { k: "antar", l: pengantar === emailSaya ? "Saya" : namaPengantar || "Pengantar", s: "yang antar" },
     ...(jadwal
-      ? kurirLain.slice(0, 2).map((x) => ({ k: x.email, l: x.email === emailSaya ? "Saya" : x.nama, s: "antar/jemput" }))
+      ? kurirLain.map((x) => ({ k: x.email, l: x.email === emailSaya ? "Saya" : x.nama, s: x.peran === "KURIR" ? "antar/jemput" : jadwal.sendirian ? "jaga sendiri" : "jaga toko" }))
       : [{ k: "saya", l: "Saya", s: sapaan }]),
     { k: "penyewa", l: "Penyewa", s: "datang sendiri" },
   ];
   const ketJemput = dibagi ? "Ongkir pegawai dibagi 2 dengan pengantar."
     : pilihan ? "Ongkir pegawai tetap penuh ke pengantar."
-    : jadwal ? `Yang antar/jemput sesuai jadwal ${jadwal.waktu}.` : "Ongkir pegawai tetap penuh ke pengantar.";
+    : jadwal ? `Yang masuk sesuai jadwal ${jadwal.waktu}.` : "Ongkir pegawai tetap penuh ke pengantar.";
   const pilihJemput = tanyaJemput ? (
     <div className="mb-3 w-full text-left">
       <div className="mb-1.5 text-footnote font-medium text-label-2">Siapa yang menjemput unit?</div>
-      <div className={`grid ${opsiJemput.length > 3 ? "grid-cols-4" : "grid-cols-3"} gap-1 rounded-control bg-fill p-1`} role="radiogroup" aria-label="Penjemput unit">
+      <div className={`grid ${opsiJemput.length === 4 ? "grid-cols-4" : "grid-cols-3"} gap-1 rounded-control bg-fill p-1`} role="radiogroup" aria-label="Penjemput unit">
         {opsiJemput.map((o) => (
           <button
             key={o.k}
