@@ -15,7 +15,6 @@ import {
   configSiap,
   daftarOrang,
   jadwalHari,
-  jamKerjaRentang,
   jamTeks,
   peranDibalikDi,
   peranHari,
@@ -45,7 +44,6 @@ const fmt = (ymd: string, o: Intl.DateTimeFormatOptions) => {
 const fmtPendek = (ymd: string) => fmt(ymd, { weekday: "short", day: "numeric", month: "short" });
 const fmtPanjang = (ymd: string) => fmt(ymd, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 const fmtBulan = (ymd: string) => fmt(ymd, { month: "long", year: "numeric" });
-const fmtBulanNama = (ymd: string) => fmt(ymd, { month: "long" });
 /** "14–20 Des 2026" / "28 Des – 3 Jan 2027" */
 const fmtRentangMinggu = (senin: string) => {
   const a = dariYmd(senin), b = dariYmd(tambahHari(senin, 6));
@@ -227,10 +225,6 @@ export default function KalenderShift({ config, tukar, email, pengurus }: { conf
     [tukar, hariIni]
   );
   const adaMenunggu = (h: string) => menunggu.some((t) => t.tanggal === h || t.tanggalBalas === h);
-  const jam = useMemo(
-    () => orangList.filter((o) => orang === "semua" || o.email === orang).map((o) => ({ ...o, ...jamKerjaRentang(config, o.email, dari, sampai, tukar) })),
-    [orangList, orang, config, dari, sampai, tukar]
-  );
 
   if (!siap) {
     return (
@@ -360,15 +354,6 @@ export default function KalenderShift({ config, tukar, email, pengurus }: { conf
             </button>
           ))}
         </div>
-      )}
-
-      {/* Jam kerja periode (tampilan minggu semua orang: cukup kotak hari ini) */}
-      {(bulan || orang !== "semua") && (
-        <p className="mt-1.5 px-1.5 text-caption text-label-2">
-          {orang === "semua"
-            ? `${fmtBulanNama(awalBulan)}: ${jam.map((o) => `${o.nama} ${o.jam}`).join(" · ")} jam`
-            : jam.map((o) => `${o.nama} · ${bulan ? fmtBulanNama(awalBulan) : "minggu ini"}: ${o.jam} jam · ${o.hariKerja} hari kerja · ${o.libur} libur`).join("")}
-        </p>
       )}
 
       {menunggu.length > 0 && (
