@@ -7,7 +7,9 @@ import { KartuIkuKaryawan } from "./KesejahteraanGaji";
 import PengaturanFormatKerja from "./jadwal/PengaturanFormatKerja";
 import { KelolaNotifikasiPegawai, useNotifikasiHp } from "./common/NotifikasiHp";
 import { createPortal } from "react-dom";
-import { collection, addDoc, deleteDoc, onSnapshot, query, doc, updateDoc, where } from "firebase/firestore";
+import { collection, addDoc, deleteDoc, onSnapshot, query, doc, setDoc, updateDoc, where } from "firebase/firestore";
+import { useGameConfig } from "../games/hooks/useGameConfig";
+import { GAME_NAMES_ID } from "../games/constants";
 const PengaturanGajiChart = lazy(() => import("./PengaturanGajiChart"));
 import { db } from "../lib/firebase";
 import { useFormatLaporan, type FormatLaporan } from "../lib/laporan";
@@ -144,7 +146,7 @@ interface Props {
   history?: any[];
 }
 
-type TabKey = "laporan" | "tur" | "tampilan" | "notifikasi" | "whatsapp" | "ongkir" | "absensi" | "asisten" | "edit" | "backup" | "export" | "reset" | "info" | "profile" | "gaji" | "sop" | "keluar";
+type TabKey = "challenge" | "laporan" | "tur" | "tampilan" | "notifikasi" | "whatsapp" | "ongkir" | "absensi" | "asisten" | "edit" | "backup" | "export" | "reset" | "info" | "profile" | "gaji" | "sop" | "keluar";
 
 /** Aksi Backup & Restore / Reset yang wajib dikonfirmasi password akun. */
 type AksiAman = "backup" | "restore" | "restoreDrive" | "reset";
@@ -576,6 +578,7 @@ const Pengaturan: React.FC<Props> = ({
       laporan: { key: "laporan", label: "Format laporan", icon: <FileText size={15} />, color: "indigo", kata: "laporan harian bulanan tutup buku wa" },
       absensi: { key: "absensi", label: "Absensi & denda", icon: <Clock size={15} />, color: "purple", kata: "cutoff telat toleransi potongan gaji bolos format kerja shift jadwal 3 orang tukar libur" },
       edit: { key: "edit", label: "Edit rincian", icon: <FileText size={15} />, color: "blue", kata: "harga item kategori tabel tampilkan" },
+      challenge: { key: "challenge", label: "Challenge", icon: <Gamepad2 size={15} />, color: "pink", kata: "game permainan hadiah bulan ini tampilkan sembunyikan on off" },
       asisten: { key: "asisten", label: "Asisten", icon: <Bot size={15} />, color: "cyan", kata: "pengingat bulanan" },
       gaji: { key: "gaji", label: "Gaji saya", icon: <Wallet size={15} />, color: "green", kata: "ongkir slip" },
       backup: { key: "backup", label: "Backup & restore", icon: <Cloud size={15} />, color: "green", kata: "cadangan drive pulihkan" },
@@ -590,7 +593,7 @@ const Pengaturan: React.FC<Props> = ({
       keluar: { key: "keluar", label: "Keluar", icon: <LogOut size={15} />, color: "red", kata: "logout", bahaya: true, aksi: () => setConfirmLogoutOpen(true) },
     };
     return isOwner
-      ? [[M.tampilan, M.notifikasi, M.whatsapp], [M.ongkir, M.absensi, M.laporan, M.edit, M.asisten], [M.backup, M.export], [M.tur, M.sop, M.info], [M.reset, M.keluar]]
+      ? [[M.tampilan, M.notifikasi, M.whatsapp], [M.ongkir, M.absensi, M.laporan, M.edit, M.challenge, M.asisten], [M.backup, M.export], [M.tur, M.sop, M.info], [M.reset, M.keluar]]
       : [[M.tampilan, M.notifikasi, M.whatsapp], [M.gaji], [M.tur, M.sop, M.info], [M.keluar]];
   }, [isOwner]);
   const judulTab = tab === "profile" ? "Akun" : grupMenu.flat().find((m) => m.key === tab)?.label || "Pengaturan";
@@ -1502,6 +1505,8 @@ const Pengaturan: React.FC<Props> = ({
 
       {tab === "laporan" && isOwner && <PengaturanFormatLaporan />}
 
+      {tab === "challenge" && isOwner && <PengaturanChallenge />}
+
       {tab === "absensi" && (
         <>
           {isOwner && <PengaturanFormatKerja email={userEmail} />}
@@ -2260,6 +2265,36 @@ const Pengaturan: React.FC<Props> = ({
       />
     </div>,
     document.body
+  );
+};
+
+/** Tampil / sembunyikan kartu Challenge bulan ini untuk semua akun (owner / super admin). */
+const PengaturanChallenge: React.FC = () => {
+  const { config, loading } = useGameConfig(true);
+  const [sibuk, setSibuk] = useState(false);
+  const on = config?.nonaktif !== true;
+  const ubah = async (v: boolean) => {
+    if (sibuk || loading) return;
+    setSibuk(true);
+    try {
+      await setDoc(doc(db, "data", "game_config"), { nonaktif: !v }, { merge: true });
+      notify(v ? "Challenge ditampilkan untuk semua akun." : "Challenge disembunyikan untuk semua akun.", "positive");
+    } catch (e: any) {
+      notify(e?.message || "Gagal menyimpan pengaturan challenge.", "negative");
+    } finally {
+      setSibuk(false);
+    }
+  };
+  return (
+    <IOSGroup title="Challenge bulan ini" footer="Berlaku untuk semua akun. Saat dimatikan, kartu Challenge hilang dari halaman Pembukuan. Skor & papan peringkat tetap tersimpan.">
+      <SettingRow>
+        <button type="button" className="min-w-0 flex-1 space-y-0.5 text-left select-none" onClick={() => ubah(!on)}>
+          <div className="text-callout font-medium text-label">Tampilkan challenge</div>
+          <div className="truncate text-caption text-label-2">{config?.activeGame ? GAME_NAMES_ID[config.activeGame] || config.activeGame : "Belum ada game aktif"}</div>
+        </button>
+        <Toggle on={on} onChange={(v) => ubah(v)} label="Tampilkan challenge" />
+      </SettingRow>
+    </IOSGroup>
   );
 };
 

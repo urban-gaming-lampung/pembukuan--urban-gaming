@@ -685,13 +685,13 @@ export default function App() {
                 })()}
               />
                 }
-                challenge={
+                challenge={gameConfig?.nonaktif ? null : (
               <ChallengeButton
                 isAbsenDone={absenPagi !== "" || isSuperAdminOrOwner}
                 activeGameName={gameConfig ? (GAME_NAMES_ID[gameConfig.activeGame] || gameConfig.activeGame) : ""}
                 onClick={() => setShowChallenge(true)}
               />
-                }
+                )}
                 catatan={
               <Suspense fallback={null}>
                 <AdminNotes

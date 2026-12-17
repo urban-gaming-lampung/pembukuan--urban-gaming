@@ -42,6 +42,7 @@ export interface GameConfig {
   lastRotated: number; // Epoch timestamp
   prizeAmount: number;
   maxAttempts?: number; // Custom daily attempt limit
+  nonaktif?: boolean; // true = kartu Challenge disembunyikan untuk semua akun (Pengaturan › Challenge)
 }
 
 /**
