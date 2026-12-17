@@ -67,7 +67,8 @@ export function rekapAbsenHari(
       if (!e.shift && l.shift) e.shift = l.shift;
     } else if (l.jenisAbsen === "Libur") {
       e.libur = l;
-      e.shift = "Libur";
+      // Sudah absen masuk (mis. jadi pengganti) → shift dari absen masuk, bukan Libur
+      if (!e.masuk) e.shift = "Libur";
     }
   });
 

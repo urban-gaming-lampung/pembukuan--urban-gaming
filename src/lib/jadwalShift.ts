@@ -47,6 +47,8 @@ export interface ConfigJadwal {
   mulai?: string;
   /** Tanggal yang peran jaga toko / kurirnya dibalik (diatur owner / super admin) */
   peranDibalik?: string[];
+  /** Ubah jadwal darurat oleh owner / super admin (sakit, pengganti): tanggal → email → shift. Mengalahkan jadwal dasar & tukar. */
+  ubahJadwal?: Record<string, Record<string, KodeShift>>;
   diubahAt?: number;
   diubahOleh?: string;
 }
@@ -88,6 +90,8 @@ export interface BarisJadwal {
   peran: "gilir" | "sore";
   /** Tukar disetujui yang mengubah shift orang ini di tanggal tsb */
   tukar?: TukarShift;
+  /** Shift diubah owner / super admin (ubah jadwal darurat) */
+  diubah?: boolean;
 }
 
 // ---------- utilitas tanggal ----------
@@ -191,7 +195,13 @@ export function jadwalHari(c: ConfigJadwal, ymd: string, tukar: TukarShift[] = [
       sebab[t.pemohon] = t; sebab[t.rekan] = t;
     }
   }
-  return daftarOrang(c).map((o) => ({ email: o.email, nama: o.nama, peran: o.peran, shift: s[o.email] ?? "LIBUR", tukar: sebab[o.email] }));
+  const ubah = c.ubahJadwal?.[ymd];
+  return daftarOrang(c).map((o) => {
+    const u = ubah?.[o.email];
+    return u
+      ? { email: o.email, nama: o.nama, peran: o.peran, shift: u, diubah: true }
+      : { email: o.email, nama: o.nama, peran: o.peran, shift: s[o.email] ?? "LIBUR", tukar: sebab[o.email] };
+  });
 }
 
 /** Shift final satu orang di satu tanggal. */
@@ -207,8 +217,41 @@ export const LABEL_PERAN_PENDEK: Record<Peran, string> = { JAGA: "Jaga", KURIR: 
 /** Warna lencana peran (beda dari warna shift): jaga = biru, antar = hijau */
 export const WARNA_PERAN: Record<Exclude<Peran, "LIBUR">, WarnaIkon> = { JAGA: "blue", KURIR: "green" };
 
-/** Gantian otomatis tiap hari: hari ke-genap sejak mulai siklus = Full jaga, hari ke-ganjil = Full antar. */
-export const peranDibalikOtomatis = (c: ConfigJadwal, ymd: string) => !!c.mulai && mod(hariKe(ymd) - hariKe(c.mulai), 2) === 1;
+type StatPeran = { balik: boolean[]; antar: Record<string, number>; kerja: Record<string, number> };
+const cachePeran = new Map<string, StatPeran>();
+
+/**
+ * Peran otomatis dibagi merata: tiap hari (sejak awal siklus, dari jadwal dasar) dipilih susunan
+ * "Full jaga" atau "Full antar" yang membuat perbandingan hari antar ÷ hari kerja semua orang paling
+ * seimbang (dulu genap/ganjil → berkorelasi dengan siklus 3 hari, satu orang jarang kebagian antar).
+ */
+export function peranDibalikOtomatis(c: ConfigJadwal, ymd: string): boolean {
+  if (!configSiap(c)) return false;
+  const n = hariKe(ymd) - hariKe(c.mulai);
+  if (!(n >= 0) || n > 3700) return false;
+  const kunci = `${c.mulai}|${c.gilir[0].email}|${c.gilir[1].email}|${c.sore.email}`;
+  let st = cachePeran.get(kunci);
+  if (!st) { st = { balik: [], antar: {}, kerja: {} }; cachePeran.set(kunci, st); }
+  const s = st;
+  while (s.balik.length <= n) {
+    const i = s.balik.length;
+    const dasar = shiftDasar(c, tambahHari(c.mulai, i)) || {};
+    const baris: BarisJadwal[] = daftarOrang(c).map((o) => ({ email: o.email, nama: o.nama, peran: o.peran, shift: dasar[o.email] ?? "LIBUR" }));
+    const masuk = baris.filter((b) => b.shift !== "LIBUR");
+    masuk.forEach((b) => { s.antar[b.email] = s.antar[b.email] || 0; s.kerja[b.email] = (s.kerja[b.email] || 0) + 1; });
+    const selisih = (dibalik: boolean) => {
+      const p = peranHari(baris, dibalik);
+      const r = Object.keys(s.kerja).map((em) => (s.antar[em] + (p[em] === "KURIR" ? 1 : 0)) / s.kerja[em]);
+      return Math.max(...r) - Math.min(...r);
+    };
+    const a = selisih(false), b = selisih(true);
+    const balik = Math.abs(a - b) < 1e-9 ? i % 2 === 1 : b < a;
+    const p = peranHari(baris, balik);
+    masuk.forEach((x) => { if (p[x.email] === "KURIR") s.antar[x.email]++; });
+    s.balik.push(balik);
+  }
+  return s.balik[n];
+}
 /** Tanggal yang dibalik manual oleh owner / super admin (kebalikan dari giliran otomatis). */
 export const peranDibalikManual = (c: ConfigJadwal, ymd: string) => (c.peranDibalik || []).includes(ymd);
 /** Peran hari ini dibalik? (giliran otomatis, lalu dibalik lagi bila ada tukar peran manual) */
@@ -277,9 +320,13 @@ export const KUOTA_TUKAR_PER_BULAN = 1;
 export const bolehPegang = (c: ConfigJadwal, email: string, shift: KodeShift) =>
   shift === "LIBUR" || shift === "SORE" || c.sore?.email !== email;
 
-/** Sisa kuota tukar (per jenis) seseorang di bulan tsb — menunggu & disetujui ikut dihitung. */
-export function sisaKuota(tukar: TukarShift[], email: string, bulan: string, jenis: JenisTukar) {
-  const pakai = tukar.filter((t) => t.jenis === jenis && t.bulan === bulan && (t.status === "MENUNGGU" || t.status === "DISETUJUI") && (t.pemohon === email || t.rekan === email)).length;
+/** Permintaan menunggu yang tanggalnya (atau tanggal balasannya) sudah lewat: tidak bisa dijawab & tidak memakai kuota. */
+export const tukarKedaluwarsa = (t: TukarShift, hariIni: string) =>
+  t.status === "MENUNGGU" && (t.tanggal < hariIni || (!!t.tanggalBalas && t.tanggalBalas < hariIni));
+
+/** Sisa kuota tukar (per jenis) seseorang di bulan tsb — menunggu (belum kedaluwarsa) & disetujui ikut dihitung. */
+export function sisaKuota(tukar: TukarShift[], email: string, bulan: string, jenis: JenisTukar, hariIni = "") {
+  const pakai = tukar.filter((t) => t.jenis === jenis && t.bulan === bulan && (t.status === "DISETUJUI" || (t.status === "MENUNGGU" && !tukarKedaluwarsa(t, hariIni))) && (t.pemohon === email || t.rekan === email)).length;
   return Math.max(0, KUOTA_TUKAR_PER_BULAN - pakai);
 }
 

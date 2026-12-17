@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { addDoc, arrayRemove, arrayUnion, collection, doc, onSnapshot, query, setDoc, updateDoc, where } from "firebase/firestore";
+import { addDoc, arrayRemove, arrayUnion, collection, deleteField, doc, onSnapshot, query, setDoc, updateDoc, where } from "firebase/firestore";
 import { db } from "../lib/firebase";
 import { tanggalHariKerja } from "../lib/dateLocal";
-import { aturanJemputSekarang, CONFIG_KOSONG, jemputSesuaiJadwal, langgananAturanJemput, namaDariEmail, tambahHari, type ConfigJadwal, type StatusTukar, type TukarShift } from "../lib/jadwalShift";
+import { aturanJemputSekarang, CONFIG_KOSONG, jemputSesuaiJadwal, langgananAturanJemput, namaDariEmail, tambahHari, type ConfigJadwal, type KodeShift, type StatusTukar, type TukarShift } from "../lib/jadwalShift";
 
 /** Yang berperan antar/jemput saat unit sewa kembali (null bila format kerja 3 orang tidak aktif di akun ini). */
 export function useJemputJadwal() {
@@ -64,6 +64,17 @@ export async function simpanConfigJadwal(cfg: ConfigJadwal, oleh: string) {
 /** Balik / kembalikan peran jaga toko ⇄ kurir di satu tanggal. */
 export async function balikPeran(ymd: string, dibalik: boolean) {
   await updateDoc(doc(db, "data", "jadwal_shift"), { peranDibalik: dibalik ? arrayUnion(ymd) : arrayRemove(ymd) });
+}
+
+/**
+ * Ubah jadwal darurat satu tanggal (owner / super admin): `shift` = email → shift semua orang, null = kembali ke jadwal.
+ * Catatan lebih dari 120 hari ikut dibersihkan supaya dokumen tetap kecil.
+ */
+export async function simpanUbahJadwal(tanggal: string, shift: Record<string, KodeShift> | null, lama: ConfigJadwal["ubahJadwal"] = {}) {
+  const batas = tambahHari(tanggalHariKerja(), -120);
+  const isi: Record<string, any> = { [tanggal]: shift || deleteField() };
+  Object.keys(lama || {}).forEach((t) => { if (t < batas && t !== tanggal) isi[t] = deleteField(); });
+  await setDoc(doc(db, "data", "jadwal_shift"), { ubahJadwal: isi }, { merge: true });
 }
 
 export async function ajukanTukar(data: Omit<TukarShift, "id">) {

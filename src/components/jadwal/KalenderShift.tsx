@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeftRight, ChevronDown, ChevronLeft, ChevronRight, Motorbike, Repeat, Store } from "lucide-react";
+import { ArrowLeftRight, ChevronDown, ChevronLeft, ChevronRight, Motorbike, Pencil, Repeat, Store } from "lucide-react";
 import { AKSEN_TILE, Button, IconButton, ListGroup, Notice, Pill, PopUpButton, Sheet, SubTabs, cx, kartu, konfirmasi, notify, tile } from "../../ui";
 import { dariYmd, tanggalHariKerja, toLocalYmd } from "../../lib/dateLocal";
 import {
@@ -8,6 +8,7 @@ import {
   LABEL_PERAN,
   LABEL_PERAN_PENDEK,
   WARNA_PERAN,
+  bolehPegang,
   bulanDari,
   cakupanHari,
   calonTanggalBalas,
@@ -25,6 +26,7 @@ import {
   sisaKuota,
   tambahHari,
   teksTukar,
+  tukarKedaluwarsa,
   type BarisJadwal,
   type ConfigJadwal,
   type JenisTukar,
@@ -32,7 +34,7 @@ import {
   type Peran,
   type TukarShift,
 } from "../../lib/jadwalShift";
-import { ajukanTukar, balikPeran, jawabTukar } from "../../hooks/useJadwalShift";
+import { ajukanTukar, balikPeran, jawabTukar, simpanUbahJadwal } from "../../hooks/useJadwalShift";
 
 /**
  * Kalender shift 3 orang (beta) — kartu ringkas di atas Input Pembukuan.
@@ -271,7 +273,7 @@ export default function KalenderShift({ config, tukar, email, pengurus }: { conf
   const barisHariIni = useMemo(() => (siap ? jadwalHari(config, hariIni, tukar) : null), [config, tukar, hariIni, siap]);
   const peranIni = useMemo(() => (barisHariIni ? peranHari(barisHariIni, peranDibalikDi(config, hariIni)) : {}), [barisHariIni, config, hariIni]);
   const menunggu = useMemo(
-    () => tukar.filter((t) => t.status === "MENUNGGU" && (t.tanggal >= hariIni || (t.tanggalBalas || "") >= hariIni)).sort((a, b) => a.tanggal.localeCompare(b.tanggal)),
+    () => tukar.filter((t) => t.status === "MENUNGGU" && !tukarKedaluwarsa(t, hariIni)).sort((a, b) => a.tanggal.localeCompare(b.tanggal)),
     [tukar, hariIni]
   );
   const adaMenunggu = (h: string) => menunggu.some((t) => t.tanggal === h || t.tanggalBalas === h);
@@ -509,7 +511,7 @@ export default function KalenderShift({ config, tukar, email, pengurus }: { conf
 // =====================================================================
 // Detail tanggal + peran + tukar shift / libur
 // =====================================================================
-type Mode = "lihat" | JenisTukar;
+type Mode = "lihat" | JenisTukar | "UBAH";
 
 function DetailTanggal({
   ymd,
@@ -563,7 +565,7 @@ function DetailTanggal({
     setSibukPeran(true);
     try {
       await balikPeran(tgl, !manual);
-      notify(manual ? "Peran kembali sesuai giliran otomatis." : "Peran jaga toko & antar/jemput dibalik untuk hari ini.", "positive");
+      notify(manual ? "Peran kembali otomatis." : "Peran jaga toko & antar/jemput dibalik untuk hari ini.", "positive");
     } catch (e: any) {
       notify(e?.message || "Gagal mengubah peran.", "negative");
     } finally {
@@ -575,7 +577,7 @@ function DetailTanggal({
     <Sheet
       open={!!ymd}
       onClose={onClose}
-      title={mode === "lihat" ? fmtPanjang(tgl) : mode === "SHIFT" ? "Tukar shift" : "Tukar libur"}
+      title={mode === "lihat" ? fmtPanjang(tgl) : mode === "SHIFT" ? "Tukar shift" : mode === "LIBUR" ? "Tukar libur" : "Ubah jadwal"}
       subtitle={mode === "lihat" ? (tgl === hariIni ? "Hari ini · jadwal kerja" : "Jadwal kerja") : fmtPanjang(tgl)}
       size="sm"
       zClassName="z-[262]"
@@ -624,6 +626,7 @@ function DetailTanggal({
                         <span className="truncate">
                           {b.shift === "LIBUR" ? "Libur" : `${p !== "LIBUR" ? "· " : ""}${INFO_SHIFT[b.shift].jam}${antarDari ? ` · antar mulai ${jamTeks(antarDari)}` : ""}`}
                           {b.tukar ? ` · hasil tukar ${b.tukar.jenis === "SHIFT" ? "shift" : "libur"}` : ""}
+                          {b.diubah ? " · diubah owner" : ""}
                         </span>
                       </div>
                     </div>
@@ -635,7 +638,7 @@ function DetailTanggal({
             <div className="mt-1.5 flex items-center justify-between gap-2 px-1">
               <p className="text-caption text-label-2">
                 {dibalik ? "Hari ini yang Full antar/jemput, yang lain jaga toko." : "Hari ini yang Full jaga toko, yang lain antar/jemput."}{" "}
-                {manual ? "Dibalik manual." : "Gantian otomatis tiap hari."}
+                {manual ? "Dibalik manual." : "Dibagi otomatis supaya merata."}
               </p>
               {bisaBalik && (
                 <Button variant="plain" size="sm" icon={<Repeat />} loading={sibukPeran} onClick={ubahPeran} className="shrink-0 text-tint">
@@ -690,7 +693,7 @@ function DetailTanggal({
               <LabelBagian>Tukar</LabelBagian>
               <div className="space-y-2">
                 {terkait.map((t) => (
-                  <KartuTukar key={t.id} t={t} config={config} tukar={tukar} saya={saya} pengurus={pengurus} nama={namaDari} />
+                  <KartuTukar key={t.id} t={t} config={config} tukar={tukar} saya={saya} pengurus={pengurus} nama={namaDari} hariIni={hariIni} />
                 ))}
               </div>
             </div>
@@ -710,7 +713,14 @@ function DetailTanggal({
               ? "Tanggal sudah lewat, jadwal tidak bisa ditukar."
               : `Wajib disetujui rekan yang ditukar. Tiap orang maks. ${KUOTA_TUKAR_PER_BULAN}× tukar shift dan ${KUOTA_TUKAR_PER_BULAN}× tukar libur per bulan.`}
           </p>
+          {pengurus && (
+            <Button variant="gray" size="md" block icon={<Pencil />} onClick={() => setMode("UBAH")}>
+              Ubah jadwal (darurat)
+            </Button>
+          )}
         </div>
+      ) : mode === "UBAH" ? (
+        <FormUbahJadwal tanggal={tgl} baris={baris} config={config} tukar={tukar} onSelesai={() => setMode("lihat")} />
       ) : (
         <FormTukar jenis={mode} tanggal={tgl} baris={baris} config={config} tukar={tukar} hariIni={hariIni} saya={saya} pengurus={pengurus} onSelesai={() => setMode("lihat")} />
       )}
@@ -719,10 +729,11 @@ function DetailTanggal({
 }
 
 /** Satu permintaan tukar + tombol jawab. */
-function KartuTukar({ t, config, tukar, saya, pengurus, nama }: { t: TukarShift; config: ConfigJadwal; tukar: TukarShift[]; saya: string; pengurus: boolean; nama: (em: string) => string }) {
+function KartuTukar({ t, config, tukar, saya, pengurus, nama, hariIni }: { t: TukarShift; config: ConfigJadwal; tukar: TukarShift[]; saya: string; pengurus: boolean; nama: (em: string) => string; hariIni: string }) {
   const [sibuk, setSibuk] = useState(false);
-  const bisaJawab = t.status === "MENUNGGU" && (t.rekan === saya || pengurus);
-  const bisaBatal = (t.status === "MENUNGGU" && (t.pemohon === saya || pengurus)) || (t.status === "DISETUJUI" && pengurus);
+  const basi = tukarKedaluwarsa(t, hariIni);
+  const bisaJawab = t.status === "MENUNGGU" && !basi && (t.rekan === saya || pengurus);
+  const bisaBatal = (t.status === "MENUNGGU" && !basi && (t.pemohon === saya || pengurus)) || (t.status === "DISETUJUI" && pengurus);
 
   // Jadwal masih sama seperti saat diajukan? (dihitung tanpa tukar ini)
   const masihCocok = () => {
@@ -763,9 +774,13 @@ function KartuTukar({ t, config, tukar, saya, pengurus, nama }: { t: TukarShift;
           </div>
           <div className="mt-0.5 text-caption text-label-2">{teksTukar(t, nama, fmtPendek)}</div>
         </div>
-        <Pill tone={NADA_STATUS[t.status]}>{LABEL_STATUS[t.status]}</Pill>
+        <Pill tone={basi ? "neutral" : NADA_STATUS[t.status]}>{basi ? "Kedaluwarsa" : LABEL_STATUS[t.status]}</Pill>
       </div>
-      {t.status === "MENUNGGU" && <div className="mt-1 text-caption text-label-2">Menunggu persetujuan {nama(t.rekan)}.</div>}
+      {t.status === "MENUNGGU" && (
+        <div className="mt-1 text-caption text-label-2">
+          {basi ? `Tidak dijawab ${nama(t.rekan)} sampai tanggalnya lewat. Jadwal tetap, kuota tidak terpakai.` : `Menunggu persetujuan ${nama(t.rekan)}.`}
+        </div>
+      )}
       {(bisaJawab || bisaBatal) && (
         <div className="mt-2.5 flex flex-wrap gap-2">
           {bisaJawab && (
@@ -827,7 +842,7 @@ function FormTukar({
 
   const nama = (em: string) => baris.find((b) => b.email === em)?.nama || em.split("@")[0];
   const shiftDi = (em: string): KodeShift => baris.find((b) => b.email === em)?.shift || "LIBUR";
-  const kuota = (em: string) => sisaKuota(tukar, em, bulan, jenis);
+  const kuota = (em: string) => sisaKuota(tukar, em, bulan, jenis, hariIni);
   const calon = useMemo(() => (pemohon ? (jenis === "SHIFT" ? calonTukarShift(config, baris, pemohon) : calonTukarLibur(config, baris, pemohon)) : []), [jenis, config, baris, pemohon]);
   const tanggalBalas = useMemo(
     () => (jenis === "LIBUR" && pemohon && rekan ? calonTanggalBalas(config, tukar, tanggal, pemohon, rekan, hariIni) : []),
@@ -965,6 +980,69 @@ function FormTukar({
           Kirim permintaan
         </Button>
         <p className="px-1 text-center text-caption text-label-3">Jadwal berubah setelah {rekan ? nama(rekan) : "rekan"} menyetujui.</p>
+      </div>
+    </div>
+  );
+}
+
+/** Ubah jadwal darurat satu tanggal (owner / super admin): tanpa kuota & tanpa persetujuan rekan. */
+function FormUbahJadwal({ tanggal, baris, config, tukar, onSelesai }: { tanggal: string; baris: BarisJadwal[]; config: ConfigJadwal; tukar: TukarShift[]; onSelesai: () => void }) {
+  const [draf, setDraf] = useState<Record<string, KodeShift>>(() => Object.fromEntries(baris.map((b) => [b.email, b.shift])));
+  const [sibuk, setSibuk] = useState(false);
+  const adaUbah = !!config.ubahJadwal?.[tanggal];
+  const asli = useMemo(() => jadwalHari({ ...config, ubahJadwal: undefined }, tanggal, tukar) || [], [config, tanggal, tukar]);
+  const seg = cakupanHari(baris.map((b) => ({ ...b, shift: draf[b.email] })));
+  const kosong = seg.filter((s) => s.jumlah === 0);
+  const sore1 = seg.filter((s) => s.jumlah === 1 && s.sampai > 15);
+  const samaAsli = asli.every((b) => draf[b.email] === b.shift);
+  const berubah = baris.some((b) => draf[b.email] !== b.shift);
+
+  const simpan = async (kembali: boolean) => {
+    setSibuk(true);
+    try {
+      await simpanUbahJadwal(tanggal, kembali || samaAsli ? null : draf, config.ubahJadwal);
+      notify(kembali || samaAsli ? "Jadwal kembali seperti semula." : "Jadwal diubah. Shift absen pegawai ikut berubah bila belum absen.", "positive");
+      onSelesai();
+    } catch (e: any) {
+      notify(e?.message || "Gagal menyimpan.", "negative");
+    } finally {
+      setSibuk(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <Notice tone="info">Untuk keadaan darurat (sakit, pengganti mendadak). Tanpa kuota dan tanpa persetujuan rekan.</Notice>
+      {baris.map((b) => {
+        const awal = asli.find((x) => x.email === b.email)?.shift;
+        return (
+          <div key={b.email}>
+            <LabelBagian>
+              {b.nama}
+              {awal && awal !== draf[b.email] ? <span className="normal-case tracking-normal text-label-3"> · jadwal awal {INFO_SHIFT[awal].label}</span> : null}
+            </LabelBagian>
+            <div className="flex flex-wrap gap-1.5">
+              {(["FULL", "PAGI", "SORE", "LIBUR"] as const).filter((k) => bolehPegang(config, b.email, k)).map((k) => (
+                <Chip key={k} aktif={draf[b.email] === k} onClick={() => setDraf((d) => ({ ...d, [b.email]: k }))}>
+                  {INFO_SHIFT[k].label}
+                  {k !== "LIBUR" && <span className="font-normal opacity-70">{INFO_SHIFT[k].mulai}–{INFO_SHIFT[k].selesai}</span>}
+                </Chip>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+      {kosong.length > 0 && <Notice tone="negative">Toko kosong jam {kosong.map((s) => `${jamTeks(s.dari)}–${jamTeks(s.sampai)}`).join(", ")}.</Notice>}
+      {!kosong.length && sore1.length > 0 && <Notice tone="warning">Jam {sore1.map((s) => `${jamTeks(s.dari)}–${jamTeks(s.sampai)}`).join(", ")} hanya 1 orang jaga.</Notice>}
+      <div className="space-y-2">
+        <Button variant="filled" size="lg" block disabled={!berubah} loading={sibuk} onClick={() => simpan(false)}>
+          Simpan
+        </Button>
+        {adaUbah && (
+          <Button variant="gray" size="lg" block disabled={sibuk} onClick={() => simpan(true)}>
+            Kembalikan ke jadwal awal
+          </Button>
+        )}
       </div>
     </div>
   );

@@ -311,6 +311,9 @@ export * from './prosperoEden';
 // Pengingat sewa otomatis (push notification ke HP karyawan & owner)
 export { pengingatSewaOtomatis } from './pengingatSewa';
 
+// Notifikasi tukar shift / libur (jadwal kerja 3 orang)
+export { notifTukarShiftBaru, notifTukarShiftJawab } from './notifTukarShift';
+
 // Denda absen otomatis (pegawai tidak lagi menulis langsung ke gaji_pegawai)
 export { tambahDendaAbsen } from './dendaAbsen';
 

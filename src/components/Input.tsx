@@ -3,13 +3,13 @@ import React, { useState, useEffect } from "react";
 import { lazy, Suspense } from "react";
 import type { AbsenEvidence } from "./AbsenPopup";
 const AbsenPopup = lazy(() => import("./AbsenPopup"));
-import { doc, getDoc, setDoc, serverTimestamp } from "firebase/firestore";
+import { doc, getDoc, setDoc, serverTimestamp, updateDoc } from "firebase/firestore";
 import { ref, uploadString, getDownloadURL } from "firebase/storage";
 import { db, auth, storage } from "../lib/firebase";
 import { getAbsenCycleInfo, normalizeBulanTahun } from "../lib/absenPeriod";
 import { dariYmd, menitHariKerja, namaHari, tanggalHariKerja, toLocalYmd } from "../lib/dateLocal";
 import { rupiah } from "../lib/format";
-import { OPSI_SHIFT_TIGA, namaDariEmail } from "../lib/jadwalShift";
+import { OPSI_SHIFT_TIGA, namaDariEmail, tambahHari } from "../lib/jadwalShift";
 import type { RekapAbsenHari } from "../lib/absenHari";
 import { BuktiAbsenSheet, MasukHariIni } from "./AbsenHariIni";
 import { RotateCcw } from "lucide-react";
@@ -162,6 +162,7 @@ const Input: React.FC<InputProps> = ({
     if (absenPagi || absenSiang) return; // sudah absen: shift terkunci
     if (tanggal !== tanggalHariKerja()) return; // hanya hari kerja berjalan
     if (shiftPegawai === jadwalSaya) return;
+    if (shiftPegawai === "Libur" && jadwalSaya !== "Libur") batalkanLiburOtomatis();
     setShiftPegawai(jadwalSaya);
     if (jadwalSaya === "Libur") handleLiburLog();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -218,6 +219,16 @@ const Input: React.FC<InputProps> = ({
     } catch (e) {
       console.error("Gagal menyimpan emergency log_absensi", e);
     }
+  };
+
+  // Jadwal berubah dari Libur jadi masuk (ubah jadwal darurat / tukar disetujui): log Libur hari ini ditandai dihapus
+  const batalkanLiburOtomatis = () => {
+    const em = auth.currentUser?.email?.toLowerCase().trim();
+    if (!em || !tanggal) return;
+    [tanggal, tambahHari(tanggal, 1)].forEach((d) => {
+      const r = doc(db, "log_absensi", `${d}_Libur_${em}`);
+      getDoc(r).then((s) => (s.exists() && s.data()?.tanggal === tanggal ? updateDoc(r, { status: "deleted" }) : null)).catch(() => null);
+    });
   };
 
   const handleLiburLog = async () => {
