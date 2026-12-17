@@ -78,9 +78,10 @@ type Tampilan = { mode: ModeTampil; orang: string | null; ciut: boolean };
 const bacaTampilan = (email: string): Tampilan => {
   try {
     const v = JSON.parse(localStorage.getItem(kunciTampil(email)) || "{}");
-    return { mode: v.mode === "bulan" ? "bulan" : "minggu", orang: typeof v.orang === "string" ? v.orang : null, ciut: v.ciut === true };
+    // Kalender selalu mulai tertutup (tiap buka / reload); mode & filter tetap diingat
+    return { mode: v.mode === "bulan" ? "bulan" : "minggu", orang: typeof v.orang === "string" ? v.orang : null, ciut: true };
   } catch {
-    return { mode: "minggu", orang: null, ciut: false };
+    return { mode: "minggu", orang: null, ciut: true };
   }
 };
 const simpanTampilan = (email: string, v: Tampilan) => {
