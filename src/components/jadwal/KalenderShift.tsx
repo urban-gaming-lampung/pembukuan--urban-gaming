@@ -177,21 +177,30 @@ const SelHari: React.FC<{
     </span>
   );
 
-  // Satu orang: angka kiri atas + lencana peran kanan atas, label shift di bawah (seperti tabel shift)
+  // Satu orang: angka kiri atas + lencana peran kanan atas, jam kerja di tengah, label shift di bawah
   if (satu && aksen) {
+    const info = INFO_SHIFT[satu.shift];
     return (
       <button
         type="button"
         disabled={redup}
         onClick={onClick}
-        aria-label={`${fmtPanjang(h)}: ${INFO_SHIFT[satu.shift].label}${peran?.[satu.email] && peran[satu.email] !== "LIBUR" ? `, ${LABEL_PERAN[peran[satu.email]]}` : ""}`}
-        className={cx("relative flex min-h-[62px] flex-col justify-between gap-1 rounded-control p-1 pb-1.5 text-left transition-colors disabled:pointer-events-none", aksen.bg, redup && "opacity-30")}
+        aria-label={`${fmtPanjang(h)}: ${info.label}${satu.shift !== "LIBUR" ? ` ${jamTeks(info.mulai)}–${jamTeks(info.selesai)}` : ""}${peran?.[satu.email] && peran[satu.email] !== "LIBUR" ? `, ${LABEL_PERAN[peran[satu.email]]}` : ""}`}
+        className={cx("relative flex min-h-[88px] flex-col justify-between gap-1 rounded-control p-1 pb-1.5 text-left transition-colors disabled:pointer-events-none", aksen.bg, redup && "opacity-30")}
       >
         <span className="flex items-start justify-between gap-0.5">
           {angka}
           <IkonPeran peran={peran?.[satu.email]} className="mt-1" />
         </span>
-        <span className={cx("pl-1 text-caption2 font-semibold leading-none", aksen.iconText)}>{INFO_SHIFT[satu.shift].label}</span>
+        {satu.shift !== "LIBUR" ? (
+          <span className="flex flex-wrap pl-1 text-caption2 font-medium tabular-nums leading-tight text-label">
+            <span className="whitespace-nowrap">{jamTeks(info.mulai)}</span>
+            <span className="whitespace-nowrap">–{jamTeks(info.selesai)}</span>
+          </span>
+        ) : (
+          <span aria-hidden />
+        )}
+        <span className={cx("pl-1 text-caption2 font-semibold leading-none", aksen.iconText)}>{info.label}</span>
         {menunggu && <span className="absolute bottom-1 right-1 h-1.5 w-1.5 rounded-full bg-warning" aria-hidden />}
       </button>
     );
@@ -204,7 +213,7 @@ const SelHari: React.FC<{
       onClick={onClick}
       aria-label={`${fmtPanjang(h)}${baris ? ": " + baris.map((b) => `${b.nama} ${INFO_SHIFT[b.shift].label}`).join(", ") : ""}`}
       className={cx(
-        "relative flex min-h-[58px] flex-col items-center justify-center gap-1.5 rounded-control py-1 transition-colors hover:bg-fill/60 active:bg-fill disabled:pointer-events-none",
+        "relative flex min-h-[66px] flex-col items-center justify-center gap-1.5 rounded-control py-1 transition-colors hover:bg-fill/60 active:bg-fill disabled:pointer-events-none",
         redup && "opacity-30"
       )}
     >
