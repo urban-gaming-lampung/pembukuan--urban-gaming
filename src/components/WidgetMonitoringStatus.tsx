@@ -7,7 +7,7 @@ import { Button, Card, ContextMenu, cx, Eyebrow, IconBadge, LineItem, LineList, 
 import { buildSewaTable } from "../lib/priceLists";
 import { formatK } from "../lib/format";
 import { formatWa } from "../lib/wa";
-import { daftarSewaBerjalan, jenisUnit, perluKonfirmasiKembali, SewaBerjalan, tagihanBelumBayar } from "../lib/sewa";
+import { daftarSewaBerjalan, jenisUnit, perluKonfirmasiKembali, perluKonfirmasiPenjemput, SewaBerjalan, tagihanBelumBayar } from "../lib/sewa";
 import { batasKembali, hitungDendaTelat, INGATKAN_SEBELUM_MENIT, labelLamaTelat, labelPengingat, tarifTelatPerJam, waktuRelatif } from "../lib/pengingatSewa";
 import PeringatanSewaHabis, { bisaIngatkan, kirimPengingatSewa, sumberSewa } from "./PeringatanSewaHabis";
 
@@ -179,7 +179,7 @@ const WidgetMonitoringStatus: React.FC<WidgetMonitoringStatusProps> = ({
   }, [activeRentals, currentUserEmail]);
 
   // Peringatan "waktu sewa habis" untuk sewa yang dicatat admin ini
-  const perluKonfirmasi = useMemo(() => activeRentals.filter((u) => perluKonfirmasiKembali(u, currentUserEmail, now)), [activeRentals, currentUserEmail, now]);
+  const perluKonfirmasi = useMemo(() => activeRentals.filter((u) => perluKonfirmasiKembali(u, currentUserEmail, now) || perluKonfirmasiPenjemput(u, currentUserEmail, now)), [activeRentals, currentUserEmail, now]);
 
   // ===== Pengingat WhatsApp penyewa =====
   const waktunyaIngatkan = (u: KartuUnit) => bisaIngatkan(u) && !u.isVerified && now >= (u.endMs || 0) - INGATKAN_SEBELUM_MENIT * 60000;

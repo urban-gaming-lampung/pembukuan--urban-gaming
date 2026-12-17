@@ -34,7 +34,7 @@ import HalamanLainnyaDaftar, { JUDUL_LAINNYA, KembaliLainnya, MENU_LAINNYA } fro
 import useRequestEditPending from "./hooks/useRequestEditPending";
 import useRekrutmenUnread from "./hooks/useRekrutmenUnread";
 import { useJadwalShift } from "./hooks/useJadwalShift";
-import { INFO_SHIFT, shiftOrang } from "./lib/jadwalShift";
+import { INFO_SHIFT, pasangAturanJemput, shiftOrang } from "./lib/jadwalShift";
 const KalenderShift = lazy(() => import("./components/jadwal/KalenderShift"));
 import { jumlahPerhatianBooking, sinkronDpBooking, useBookingSewa } from "./lib/bookingSewa";
 import type { HalamanLainnya, TabUtama } from "./lib/navigasi";
@@ -273,6 +273,10 @@ export default function App() {
   // Format kerja 3 orang (beta): hanya dimuat & berdampak untuk owner / super admin — akun admin tidak berubah
   const jadwalShift = useJadwalShift(isSuperAdminOrOwner);
   const betaTiga = isSuperAdminOrOwner && jadwalShift.config.format === "3";
+  // Penjemput unit sewa sesuai jadwal & peran → dasar bagi ongkir antar/jemput (peringatan kembali & rincian sewa)
+  useEffect(() => {
+    pasangAturanJemput(betaTiga ? { config: jadwalShift.config, tukar: jadwalShift.tukar } : null);
+  }, [betaTiga, jadwalShift.config, jadwalShift.tukar]);
   const jadwalSaya = useMemo(() => {
     if (!betaTiga || !user?.email) return null;
     const k = shiftOrang(jadwalShift.config, tanggal, user.email, jadwalShift.tukar);

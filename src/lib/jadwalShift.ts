@@ -336,3 +336,58 @@ export const kodeDariTeksAbsen = (s: string): KodeShift | null => {
   if (l.includes("libur")) return "LIBUR";
   return null;
 };
+
+// ---------- penjemput unit sewa (bagi ongkir sesuai peran) ----------
+export interface PenjemputJadwal {
+  email: string;
+  nama: string;
+  /** Hari kerja & teks waktu jemput ("Jum 19 Des, 21.30"; toko tutup → jam buka 10.00) */
+  tanggal: string;
+  waktu: string;
+  /** Dia satu-satunya yang masuk di jam itu */
+  sendirian: boolean;
+  /** Email semua yang masuk di jam itu */
+  masuk: string[];
+  /** Keadaan pengantar di jam itu: libur / sudah pulang / belum masuk / jaga toko ('' = di luar jadwal) */
+  alasanPengantar: string;
+}
+
+/**
+ * Penjemput unit sewa sesuai jadwal & peran saat unit kembali (`ms`).
+ * Yang berperan antar/jemput di jam itu = penjemput; bila hanya satu orang masuk → dia.
+ * Penjemput ≠ pengantar → bagian ongkir pegawai dibagi 2 (lib/sewa penerimaOngkir).
+ * Toko tutup (00.00–10.00) → dihitung jam buka 10.00 hari itu. null = jadwal belum ada / tak ada yang masuk.
+ */
+export function penjemputSesuaiJadwal(c: ConfigJadwal, tukar: TukarShift[], ms?: number | null, pengantar?: string): PenjemputJadwal | null {
+  if (!ms || c.format !== "3" || !configSiap(c)) return null;
+  const d = new Date(ms);
+  const tanggal = toLocalYmd(d);
+  const buka = d.getHours() >= JAM_BUKA;
+  const jam = buka ? d.getHours() : JAM_BUKA;
+  const baris = jadwalHari(c, tanggal, tukar);
+  if (!baris) return null;
+  const ada = baris.filter((b) => b.shift !== "LIBUR" && INFO_SHIFT[b.shift].mulai <= jam && jam < INFO_SHIFT[b.shift].selesai);
+  if (!ada.length) return null;
+  const peran = peranHari(baris, peranDibalikDi(c, tanggal));
+  const p = (ada.length > 1 && ada.find((b) => peran[b.email] === "KURIR")) || ada[0];
+  const em = String(pengantar || "").toLowerCase().trim();
+  const bp = baris.find((b) => b.email === em);
+  const alasanPengantar = !bp || bp.email === p.email ? ""
+    : bp.shift === "LIBUR" ? "libur"
+    : jam >= INFO_SHIFT[bp.shift].selesai ? "sudah pulang"
+    : jam < INFO_SHIFT[bp.shift].mulai ? "belum masuk" : "jaga toko";
+  const hari = d.toLocaleDateString("id-ID", { weekday: "short", day: "numeric", month: "short" });
+  const jamMenit = buka ? `${String(d.getHours()).padStart(2, "0")}.${String(d.getMinutes()).padStart(2, "0")}` : jamTeks(JAM_BUKA);
+  return { email: p.email, nama: p.nama, tanggal, waktu: `${hari}, ${jamMenit}`, sendirian: ada.length === 1, masuk: ada.map((b) => b.email), alasanPengantar };
+}
+
+// Aturan jemput aktif (format 3 orang, beta: hanya owner / super admin) — dipasang App, dibaca peringatan & rincian sewa
+export type AturanJemput = { config: ConfigJadwal; tukar: TukarShift[] } | null;
+let aturanJemput: AturanJemput = null;
+const pendengarJemput = new Set<() => void>();
+export const pasangAturanJemput = (a: AturanJemput) => { aturanJemput = a; pendengarJemput.forEach((f) => f()); };
+export const aturanJemputSekarang = () => aturanJemput;
+export const langgananAturanJemput = (f: () => void) => { pendengarJemput.add(f); return () => { pendengarJemput.delete(f); }; };
+/** Penjemput sesuai jadwal memakai aturan aktif (null bila format kerja 3 orang tidak aktif di akun ini). */
+export const penjemputUntuk = (ms?: number | null, pengantar?: string) =>
+  aturanJemput ? penjemputSesuaiJadwal(aturanJemput.config, aturanJemput.tukar, ms, pengantar) : null;

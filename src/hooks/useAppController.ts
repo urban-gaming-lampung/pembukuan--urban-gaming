@@ -26,7 +26,7 @@ import { pulihkanKategoriStokHilangDariRiwayat, pulihkanStokJualanDariRiwayat } 
 import { isBarisNota, sinkronNotaKePembukuan, useNotaHariKerja } from "../lib/posPembukuan";
 import { CatatanPengingat, hitungDendaTelat, wajibWaPenyewa } from "../lib/pengingatSewa";
 import { getAplikasiWa, punyaAplikasiWaLokal, setAplikasiWa, waValid } from "../lib/wa";
-import { cariBarisSewa, daftarSewaBerjalan, dpBookingBaris, hargaDasarSewa, ONGKIR_BAGI_HASIL_SEJAK, ongkirBaris, ongkirPengantar, penerimaOngkir, perluKonfirmasiKembali, siapkanOngkirSimpan, tagihanBelumBayar, waBaris } from "../lib/sewa";
+import { cariBarisSewa, daftarSewaBerjalan, dpBookingBaris, hargaDasarSewa, ONGKIR_BAGI_HASIL_SEJAK, ongkirBaris, ongkirPengantar, penerimaOngkir, perluKonfirmasiKembali, perluKonfirmasiPenjemput, siapkanOngkirSimpan, tagihanBelumBayar, waBaris } from "../lib/sewa";
 import { bayarCash, bayarTransfer, catatLogPembukuan, periodRange, saringPeriode, totalBaris } from "../lib/keuangan";
 import { pad, rupiah, toInt } from "../lib/format";
 import { PdfExporterHandle } from "../components/PdfExporter";
@@ -1564,7 +1564,7 @@ export default function useAppController() {
     const evalRentals = () => {
       const now = Date.now();
       const next = daftarSewaBerjalan({ history, rowsSewa, activeDate: tanggal, now }).filter((u) =>
-        perluKonfirmasiKembali(u, emailUser, now)
+        perluKonfirmasiKembali(u, emailUser, now) || perluKonfirmasiPenjemput(u, emailUser, now)
       );
       setUnverifiedRentals((prev) => {
         if (prev.length !== next.length) return next;

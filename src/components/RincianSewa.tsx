@@ -5,9 +5,10 @@ import TableEditor, { AutoFitInput, AutoFitSelect } from "./TableEditor";
 import { TimeField } from "../ui";
 import { RowSewa } from "../lib/types";
 import { rupiah, toInt, formatRibuanInput } from "../lib/format";
-import { Receipt } from "lucide-react";
+import { CalendarClock, Receipt } from "lucide-react";
 import { buildSewaTable } from "../lib/priceLists";
-import { dasarDariHarga, dpBookingBaris, hargaDasarSewa, hargaKolomSewa, JENIS_DENDA, LAMA_DP_BOOKING } from "../lib/sewa";
+import { dasarDariHarga, dpBookingBaris, hargaDasarSewa, hargaKolomSewa, JENIS_DENDA, LAMA_DP_BOOKING, waktuSewa } from "../lib/sewa";
+import { usePenjemputJadwal } from "../hooks/useJadwalShift";
 import { formatWa, rapikanWa, waValid } from "../lib/wa";
 import { isUrbanUserDocId } from "../lib/urbanUsers";
 import NotaSewaSheet from "./NotaSewaSheet";
@@ -41,6 +42,7 @@ const RincianSewa: React.FC<{
 }> = ({ rows, setRows, blank, hargaItems, userEmail, isMobileTable, tanggal = "", waTerakhir = {} }) => {
   const sewaTable = React.useMemo(() => buildSewaTable(hargaItems), [hargaItems]);
   const { table, jenisOptions, lamaOptions } = sewaTable;
+  const penjemputJadwal = usePenjemputJadwal();
 
   // Fetch registered active users from Firebase
   const [allUsers, setAllUsers] = useState<{ id: string }[]>([]);
@@ -602,6 +604,26 @@ const RincianSewa: React.FC<{
               {!tanpaOngkir && jemput && (
                 <div className="mt-1 text-caption text-label-2">Ongkir pegawai dibagi 2: antar {antar.split("@")[0]} · jemput {jemput.split("@")[0]}</div>
               )}
+              {(() => {
+                // Format kerja 3 orang: saran penjemput sesuai jadwal & peran saat unit kembali
+                if (tanpaOngkir || !penjemputJadwal) return null;
+                const saran = penjemputJadwal(waktuSewa(row as any, tanggal)?.selesai, antar);
+                const id = saran && saran.email !== antar.toLowerCase().trim() ? allUsers.find((u) => u.id.toLowerCase().trim() === saran.email)?.id : undefined;
+                if (!saran || !id || id === jemput) return null;
+                return (
+                  <button
+                    type="button"
+                    onClick={() => updateRow(rowIndex, { dijemputOleh: id } as any)}
+                    className="mt-1 flex w-full min-w-0 items-center gap-1.5 rounded-control bg-positive/10 px-2 py-1.5 text-left text-caption text-label-2"
+                  >
+                    <CalendarClock className="h-3.5 w-3.5 shrink-0 text-positive" />
+                    <span className="min-w-0 flex-1 truncate">
+                      Jadwal {saran.waktu}: <b className="font-semibold text-label">{saran.nama}</b> jemput{saran.alasanPengantar ? ` (${antar.split("@")[0]} ${saran.alasanPengantar})` : ""}
+                    </span>
+                    <span className="shrink-0 font-semibold text-positive">Pakai</span>
+                  </button>
+                );
+              })()}
             </div>
           );
         }
