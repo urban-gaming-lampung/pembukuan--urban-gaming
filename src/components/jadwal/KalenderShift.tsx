@@ -281,6 +281,15 @@ export default function KalenderShift({ config, tukar, email, pengurus }: { conf
     );
   }
 
+  // Sorotan "Hari ini": shift akun ini (bila ada di jadwal), atau pegawai yang sedang difilter
+  const sorotan = (() => {
+    if (!barisHariIni) return null;
+    const diri = barisHariIni.find((b) => b.email === saya);
+    if (diri) return { b: diri, judul: "Hari ini kamu" };
+    const dipilih = orang !== "semua" ? barisHariIni.find((b) => b.email === orang) : undefined;
+    return dipilih ? { b: dipilih, judul: `Hari ini ${dipilih.nama}` } : null;
+  })();
+
   const geser = (n: number) => {
     setArah(n > 0 ? "kanan" : "kiri");
     setFokus(bulan ? geserBulan(fokus, n) : tambahHari(fokus, 7 * n));
@@ -367,18 +376,33 @@ export default function KalenderShift({ config, tukar, email, pengurus }: { conf
         <IconButton size="sm" variant="plain" label={bulan ? "Bulan berikutnya" : "Minggu berikutnya"} onClick={() => geser(1)}>
           <ChevronRight />
         </IconButton>
-        {!memuatHariIni && (
+        {!sorotan && !memuatHariIni && (
           <button type="button" onClick={keHariIni} className="hit-44 shrink-0 rounded-full px-1.5 text-footnote font-semibold text-tint">
             Hari ini
           </button>
         )}
-        <PopUpButton<string>
-          label="Tampilkan pegawai"
-          className="ml-auto"
-          value={orang}
-          onChange={(v) => setTampil((t) => ({ ...t, orang: v }))}
-          options={[{ key: "semua", label: "Semua" }, ...orangList.map((o) => ({ key: o.email, label: o.nama }))]}
-        />
+        <div className="ml-auto flex min-w-0 items-center gap-1.5">
+          {sorotan && (
+            <button
+              type="button"
+              onClick={() => (memuatHariIni ? setBuka(hariIni) : keHariIni())}
+              aria-label={`${sorotan.judul}: ${INFO_SHIFT[sorotan.b.shift].label}${memuatHariIni ? "" : ", ketuk untuk kembali ke hari ini"}`}
+              className={cx("flex min-w-0 flex-col items-start rounded-control px-2.5 py-1 text-left transition-opacity active:opacity-70", AKSEN_TILE[INFO_SHIFT[sorotan.b.shift].warna].bg)}
+            >
+              <span className="max-w-full truncate text-caption2 leading-tight text-label-2">{sorotan.judul}</span>
+              <span className={cx("flex items-center gap-1 text-subhead font-bold leading-tight", AKSEN_TILE[INFO_SHIFT[sorotan.b.shift].warna].iconText)}>
+                {INFO_SHIFT[sorotan.b.shift].label}
+                <IkonPeran peran={peranIni[sorotan.b.email]} />
+              </span>
+            </button>
+          )}
+          <PopUpButton<string>
+            label="Tampilkan pegawai"
+            value={orang}
+            onChange={(v) => setTampil((t) => ({ ...t, orang: v }))}
+            options={[{ key: "semua", label: "Semua" }, ...orangList.map((o) => ({ key: o.email, label: o.nama }))]}
+          />
+        </div>
       </div>
 
       {/* Kalender (geser kiri/kanan untuk pindah bulan / minggu) */}
