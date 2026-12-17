@@ -2,12 +2,12 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { addDoc, arrayRemove, arrayUnion, collection, doc, onSnapshot, query, setDoc, updateDoc, where } from "firebase/firestore";
 import { db } from "../lib/firebase";
 import { tanggalHariKerja } from "../lib/dateLocal";
-import { aturanJemputSekarang, CONFIG_KOSONG, langgananAturanJemput, namaDariEmail, penjemputSesuaiJadwal, tambahHari, type ConfigJadwal, type StatusTukar, type TukarShift } from "../lib/jadwalShift";
+import { aturanJemputSekarang, CONFIG_KOSONG, jemputSesuaiJadwal, langgananAturanJemput, namaDariEmail, tambahHari, type ConfigJadwal, type StatusTukar, type TukarShift } from "../lib/jadwalShift";
 
-/** Penjemput unit sewa sesuai jadwal (null bila format kerja 3 orang tidak aktif di akun ini). */
-export function usePenjemputJadwal() {
+/** Yang berperan antar/jemput saat unit sewa kembali (null bila format kerja 3 orang tidak aktif di akun ini). */
+export function useJemputJadwal() {
   const a = useSyncExternalStore(langgananAturanJemput, aturanJemputSekarang);
-  return useMemo(() => (a ? (ms?: number | null, pengantar?: string) => penjemputSesuaiJadwal(a.config, a.tukar, ms, pengantar) : null), [a]);
+  return useMemo(() => (a ? (ms?: number | null) => jemputSesuaiJadwal(a.config, a.tukar, ms) : null), [a]);
 }
 
 /**

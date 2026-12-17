@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { AlertCircle, Clock, MessageCircle } from "lucide-react";
 import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
-import { usePenjemputJadwal } from "../hooks/useJadwalShift";
+import { useJemputJadwal } from "../hooks/useJadwalShift";
 import { batasKembali, hitungDendaTelat, labelLamaTelat, pesanPengingat, waktuRelatif } from "../lib/pengingatSewa";
 import { rupiah } from "../lib/format";
 import { bukaWa } from "../lib/wa";
@@ -52,8 +52,9 @@ const PeringatanSewaHabis: React.FC<{
   const [tunda, setTunda] = useState<Record<string, number>>(() => bacaTunda());
   const [now, setNow] = useState(Date.now());
   // Siapa yang menjemput unit (bila diantar orang lain) — menentukan pembagian ongkir pegawai
-  const [jemput, setJemput] = useState<{ uid: string; pilih: "jadwal" | "antar" | "saya" | "penyewa" } | null>(null);
-  const penjemputJadwal = usePenjemputJadwal();
+  // pilih: "antar" | "saya" | "penyewa" | email pegawai antar/jemput (format kerja 3 orang)
+  const [jemput, setJemput] = useState<{ uid: string; pilih: string } | null>(null);
+  const jemputJadwal = useJemputJadwal();
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 15000);
     return () => clearInterval(t);
@@ -80,27 +81,29 @@ const PeringatanSewaHabis: React.FC<{
   const raw: any = u._rawRow || {};
   const emailSaya = String(userEmail || "").toLowerCase().trim();
   const pengantar = String(raw.diantarOleh || "").toLowerCase().trim();
-  // Format kerja 3 orang: penjemput sesuai jadwal & peran saat unit kembali (dipilih otomatis, tetap bisa diganti)
-  const saran = raw.isOngkir === "YA" && !!pengantar && !raw.dijemputOleh && penjemputJadwal ? penjemputJadwal(u.endMs, pengantar) : null;
-  const jadwalLain = !!saran && saran.email !== pengantar;
-  const tanyaJemput = raw.isOngkir === "YA" && !!pengantar && !!emailSaya && !raw.dijemputOleh && (pengantar !== emailSaya || jadwalLain);
-  const pilihan = jemput?.uid === u.uid ? jemput.pilih : jadwalLain ? "jadwal" : null;
+  // Format kerja 3 orang: pilihan penjemput hanya yang berperan antar/jemput saat unit kembali; admin tetap yang memilih
+  const jadwal = raw.isOngkir === "YA" && !!pengantar && !raw.dijemputOleh && jemputJadwal ? jemputJadwal(u.endMs) : null;
+  const kurirLain = jadwal ? jadwal.kurir.filter((k) => k.email !== pengantar) : [];
+  const tanyaJemput = raw.isOngkir === "YA" && !!pengantar && !!emailSaya && !raw.dijemputOleh && (jadwal ? kurirLain.length > 0 : pengantar !== emailSaya);
+  const pilihan = jemput?.uid === u.uid ? jemput.pilih : null;
   const belumPilih = tanyaJemput && !pilihan;
+  const dibagi = !!pilihan && pilihan !== "antar" && pilihan !== "penyewa";
   const sumberDasar = sumberSewa(u);
   const sumber = (tanyaJemput && pilihan
-    ? { ...sumberDasar, _dijemputOleh: pilihan === "saya" ? emailSaya : pilihan === "jadwal" && saran ? saran.email : "" }
+    ? { ...sumberDasar, _dijemputOleh: dibagi ? (pilihan === "saya" ? emailSaya : pilihan) : "" }
     : sumberDasar) as ReturnType<typeof sumberSewa>;
   const jawab = (item: ReturnType<typeof sumberSewa>) => { setJemput(null); onSelesaiPaksa?.(); onVerify(item); };
   const namaPengantar = pengantar.split("@")[0];
-  const opsiJemput: { k: "jadwal" | "antar" | "saya" | "penyewa"; l: string; s: string }[] = [
-    ...(jadwalLain && saran ? [{ k: "jadwal" as const, l: saran.email === emailSaya ? "Saya" : saran.nama, s: "sesuai jadwal" }] : []),
+  const opsiJemput: { k: string; l: string; s: string }[] = [
     { k: "antar", l: pengantar === emailSaya ? "Saya" : namaPengantar || "Pengantar", s: "yang antar" },
-    ...(pengantar !== emailSaya && saran?.email !== emailSaya ? [{ k: "saya" as const, l: "Saya", s: sapaan }] : []),
+    ...(jadwal
+      ? kurirLain.slice(0, 2).map((x) => ({ k: x.email, l: x.email === emailSaya ? "Saya" : x.nama, s: "antar/jemput" }))
+      : [{ k: "saya", l: "Saya", s: sapaan }]),
     { k: "penyewa", l: "Penyewa", s: "datang sendiri" },
   ];
-  const ketJemput = pilihan === "jadwal" && saran
-    ? `${saran.waktu}: ${saran.sendirian ? `${saran.nama} jaga sendiri` : `giliran ${saran.nama} antar/jemput`}${saran.alasanPengantar ? `, ${namaPengantar} ${saran.alasanPengantar}` : ""}. Ongkir pegawai dibagi 2.`
-    : pilihan === "saya" ? "Ongkir pegawai dibagi 2 dengan pengantar." : "Ongkir pegawai tetap penuh ke pengantar.";
+  const ketJemput = dibagi ? "Ongkir pegawai dibagi 2 dengan pengantar."
+    : pilihan ? "Ongkir pegawai tetap penuh ke pengantar."
+    : jadwal ? `Yang antar/jemput sesuai jadwal ${jadwal.waktu}.` : "Ongkir pegawai tetap penuh ke pengantar.";
   const pilihJemput = tanyaJemput ? (
     <div className="mb-3 w-full text-left">
       <div className="mb-1.5 text-footnote font-medium text-label-2">Siapa yang menjemput unit?</div>

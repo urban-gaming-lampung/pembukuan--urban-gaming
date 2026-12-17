@@ -5,10 +5,10 @@ import TableEditor, { AutoFitInput, AutoFitSelect } from "./TableEditor";
 import { TimeField } from "../ui";
 import { RowSewa } from "../lib/types";
 import { rupiah, toInt, formatRibuanInput } from "../lib/format";
-import { CalendarClock, Receipt } from "lucide-react";
+import { Receipt } from "lucide-react";
 import { buildSewaTable } from "../lib/priceLists";
 import { dasarDariHarga, dpBookingBaris, hargaDasarSewa, hargaKolomSewa, JENIS_DENDA, LAMA_DP_BOOKING, waktuSewa } from "../lib/sewa";
-import { usePenjemputJadwal } from "../hooks/useJadwalShift";
+import { useJemputJadwal } from "../hooks/useJadwalShift";
 import { formatWa, rapikanWa, waValid } from "../lib/wa";
 import { isUrbanUserDocId } from "../lib/urbanUsers";
 import NotaSewaSheet from "./NotaSewaSheet";
@@ -42,7 +42,7 @@ const RincianSewa: React.FC<{
 }> = ({ rows, setRows, blank, hargaItems, userEmail, isMobileTable, tanggal = "", waTerakhir = {} }) => {
   const sewaTable = React.useMemo(() => buildSewaTable(hargaItems), [hargaItems]);
   const { table, jenisOptions, lamaOptions } = sewaTable;
-  const penjemputJadwal = usePenjemputJadwal();
+  const jemputJadwal = useJemputJadwal();
 
   // Fetch registered active users from Firebase
   const [allUsers, setAllUsers] = useState<{ id: string }[]>([]);
@@ -585,6 +585,9 @@ const RincianSewa: React.FC<{
           const antar = String((row as any).diantarOleh || "");
           const tanpaOngkir = (row as any).isOngkir !== "YA" || !antar;
           const jemput = String((row as any).dijemputOleh || "");
+          // Format kerja 3 orang: pilihan penjemput hanya yang berperan antar/jemput saat unit kembali
+          const jadwal = !tanpaOngkir && jemputJadwal ? jemputJadwal(waktuSewa(row as any, tanggal)?.selesai) : null;
+          const opsiJemput = allUsers.filter((u) => u.id !== antar && (!jadwal || u.id === jemput || jadwal.kurir.some((k) => k.email === u.id.toLowerCase().trim())));
           return (
             <div className="min-w-0">
               <AutoFitSelect
@@ -597,33 +600,18 @@ const RincianSewa: React.FC<{
                 onChange={(e) => updateRow(rowIndex, { dijemputOleh: e.target.value === antar ? "" : e.target.value } as any)}
               >
                 <option value="" className="bg-surface text-label">{antar ? `Sama (${antar.split("@")[0]})` : "Sama dengan pengantar"}</option>
-                {allUsers.filter((u) => u.id !== antar).map((u, i) => (
+                {opsiJemput.map((u, i) => (
                   <option key={i} value={u.id} className="bg-surface text-label">{u.id.split("@")[0]}</option>
                 ))}
               </AutoFitSelect>
               {!tanpaOngkir && jemput && (
                 <div className="mt-1 text-caption text-label-2">Ongkir pegawai dibagi 2: antar {antar.split("@")[0]} · jemput {jemput.split("@")[0]}</div>
               )}
-              {(() => {
-                // Format kerja 3 orang: saran penjemput sesuai jadwal & peran saat unit kembali
-                if (tanpaOngkir || !penjemputJadwal) return null;
-                const saran = penjemputJadwal(waktuSewa(row as any, tanggal)?.selesai, antar);
-                const id = saran && saran.email !== antar.toLowerCase().trim() ? allUsers.find((u) => u.id.toLowerCase().trim() === saran.email)?.id : undefined;
-                if (!saran || !id || id === jemput) return null;
-                return (
-                  <button
-                    type="button"
-                    onClick={() => updateRow(rowIndex, { dijemputOleh: id } as any)}
-                    className="mt-1 flex w-full min-w-0 items-center gap-1.5 rounded-control bg-positive/10 px-2 py-1.5 text-left text-caption text-label-2"
-                  >
-                    <CalendarClock className="h-3.5 w-3.5 shrink-0 text-positive" />
-                    <span className="min-w-0 flex-1 truncate">
-                      Jadwal {saran.waktu}: <b className="font-semibold text-label">{saran.nama}</b> jemput{saran.alasanPengantar ? ` (${antar.split("@")[0]} ${saran.alasanPengantar})` : ""}
-                    </span>
-                    <span className="shrink-0 font-semibold text-positive">Pakai</span>
-                  </button>
-                );
-              })()}
+              {jadwal && !jemput && (
+                <div className="mt-1 truncate text-caption text-label-3">
+                  {opsiJemput.length ? `Antar/jemput ${jadwal.waktu}` : `Tidak ada yang antar/jemput ${jadwal.waktu}`}
+                </div>
+              )}
             </div>
           );
         }

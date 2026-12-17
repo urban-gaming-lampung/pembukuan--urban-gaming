@@ -337,28 +337,24 @@ export const kodeDariTeksAbsen = (s: string): KodeShift | null => {
   return null;
 };
 
-// ---------- penjemput unit sewa (bagi ongkir sesuai peran) ----------
-export interface PenjemputJadwal {
-  email: string;
-  nama: string;
+// ---------- penjemput unit sewa (pilihan dibatasi peran antar/jemput) ----------
+export interface JemputJadwal {
   /** Hari kerja & teks waktu jemput ("Jum 19 Des, 21.30"; toko tutup → jam buka 10.00) */
   tanggal: string;
   waktu: string;
-  /** Dia satu-satunya yang masuk di jam itu */
-  sendirian: boolean;
+  /** Yang berperan antar/jemput & tersedia di jam itu (orang yang jaga sendirian tidak termasuk) */
+  kurir: { email: string; nama: string }[];
   /** Email semua yang masuk di jam itu */
   masuk: string[];
-  /** Keadaan pengantar di jam itu: libur / sudah pulang / belum masuk / jaga toko ('' = di luar jadwal) */
-  alasanPengantar: string;
 }
 
 /**
- * Penjemput unit sewa sesuai jadwal & peran saat unit kembali (`ms`).
- * Yang berperan antar/jemput di jam itu = penjemput; bila hanya satu orang masuk → dia.
- * Penjemput ≠ pengantar → bagian ongkir pegawai dibagi 2 (lib/sewa penerimaOngkir).
- * Toko tutup (00.00–10.00) → dihitung jam buka 10.00 hari itu. null = jadwal belum ada / tak ada yang masuk.
+ * Pegawai yang boleh dipilih sebagai penjemput unit sewa saat unit kembali (`ms`): yang berperan
+ * antar/jemput di jam itu. Admin tetap yang memilih (atau pengantar sendiri / penyewa datang sendiri);
+ * penjemput ≠ pengantar → bagian ongkir pegawai dibagi 2 (lib/sewa penerimaOngkir).
+ * Toko tutup (00.00–10.00) → dihitung jam buka 10.00 hari itu. null = jadwal belum ada.
  */
-export function penjemputSesuaiJadwal(c: ConfigJadwal, tukar: TukarShift[], ms?: number | null, pengantar?: string): PenjemputJadwal | null {
+export function jemputSesuaiJadwal(c: ConfigJadwal, tukar: TukarShift[], ms?: number | null): JemputJadwal | null {
   if (!ms || c.format !== "3" || !configSiap(c)) return null;
   const d = new Date(ms);
   const tanggal = toLocalYmd(d);
@@ -367,18 +363,11 @@ export function penjemputSesuaiJadwal(c: ConfigJadwal, tukar: TukarShift[], ms?:
   const baris = jadwalHari(c, tanggal, tukar);
   if (!baris) return null;
   const ada = baris.filter((b) => b.shift !== "LIBUR" && INFO_SHIFT[b.shift].mulai <= jam && jam < INFO_SHIFT[b.shift].selesai);
-  if (!ada.length) return null;
   const peran = peranHari(baris, peranDibalikDi(c, tanggal));
-  const p = (ada.length > 1 && ada.find((b) => peran[b.email] === "KURIR")) || ada[0];
-  const em = String(pengantar || "").toLowerCase().trim();
-  const bp = baris.find((b) => b.email === em);
-  const alasanPengantar = !bp || bp.email === p.email ? ""
-    : bp.shift === "LIBUR" ? "libur"
-    : jam >= INFO_SHIFT[bp.shift].selesai ? "sudah pulang"
-    : jam < INFO_SHIFT[bp.shift].mulai ? "belum masuk" : "jaga toko";
+  const kurir = ada.length > 1 ? ada.filter((b) => peran[b.email] === "KURIR").map((b) => ({ email: b.email, nama: b.nama })) : [];
   const hari = d.toLocaleDateString("id-ID", { weekday: "short", day: "numeric", month: "short" });
   const jamMenit = buka ? `${String(d.getHours()).padStart(2, "0")}.${String(d.getMinutes()).padStart(2, "0")}` : jamTeks(JAM_BUKA);
-  return { email: p.email, nama: p.nama, tanggal, waktu: `${hari}, ${jamMenit}`, sendirian: ada.length === 1, masuk: ada.map((b) => b.email), alasanPengantar };
+  return { tanggal, waktu: `${hari}, ${jamMenit}`, kurir, masuk: ada.map((b) => b.email) };
 }
 
 // Aturan jemput aktif (format 3 orang, beta: hanya owner / super admin) — dipasang App, dibaca peringatan & rincian sewa
@@ -388,6 +377,6 @@ const pendengarJemput = new Set<() => void>();
 export const pasangAturanJemput = (a: AturanJemput) => { aturanJemput = a; pendengarJemput.forEach((f) => f()); };
 export const aturanJemputSekarang = () => aturanJemput;
 export const langgananAturanJemput = (f: () => void) => { pendengarJemput.add(f); return () => { pendengarJemput.delete(f); }; };
-/** Penjemput sesuai jadwal memakai aturan aktif (null bila format kerja 3 orang tidak aktif di akun ini). */
-export const penjemputUntuk = (ms?: number | null, pengantar?: string) =>
-  aturanJemput ? penjemputSesuaiJadwal(aturanJemput.config, aturanJemput.tukar, ms, pengantar) : null;
+/** Antar/jemput sesuai jadwal memakai aturan aktif (null bila format kerja 3 orang tidak aktif di akun ini). */
+export const jemputUntuk = (ms?: number | null) =>
+  aturanJemput ? jemputSesuaiJadwal(aturanJemput.config, aturanJemput.tukar, ms) : null;

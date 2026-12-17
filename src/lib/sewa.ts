@@ -8,7 +8,7 @@ import { waktuHariKerja, toLocalYmd } from "./dateLocal";
 import { getSewaPrice, SewaTable } from "./priceLists";
 import { rapikanWa } from "./wa";
 import type { HistoryItem } from "./types";
-import { penjemputUntuk } from "./jadwalShift";
+import { jemputUntuk } from "./jadwalShift";
 
 /** Baris sewa dari form / history (kolom tambahan `_...` ikut tersimpan). */
 type Baris = Record<string, any>;
@@ -277,14 +277,14 @@ export const perluKonfirmasiKembali = (u: SewaBerjalan, email: string | null | u
   !!email && u.addedBy === email && u.isDone && !u.isVerified && u.endMs !== null && now - u.endMs <= 2.5 * 86400000;
 
 /**
- * Format kerja 3 orang: peringatan juga muncul di akun penjemput sesuai jadwal & peran
- * bila pencatat sewa tidak masuk saat unit kembali (mis. antar malam, besoknya libur).
+ * Format kerja 3 orang: peringatan juga muncul di akun yang berperan antar/jemput saat unit kembali
+ * bila pencatat sewa tidak masuk (mis. antar malam, besoknya libur). Siapa penjemputnya tetap dipilih admin.
  */
 export const perluKonfirmasiPenjemput = (u: SewaBerjalan, email: string | null | undefined, now: number) => {
   const em = String(email || "").toLowerCase().trim();
   if (!em || u.addedBy === email || !u.isDone || u.isVerified || u.endMs === null || now - u.endMs > 2.5 * 86400000) return false;
-  const p = penjemputUntuk(u.endMs, u.diantarOleh);
-  return !!p && p.email === em && !p.masuk.includes(String(u.addedBy || "").toLowerCase().trim());
+  const j = jemputUntuk(u.endMs);
+  return !!j && j.kurir.some((k) => k.email === em) && !j.masuk.includes(String(u.addedBy || "").toLowerCase().trim());
 };
 
 /** Index baris sewa di history yang dimaksud (pakai _rowId; bila tidak ada, baris cocok pertama yang belum dikonfirmasi). */
