@@ -70,19 +70,20 @@ const LABEL_STATUS: Record<TukarShift["status"], string> = { MENUNGGU: "Menunggu
 const NADA_STATUS = { MENUNGGU: "warning", DISETUJUI: "positive", DITOLAK: "negative", DIBATALKAN: "neutral" } as const;
 
 type ModeTampil = "minggu" | "bulan";
-const KUNCI_TAMPIL = "urban_jadwal_tampilan";
-type Tampilan = { mode: ModeTampil; orang: string; ciut: boolean };
-const bacaTampilan = (): Tampilan => {
+// Disimpan per akun (HP bisa dipakai bergantian). orang null = belum pernah dipilih → bawaan: diri sendiri
+const kunciTampil = (email: string) => `urban_jadwal_tampilan_${email}`;
+type Tampilan = { mode: ModeTampil; orang: string | null; ciut: boolean };
+const bacaTampilan = (email: string): Tampilan => {
   try {
-    const v = JSON.parse(localStorage.getItem(KUNCI_TAMPIL) || "{}");
-    return { mode: v.mode === "bulan" ? "bulan" : "minggu", orang: typeof v.orang === "string" ? v.orang : "semua", ciut: v.ciut === true };
+    const v = JSON.parse(localStorage.getItem(kunciTampil(email)) || "{}");
+    return { mode: v.mode === "bulan" ? "bulan" : "minggu", orang: typeof v.orang === "string" ? v.orang : null, ciut: v.ciut === true };
   } catch {
-    return { mode: "minggu", orang: "semua", ciut: false };
+    return { mode: "minggu", orang: null, ciut: false };
   }
 };
-const simpanTampilan = (v: Tampilan) => {
+const simpanTampilan = (email: string, v: Tampilan) => {
   try {
-    localStorage.setItem(KUNCI_TAMPIL, JSON.stringify(v));
+    localStorage.setItem(kunciTampil(email), JSON.stringify(v));
   } catch {
     /* abaikan */
   }
@@ -230,19 +231,25 @@ const SelHari: React.FC<{
 export default function KalenderShift({ config, tukar, email, pengurus }: { config: ConfigJadwal; tukar: TukarShift[]; email: string; pengurus: boolean }) {
   const hariIni = useHariIni();
   const [fokus, setFokus] = useState(() => tanggalHariKerja());
-  const [tampil, setTampil] = useState(bacaTampilan);
+  const [tampil, setTampil] = useState(() => bacaTampilan(email.toLowerCase().trim()));
   const [buka, setBuka] = useState<string | null>(null);
   const [arah, setArah] = useState<"kanan" | "kiri" | null>(null);
   const sentuh = useRef<{ x: number; y: number; t: number } | null>(null);
   const abaikanKlik = useRef(false);
   const saya = email.toLowerCase().trim();
   useEffect(() => setFokus(hariIni), [hariIni]);
-  useEffect(() => simpanTampilan(tampil), [tampil]);
+  useEffect(() => simpanTampilan(saya, tampil), [saya, tampil]);
 
   const siap = configSiap(config);
   const orangList = useMemo(() => (siap ? daftarOrang(config) : []), [config, siap]);
   const inisial = useMemo(() => buatInisial(orangList), [orangList]);
-  const orang = orangList.some((o) => o.email === tampil.orang) ? tampil.orang : "semua";
+  // Filter bawaan = pegawai itu sendiri (bila ada di jadwal); owner / super admin = Semua
+  const orang =
+    tampil.orang === "semua" || orangList.some((o) => o.email === tampil.orang)
+      ? (tampil.orang as string)
+      : orangList.some((o) => o.email === saya)
+        ? saya
+        : "semua";
   const bulan = tampil.mode === "bulan";
 
   // Rentang tampilan
