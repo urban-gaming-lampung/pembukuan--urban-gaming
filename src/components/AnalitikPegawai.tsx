@@ -119,6 +119,8 @@ type MonthStats = {
   totalMasuk: number;
   shiftPagi: number;
   shiftSore: number;
+  /** Shift Full 10–24 (format kerja 3 orang) — 0 di format 2 orang */
+  shiftFull: number;
   shiftLibur: number;
   tepatWaktu: number;
   jumlahTelat: number;
@@ -379,6 +381,7 @@ const AnalitikPegawai: React.FC<Props> = ({ userEmail, history, absenConfig, ong
       let totalMasuk = 0;
       let shiftPagi = 0;
       let shiftSore = 0;
+      let shiftFull = 0;
       let shiftLibur = 0;
       let tepatWaktu = 0;
       let jumlahTelat = 0;
@@ -405,7 +408,10 @@ const AnalitikPegawai: React.FC<Props> = ({ userEmail, history, absenConfig, ong
           totalMasuk++;
           const m = pair.masuk;
           const shiftStr = String(m.shift || "Shift Pagi");
-          if (shiftStr.toLowerCase().includes("sore")) shiftSore++;
+          // Full (format 3 orang) dihitung sendiri; "Siang" = nama lama shift sore
+          const sl = shiftStr.toLowerCase();
+          if (sl.includes("full")) shiftFull++;
+          else if (sl.includes("sore") || sl.includes("siang")) shiftSore++;
           else shiftPagi++;
 
           let denda = 0;
@@ -574,6 +580,7 @@ const AnalitikPegawai: React.FC<Props> = ({ userEmail, history, absenConfig, ong
         totalMasuk,
         shiftPagi,
         shiftSore,
+        shiftFull,
         shiftLibur,
         tepatWaktu,
         jumlahTelat,
@@ -1090,7 +1097,9 @@ const AnalitikPegawai: React.FC<Props> = ({ userEmail, history, absenConfig, ong
                   <div className={cx(tile, "p-3 text-center")}>
                     <div className="text-caption2 text-label-3 font-semibold">Hadir</div>
                     <div className="mt-1 text-title3 font-bold tabular-nums text-label">{active.totalMasuk}</div>
-                    <div className="text-caption2 text-label-2">Pagi {active.shiftPagi} · Sore {active.shiftSore}</div>
+                    <div className="text-caption2 text-label-2">
+                      {active.shiftFull > 0 ? `Full ${active.shiftFull} · ` : ""}Pagi {active.shiftPagi} · Sore {active.shiftSore}
+                    </div>
                   </div>
                   <div className={cx(tile, "p-3 text-center")}>
                     <div className="text-caption2 text-label-3 font-semibold">Telat</div>
