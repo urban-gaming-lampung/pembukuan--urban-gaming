@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { ArrowLeftRight, ChevronLeft, ChevronRight, Motorbike, Repeat, Store } from "lucide-react";
+import { ArrowLeftRight, ChevronDown, ChevronLeft, ChevronRight, Motorbike, Repeat, Store } from "lucide-react";
 import { AKSEN_TILE, Button, IconButton, ListGroup, Notice, Pill, PopUpButton, Sheet, SubTabs, cx, kartu, konfirmasi, notify, tile } from "../../ui";
 import { dariYmd, tanggalHariKerja, toLocalYmd } from "../../lib/dateLocal";
 import {
@@ -68,15 +68,16 @@ const NADA_STATUS = { MENUNGGU: "warning", DISETUJUI: "positive", DITOLAK: "nega
 
 type ModeTampil = "minggu" | "bulan";
 const KUNCI_TAMPIL = "urban_jadwal_tampilan";
-const bacaTampilan = (): { mode: ModeTampil; orang: string } => {
+type Tampilan = { mode: ModeTampil; orang: string; ciut: boolean };
+const bacaTampilan = (): Tampilan => {
   try {
     const v = JSON.parse(localStorage.getItem(KUNCI_TAMPIL) || "{}");
-    return { mode: v.mode === "bulan" ? "bulan" : "minggu", orang: typeof v.orang === "string" ? v.orang : "semua" };
+    return { mode: v.mode === "bulan" ? "bulan" : "minggu", orang: typeof v.orang === "string" ? v.orang : "semua", ciut: v.ciut === true };
   } catch {
-    return { mode: "minggu", orang: "semua" };
+    return { mode: "minggu", orang: "semua", ciut: false };
   }
 };
-const simpanTampilan = (v: { mode: ModeTampil; orang: string }) => {
+const simpanTampilan = (v: Tampilan) => {
   try {
     localStorage.setItem(KUNCI_TAMPIL, JSON.stringify(v));
   } catch {
@@ -239,13 +240,25 @@ export default function KalenderShift({ config, tukar, email, pengurus }: { conf
   }
 
   const geser = (n: number) => setFokus(bulan ? geserBulan(fokus, n) : tambahHari(fokus, 7 * n));
+  const ciut = tampil.ciut;
 
   return (
-    <section className={cx(kartu, "px-2.5 pb-2.5 pt-2")} aria-label="Jadwal kerja">
-      {/* Baris 1: judul + Minggu/Bulan */}
-      <div className="flex items-center gap-1.5 pl-1.5">
-        <span className="text-footnote font-semibold text-label">Jadwal kerja</span>
-        <Pill tone="tint">Beta</Pill>
+    <section className={cx(kartu, "px-2.5 pt-2", ciut ? "pb-2" : "pb-2.5")} aria-label="Jadwal kerja">
+      {/* Baris 1: judul (ketuk = buka/tutup) + Minggu/Bulan */}
+      <div className="flex min-h-[34px] items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => setTampil((t) => ({ ...t, ciut: !t.ciut }))}
+          aria-expanded={!ciut}
+          aria-label={ciut ? "Tampilkan jadwal kerja" : "Sembunyikan jadwal kerja"}
+          className="hit-44 flex min-w-0 items-center gap-1.5 rounded-full py-1 pl-1.5 pr-1 transition-colors hover:bg-fill/60 active:bg-fill"
+        >
+          <span className="text-footnote font-semibold text-label">Jadwal kerja</span>
+          <Pill tone="tint">Beta</Pill>
+          <ChevronDown className={cx("h-4 w-4 shrink-0 text-label-3 transition-transform duration-200", ciut && "-rotate-90")} aria-hidden />
+        </button>
+        {ciut && <span className="ml-auto pr-1.5 text-caption text-label-3">Hari ini</span>}
+        {!ciut && (
         <SubTabs<ModeTampil>
           size="sm"
           ariaLabel="Tampilan kalender"
@@ -257,8 +270,24 @@ export default function KalenderShift({ config, tukar, email, pengurus }: { conf
             { key: "bulan", label: "Bulan" },
           ]}
         />
+        )}
       </div>
 
+      {/* Ringkas: jadwal hari ini satu baris */}
+      {ciut && barisHariIni && (
+        <button type="button" onClick={() => setBuka(hariIni)} className="flex w-full flex-wrap items-center gap-x-3 gap-y-0.5 rounded-control px-1.5 py-0.5 text-left text-footnote transition-colors active:bg-fill" aria-label="Detail jadwal hari ini">
+          {barisHariIni.map((b) => (
+            <span key={b.email} className="inline-flex items-center gap-1">
+              <span className="text-label-2">{b.nama}</span>
+              <LabelShift shift={b.shift} />
+              <IkonPeran peran={peranIni[b.email]} className="h-3.5 w-3.5 text-label-2" />
+            </span>
+          ))}
+        </button>
+      )}
+
+      {!ciut && (
+      <>
       {/* Baris 2: navigasi periode + filter pegawai */}
       <div className="mt-1 flex items-center gap-0.5">
         <IconButton size="sm" variant="plain" label={bulan ? "Bulan sebelumnya" : "Minggu sebelumnya"} onClick={() => geser(-1)}>
@@ -354,6 +383,9 @@ export default function KalenderShift({ config, tukar, email, pengurus }: { conf
             </button>
           ))}
         </div>
+      )}
+
+      </>
       )}
 
       {menunggu.length > 0 && (

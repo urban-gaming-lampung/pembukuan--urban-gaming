@@ -7,7 +7,7 @@ import { doc, getDoc, setDoc, serverTimestamp } from "firebase/firestore";
 import { ref, uploadString, getDownloadURL } from "firebase/storage";
 import { db, auth, storage } from "../lib/firebase";
 import { getAbsenCycleInfo, normalizeBulanTahun } from "../lib/absenPeriod";
-import { dariYmd, menitHariKerja, namaHari, toLocalYmd } from "../lib/dateLocal";
+import { dariYmd, menitHariKerja, namaHari, tanggalHariKerja, toLocalYmd } from "../lib/dateLocal";
 import { rupiah } from "../lib/format";
 import { OPSI_SHIFT_TIGA } from "../lib/jadwalShift";
 import { RotateCcw } from "lucide-react";
@@ -140,6 +140,20 @@ const Input: React.FC<InputProps> = ({
 
   const [isManualPagi, setIsManualPagi] = useState(false);
   const [isManualSiang, setIsManualSiang] = useState(false);
+
+  // Format 3 orang: shift otomatis dari jadwal (akun yang ada di jadwal). Owner / super admin boleh ubah manual.
+  const [ubahShiftManual, setUbahShiftManual] = useState(false);
+  const shiftOtomatis = formatTiga && !!jadwalSaya && !ubahShiftManual;
+  const labelShiftOtomatis = OPSI_SHIFT_TIGA.find((o) => o.key === jadwalSaya)?.label || (jadwalSaya === "Libur" ? "Libur" : "");
+  useEffect(() => {
+    if (!shiftOtomatis || !jadwalSaya) return;
+    if (absenPagi || absenSiang) return; // sudah absen: shift terkunci
+    if (tanggal !== tanggalHariKerja()) return; // hanya hari kerja berjalan
+    if (shiftPegawai === jadwalSaya) return;
+    setShiftPegawai(jadwalSaya);
+    if (jadwalSaya === "Libur") handleLiburLog();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shiftOtomatis, jadwalSaya, absenPagi, absenSiang, tanggal, shiftPegawai]);
 
   const handleManualAbsenChange = async (jenisAbsen: "Masuk" | "Pulang", timeValue: string) => {
     if (!timeValue) return;
@@ -382,6 +396,19 @@ const Input: React.FC<InputProps> = ({
               <Icons.Note />
               <span>Shift</span>
             </label>
+            {shiftOtomatis ? (
+              <div className="mt-1 flex min-h-[44px] items-center justify-between gap-2 desk:min-h-[26px]">
+                <div className="min-w-0">
+                  <div className="truncate text-callout font-semibold text-label">{labelShiftOtomatis}</div>
+                  <div className="text-caption text-label-2">Otomatis sesuai jadwal kerja</div>
+                </div>
+                {isOwner && !absenPagi && !absenSiang && (
+                  <button type="button" onClick={() => setUbahShiftManual(true)} className="hit-44 shrink-0 rounded-full px-2 text-footnote font-semibold text-tint">
+                    Ubah
+                  </button>
+                )}
+              </div>
+            ) : (
             <div className="mt-1">
               <PilihField<string>
                 label="Shift"
@@ -403,6 +430,7 @@ const Input: React.FC<InputProps> = ({
                 ]}
               />
             </div>
+            )}
           </div>
         </div>
 
