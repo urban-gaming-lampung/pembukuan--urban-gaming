@@ -17,7 +17,9 @@ import {
   daftarOrang,
   jadwalHari,
   jamTeks,
+  mulaiAntar,
   peranDibalikDi,
+  peranDibalikManual,
   peranHari,
   seninDari,
   sisaKuota,
@@ -469,6 +471,7 @@ function DetailTanggal({
 
   const baris = useMemo(() => jadwalHari(config, tgl, tukar), [config, tgl, tukar]);
   const dibalik = peranDibalikDi(config, tgl);
+  const manual = peranDibalikManual(config, tgl);
   const peran = useMemo(() => (baris ? peranHari(baris, dibalik) : {}), [baris, dibalik]);
   const namaDari = (em: string) => baris?.find((b) => b.email === em)?.nama || em.split("@")[0];
   const terkait = useMemo(
@@ -488,8 +491,8 @@ function DetailTanggal({
   const ubahPeran = async () => {
     setSibukPeran(true);
     try {
-      await balikPeran(tgl, !dibalik);
-      notify(dibalik ? "Peran kembali sesuai jadwal." : "Peran jaga toko & kurir dibalik untuk hari ini.", "positive");
+      await balikPeran(tgl, !manual);
+      notify(manual ? "Peran kembali sesuai giliran otomatis." : "Peran jaga toko & antar/jemput dibalik untuk hari ini.", "positive");
     } catch (e: any) {
       notify(e?.message || "Gagal mengubah peran.", "negative");
     } finally {
@@ -534,6 +537,7 @@ function DetailTanggal({
               {baris.map((b) => {
                 const w = AKSEN_TILE[INFO_SHIFT[b.shift].warna];
                 const p = peran[b.email];
+                const antarDari = p === "KURIR" ? mulaiAntar(baris, b.email) : null;
                 return (
                   <div key={b.email} className="flex min-h-[56px] items-center gap-3 border-b border-sep px-4 py-2.5 last:border-b-0">
                     <span className={cx("flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-subhead font-semibold", w.iconBg, w.iconText)} aria-hidden>
@@ -547,7 +551,7 @@ function DetailTanggal({
                       <div className="flex min-w-0 items-center gap-1.5 text-caption text-label-2">
                         <LabelPeran peran={p} panjang />
                         <span className="truncate">
-                          {b.shift === "LIBUR" ? "Libur" : `${p !== "LIBUR" ? "· " : ""}${INFO_SHIFT[b.shift].jam}`}
+                          {b.shift === "LIBUR" ? "Libur" : `${p !== "LIBUR" ? "· " : ""}${INFO_SHIFT[b.shift].jam}${antarDari ? ` · antar mulai ${jamTeks(antarDari)}` : ""}`}
                           {b.tukar ? ` · hasil tukar ${b.tukar.jenis === "SHIFT" ? "shift" : "libur"}` : ""}
                         </span>
                       </div>
@@ -558,10 +562,13 @@ function DetailTanggal({
               })}
             </ListGroup>
             <div className="mt-1.5 flex items-center justify-between gap-2 px-1">
-              <p className="text-caption text-label-2">{dibalik ? "Peran dibalik hari ini: yang Full jadi antar/jemput." : "Yang Full jaga toko, yang lain antar/jemput."}</p>
+              <p className="text-caption text-label-2">
+                {dibalik ? "Hari ini yang Full antar/jemput, yang lain jaga toko." : "Hari ini yang Full jaga toko, yang lain antar/jemput."}{" "}
+                {manual ? "Dibalik manual." : "Gantian otomatis tiap hari."}
+              </p>
               {bisaBalik && (
                 <Button variant="plain" size="sm" icon={<Repeat />} loading={sibukPeran} onClick={ubahPeran} className="shrink-0 text-tint">
-                  {dibalik ? "Kembalikan" : "Balik peran"}
+                  {manual ? "Kembalikan" : "Balik peran"}
                 </Button>
               )}
             </div>

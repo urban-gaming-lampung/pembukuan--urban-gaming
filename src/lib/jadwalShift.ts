@@ -207,11 +207,28 @@ export const LABEL_PERAN_PENDEK: Record<Peran, string> = { JAGA: "Jaga", KURIR: 
 /** Warna lencana peran (beda dari warna shift): jaga = biru, antar = hijau */
 export const WARNA_PERAN: Record<Exclude<Peran, "LIBUR">, WarnaIkon> = { JAGA: "blue", KURIR: "green" };
 
-export const peranDibalikDi = (c: ConfigJadwal, ymd: string) => (c.peranDibalik || []).includes(ymd);
+/** Gantian otomatis tiap hari: hari ke-genap sejak mulai siklus = Full jaga, hari ke-ganjil = Full antar. */
+export const peranDibalikOtomatis = (c: ConfigJadwal, ymd: string) => !!c.mulai && mod(hariKe(ymd) - hariKe(c.mulai), 2) === 1;
+/** Tanggal yang dibalik manual oleh owner / super admin (kebalikan dari giliran otomatis). */
+export const peranDibalikManual = (c: ConfigJadwal, ymd: string) => (c.peranDibalik || []).includes(ymd);
+/** Peran hari ini dibalik? (giliran otomatis, lalu dibalik lagi bila ada tukar peran manual) */
+export const peranDibalikDi = (c: ConfigJadwal, ymd: string) => peranDibalikOtomatis(c, ymd) !== peranDibalikManual(c, ymd);
+
+/** Jam mulai antar/jemput bila di awal shift dia masih sendirian (null = sejak awal shift). */
+export function mulaiAntar(baris: BarisJadwal[], email: string): number | null {
+  const b = baris.find((x) => x.email === email);
+  if (!b || b.shift === "LIBUR") return null;
+  const { mulai, selesai } = INFO_SHIFT[b.shift];
+  for (let j = mulai; j < selesai; j++) {
+    const n = baris.filter((x) => x.shift !== "LIBUR" && INFO_SHIFT[x.shift].mulai <= j && j < INFO_SHIFT[x.shift].selesai).length;
+    if (n >= 2) return j > mulai ? j : null;
+  }
+  return null;
+}
 
 /**
- * Peran tiap orang: yang Full jaga toko, yang lain (Pagi / Sore) kurir antar/jemput.
- * `dibalik` = Full jadi kurir, yang lain jaga. Orang yang masuk sendirian selalu jaga.
+ * Peran tiap orang: hari biasa yang Full jaga toko, yang lain (Pagi / Sore) antar/jemput;
+ * `dibalik` = Full antar/jemput, yang lain jaga. Orang yang masuk sendirian selalu jaga.
  */
 export function peranHari(baris: BarisJadwal[], dibalik = false): Record<string, Peran> {
   const out: Record<string, Peran> = {};
