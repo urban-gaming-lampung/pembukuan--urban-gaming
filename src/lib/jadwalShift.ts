@@ -7,7 +7,9 @@
  *   - Hanya satu yang masuk → dia Full 10.00–24.00.
  *   - Keduanya masuk & pegawai sore masuk → satu Full, satu Pagi 10.00–17.00.
  *   - Keduanya masuk & pegawai sore libur → satu Full, satu Sore (menggantikan).
- *   Siapa yang Full di hari "keduanya masuk" dipilih supaya jam kerja seminggu (Sen–Min) paling rata.
+ *   Siapa yang Full di hari "keduanya masuk" bergantian tetap → pola 6 hari yang mudah dihafal:
+ *   Bergiliran 1: Full–Full, libur, Full–Pagi, libur · Bergiliran 2: Pagi–Full, libur, Full–Full, libur.
+ *   Hari pegawai sore libur: yang Pagi jadi Sore.
  * - Libur pegawai sore = hari "keduanya masuk" pertama di Senin–Jumat minggu itu (jam 15–24 tetap berdua).
  *
  * Tukar (wajib disetujui rekan, maks. 1× per jenis per orang per bulan):
@@ -138,24 +140,18 @@ function jadwalMingguDasar(c: ConfigJadwal & { sore: PegawaiJadwal; gilir: Pegaw
   const hari = Array.from({ length: 7 }, (_, i) => tambahHari(senin, i));
   const hasil: Record<string, Record<string, KodeShift>> = {};
   const liburSore = hari.find((h) => posisi(c, h) === 2 && (dariYmd(h)?.getDay() ?? 0) >= 1 && (dariYmd(h)?.getDay() ?? 0) <= 5);
-  const total: Record<string, number> = { [g0]: 0, [g1]: 0 };
-  const keduanya: string[] = [];
   for (const h of hari) {
     const p = posisi(c, h);
     const r: Record<string, KodeShift> = { [sore]: h === liburSore ? "LIBUR" : "SORE" };
-    if (p === 0) { r[g0] = "LIBUR"; r[g1] = "FULL"; total[g1] += 14; }
-    else if (p === 1) { r[g1] = "LIBUR"; r[g0] = "FULL"; total[g0] += 14; }
-    else keduanya.push(h);
+    if (p === 0) { r[g0] = "LIBUR"; r[g1] = "FULL"; }
+    else if (p === 1) { r[g1] = "LIBUR"; r[g0] = "FULL"; }
+    else {
+      // Hari keduanya masuk: Full bergantian tiap siklus 3 hari (pola 6 hari), yang lain Pagi (Sore bila pegawai sore libur)
+      const full = mod(Math.floor((hariKe(h) - hariKe(c.mulai)) / 3), 2) === 0 ? g0 : g1;
+      r[full] = "FULL";
+      r[full === g0 ? g1 : g0] = r[sore] === "LIBUR" ? "SORE" : "PAGI";
+    }
     hasil[h] = r;
-  }
-  for (const h of keduanya) {
-    const r = hasil[h];
-    const lain: KodeShift = r[sore] === "LIBUR" ? "SORE" : "PAGI";
-    const giliranG0 = Math.floor((hariKe(h) - hariKe(c.mulai)) / 3) % 2 === 0;
-    const full = total[g0] < total[g1] || (total[g0] === total[g1] && giliranG0) ? g0 : g1;
-    const satunya = full === g0 ? g1 : g0;
-    r[full] = "FULL"; r[satunya] = lain;
-    total[full] += 14; total[satunya] += INFO_SHIFT[lain].jamKerja;
   }
   if (cacheMinggu.size > 200) cacheMinggu.clear();
   cacheMinggu.set(kunci, hasil);
