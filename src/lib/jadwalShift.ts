@@ -325,7 +325,7 @@ export function teksTukar(t: TukarShift, nama: (email: string) => string, fmt: (
 }
 
 /** Pilihan shift di kartu absen untuk format 3 orang. */
-export const OPSI_SHIFT_TIGA = (["FULL", "PAGI", "SORE"] as const).map((k) => ({ key: INFO_SHIFT[k].teksAbsen, kode: k, label: `${INFO_SHIFT[k].label} · ${INFO_SHIFT[k].jam}` }));
+export const OPSI_SHIFT_TIGA = (["FULL", "PAGI", "SORE"] as const).map((k) => ({ key: INFO_SHIFT[k].teksAbsen, kode: k, label: `${INFO_SHIFT[k].label} · ${INFO_SHIFT[k].mulai}–${INFO_SHIFT[k].selesai}` }));
 
 /** Kode shift dari teks shift absen ("Shift Full" → FULL). */
 export const kodeDariTeksAbsen = (s: string): KodeShift | null => {

@@ -385,34 +385,28 @@ const Input: React.FC<InputProps> = ({
   return (
     <div className={glassPanel}>
       <div className="flex flex-col gap-1.5">
-        {/* --- SECTION 1: DATE & SHIFT --- */}
-        <div
-          className={`${tileBase} ${focusRing} flex flex-col ${panel ? "" : "md:flex-row md:gap-4"} items-center justify-between !py-3 sm:!py-3.5 gap-3`}
-        >
-          <div className={`flex flex-col w-full flex-1 ${panel ? "" : "md:pr-4"}`}>
+        {/* --- SECTION 1: TANGGAL & SHIFT (kiri–kanan, hemat tempat) --- */}
+        <div className="grid grid-cols-2 gap-1.5">
+          <div className={`${tileBase} ${focusRing} min-w-0 !py-3 sm:!py-3.5`}>
             <label className={labelStyle}>
               <Icons.Calendar />
-              <span>Tanggal pembukuan</span>
+              <span className="truncate">Tanggal</span>
             </label>
-            <div className="flex items-center gap-2.5 sm:gap-3 mt-1.5">
-              <div data-fieldid="tanggal" className="w-full max-w-[240px] desk:max-w-[200px]">
-                <DateField value={tanggal} onChange={handleTanggalChange} ariaLabel={`Tanggal pembukuan${hari ? `, ${hari}` : ""}`} />
-              </div>
+            <div data-fieldid="tanggal" className="mt-1 min-w-0">
+              <DateField ringkas value={tanggal} onChange={handleTanggalChange} ariaLabel={`Tanggal pembukuan${hari ? `, ${hari}` : ""}`} />
             </div>
           </div>
 
-          {!panel && <div className="hidden md:block w-px self-stretch bg-sep" />}
-
-          <div className="flex flex-col w-full flex-1 relative">
+          <div className={`${tileBase} ${focusRing} min-w-0 !py-3 sm:!py-3.5`}>
             <label className={labelStyle}>
               <Icons.Note />
               <span>Shift</span>
             </label>
             {shiftOtomatis ? (
-              <div className="mt-1 flex min-h-[44px] items-center justify-between gap-2 desk:min-h-[26px]">
+              <div className="mt-1 flex min-h-[44px] items-center justify-between gap-1 desk:min-h-[26px]">
                 <div className="min-w-0">
                   <div className="truncate text-callout font-semibold text-label">{labelShiftOtomatis}</div>
-                  <div className="text-caption text-label-2">Otomatis sesuai jadwal kerja</div>
+                  <div className="truncate text-caption text-label-2">Sesuai jadwal</div>
                 </div>
                 {isOwner && !absenPagi && !absenSiang && (
                   <button type="button" onClick={() => setUbahShiftManual(true)} className="hit-44 shrink-0 rounded-full px-2 text-footnote font-semibold text-tint">
@@ -436,8 +430,8 @@ const Input: React.FC<InputProps> = ({
                   ...OPSI_SHIFT_TIGA.map((o) => ({ key: o.key, label: o.key === jadwalSaya ? `${o.label} · jadwal kamu` : o.label })),
                   { key: "Libur", label: jadwalSaya === "Libur" ? "Libur · jadwal kamu" : "Libur" },
                 ] : [
-                  { key: "Shift Pagi", label: "Pagi · 10.00–20.00" },
-                  { key: "Shift Sore", label: "Sore · 15.00–24.00" },
+                  { key: "Shift Pagi", label: "Pagi · 10–20" },
+                  { key: "Shift Sore", label: "Sore · 15–24" },
                   { key: "Libur", label: "Libur" },
                 ]}
               />

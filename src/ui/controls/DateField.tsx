@@ -156,7 +156,10 @@ export function DateField({
   placeholder = "Pilih tanggal",
   className,
   ariaLabel,
+  ringkas = false,
 }: {
+  /** Tampilan tanpa tahun ("Kam, 17 Des") untuk kolom sempit */
+  ringkas?: boolean;
   value?: string;
   onChange: (ymd: string) => void;
   label?: React.ReactNode;
@@ -172,7 +175,7 @@ export function DateField({
   const id = React.useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [anchor, setAnchor] = useState<DOMRect | null>(null);
-  const teks = formatTanggalPendek(value);
+  const teks = ringkas ? dariYmd(value)?.toLocaleDateString("id-ID", { weekday: "short", day: "numeric", month: "short" }) || "" : formatTanggalPendek(value);
 
   const isi = (
     <div
