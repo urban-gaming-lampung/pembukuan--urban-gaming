@@ -1,18 +1,56 @@
 /**
  * R14 — Tur fitur aplikasi (sorotan layar). Muncul otomatis sekali untuk akun baru (`users/{email}.turBaru`),
  * dan bisa diulang dari Pengaturan › Tur fitur aplikasi (event `urban:tur-mulai`) di semua akun.
+ * Jadwal kerja 3 orang: langkah kalender ikut tur bila jadwal aktif di akun itu; setelah owner merilis,
+ * admin lama mendapat tur singkat kalender sekali (`users/{email}.turJadwalAt`).
  * Target disorot lewat atribut `data-tur` / id; bila tidak ditemukan, kartu tampil di tengah tanpa sorotan.
  */
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { doc, getDoc, setDoc } from "firebase/firestore";
-import { BookOpen, Compass, PartyPopper, ShieldCheck } from "lucide-react";
+import { BookOpen, CalendarDays, Compass, PartyPopper, ShieldCheck } from "lucide-react";
 import { db } from "../lib/firebase";
 import { useBackHandler } from "../lib/gestureBack";
 import { Button, IconBadge, cx, kartu } from "../ui";
 
 export const EVENT_TUR_MULAI = "urban:tur-mulai";
-type Langkah = { target?: string; tab?: string; judul: string; isi: string | string[]; ikon?: React.ReactNode; untuk?: "admin" | "pengurus" };
+type Langkah = {
+  target?: string;
+  tab?: string;
+  judul: string;
+  isi: string | string[];
+  ikon?: React.ReactNode;
+  untuk?: "admin" | "pengurus";
+  /** Hanya bila jadwal kerja 3 orang aktif di akun ini */
+  jadwal?: boolean;
+  /** Isi pengganti saat jadwal kerja 3 orang aktif */
+  isiJadwal?: string | string[];
+};
+
+const LANGKAH_KALENDER: Langkah = {
+  target: '[data-tur="jadwal-kerja"]',
+  tab: "USAHA RENTAL",
+  jadwal: true,
+  judul: "Jadwal kerja",
+  isi: [
+    "Ketuk Jadwal kerja untuk membuka kalender, lalu ketuk tanggal untuk melihat siapa masuk, jam kerja, dan perannya.",
+    "Ikon biru = jaga toko, hijau = antar/jemput. Peran dibagi merata supaya semua kebagian ongkir.",
+    "Tukar shift atau tukar libur lewat detail tanggal. Wajib disetujui rekan, maks. 1× per jenis per bulan.",
+  ],
+};
+const LANGKAH_ABSEN: Langkah = {
+  target: '[data-tur="absen"]',
+  tab: "USAHA RENTAL",
+  judul: "Shift & absen",
+  isi: "Pilih shift, lalu absen masuk dan pulang dengan foto. Telat melewati toleransi otomatis menjadi potongan gaji.",
+  isiJadwal: "Shift terisi otomatis sesuai jadwal kerja. Absen masuk dan pulang dengan foto; telat melewati toleransi otomatis menjadi potongan gaji.",
+};
+/** Tur singkat untuk admin lama setelah jadwal kerja dirilis */
+const LANGKAH_JADWAL_BARU: Langkah[] = [
+  { ikon: <CalendarDays />, judul: "Fitur baru: Jadwal kerja", isi: "Toko sekarang memakai jadwal 3 orang: Full 10–24, Pagi 10–17, Sore 15–24. Lihat sebentar cara pakainya." },
+  LANGKAH_KALENDER,
+  { ...LANGKAH_ABSEN, isi: LANGKAH_ABSEN.isiJadwal! },
+];
 
 const LANGKAH: Langkah[] = [
   { ikon: <Compass />, judul: "Selamat datang di URBAN", isi: "Tur singkat sekitar 1 menit untuk mengenal fitur aplikasi. Bisa dilewati, dan bisa diulang kapan saja dari Pengaturan › Tur fitur aplikasi." },
@@ -24,7 +62,8 @@ const LANGKAH: Langkah[] = [
   { target: '[data-tur="nav-MONITORING"]', tab: "MONITORING", judul: "Monitoring", isi: "Pantau unit yang sedang disewa, booking, dan pengingat sewa habis. Saat unit kembali, tekan Sudah kembali lalu pilih siapa yang menjemput." },
   { target: '[data-tur="nav-USAHA RENTAL"]', tab: "USAHA RENTAL", judul: "Pembukuan", isi: "Tempat mengisi semua catatan harian toko: absen, sewa, jualan, pengeluaran, dan setoran." },
   { target: '[data-tur="tanggal"]', tab: "USAHA RENTAL", judul: "Tanggal pembukuan", isi: "Pastikan tanggal sesuai hari kerja sebelum mulai mengisi." },
-  { target: '[data-tur="absen"]', tab: "USAHA RENTAL", judul: "Shift & absen", isi: "Pilih shift, lalu absen masuk dan pulang dengan foto. Telat melewati toleransi otomatis menjadi potongan gaji." },
+  LANGKAH_KALENDER,
+  LANGKAH_ABSEN,
   {
     target: '[data-tur="rincian-sewa"]',
     tab: "USAHA RENTAL",
@@ -59,8 +98,26 @@ const cari = (sel: string) => {
   return null;
 };
 
-export default function TurFitur({ email, pengurus, pindahTab }: { email: string; pengurus: boolean; pindahTab: (k: string) => void }) {
-  const langkah = LANGKAH.filter((l) => !l.untuk || (l.untuk === "pengurus") === pengurus);
+export default function TurFitur({
+  email,
+  pengurus,
+  pindahTab,
+  jadwal = false,
+  jadwalBaru = false,
+}: {
+  email: string;
+  pengurus: boolean;
+  pindahTab: (k: string) => void;
+  /** Jadwal kerja 3 orang aktif di akun ini */
+  jadwal?: boolean;
+  /** Sudah dirilis & akun admin → tur singkat kalender sekali */
+  jadwalBaru?: boolean;
+}) {
+  const [mode, setMode] = useState<"penuh" | "jadwal">("penuh");
+  const langkah =
+    mode === "jadwal"
+      ? LANGKAH_JADWAL_BARU
+      : LANGKAH.filter((l) => (!l.untuk || (l.untuk === "pengurus") === pengurus) && (!l.jadwal || jadwal)).map((l) => (jadwal && l.isiJadwal ? { ...l, isi: l.isiJadwal } : l));
   const [aktif, setAktif] = useState(false);
   const [i, setI] = useState(0);
   const [rect, setRect] = useState<DOMRect | null>(null);
@@ -70,34 +127,44 @@ export default function TurFitur({ email, pengurus, pindahTab }: { email: string
   const pindahRef = useRef(pindahTab);
   pindahRef.current = pindahTab;
 
-  const mulai = useCallback(() => {
+  const mulai = useCallback((m: "penuh" | "jadwal" = "penuh") => {
+    setMode(m);
     setI(0);
     setAktif(true);
   }, []);
 
-  // Otomatis sekali untuk akun baru
+  // Otomatis sekali: tur penuh untuk akun baru; tur singkat kalender untuk admin lama setelah jadwal dirilis
+  const otomatisRef = useRef(false);
   useEffect(() => {
     let batal = false;
     getDoc(doc(db, "users", email.toLowerCase().trim()))
       .then((s) => {
         const d = s.data();
-        if (!batal && d?.turBaru === true && !d?.turSelesaiAt) setTimeout(() => !batal && mulai(), 1500);
+        const m = d?.turBaru === true && !d?.turSelesaiAt ? "penuh" : jadwalBaru && !d?.turJadwalAt ? "jadwal" : null;
+        if (!batal && m)
+          setTimeout(() => {
+            if (batal || otomatisRef.current) return;
+            otomatisRef.current = true;
+            mulai(m);
+          }, 1500);
       })
       .catch(() => {});
-    const onMulai = () => mulai();
+    const onMulai = () => mulai("penuh");
     window.addEventListener(EVENT_TUR_MULAI, onMulai);
     return () => {
       batal = true;
       window.removeEventListener(EVENT_TUR_MULAI, onMulai);
     };
-  }, [email, mulai]);
+  }, [email, mulai, jadwalBaru]);
 
   const selesai = useCallback(() => {
     setAktif(false);
     setRect(null);
     targetRef.current = null;
-    setDoc(doc(db, "users", email.toLowerCase().trim()), { turBaru: false, turSelesaiAt: Date.now() }, { merge: true }).catch(() => {});
-  }, [email]);
+    const t = Date.now();
+    const data = mode === "jadwal" ? { turJadwalAt: t } : { turBaru: false, turSelesaiAt: t, ...(jadwal ? { turJadwalAt: t } : {}) };
+    setDoc(doc(db, "users", email.toLowerCase().trim()), data, { merge: true }).catch(() => {});
+  }, [email, mode, jadwal]);
   useBackHandler(aktif, selesai, { priority: 90, label: "Tur" });
 
   // Pindah halaman & cari target setiap langkah

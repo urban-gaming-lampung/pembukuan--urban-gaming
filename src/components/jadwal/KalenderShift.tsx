@@ -293,7 +293,7 @@ export default function KalenderShift({ config, tukar, email, pengurus }: { conf
       <section className={cx(kartu, "px-4 py-3")} aria-label="Jadwal kerja">
         <div className="flex items-center gap-2">
           <span className="text-footnote font-semibold text-label">Jadwal kerja</span>
-          <Pill tone="tint">Beta</Pill>
+          {!config.rilis && <Pill tone="tint">Beta</Pill>}
         </div>
         <p className="mt-1 text-caption text-label-2">Susunan 3 orang belum lengkap. Atur di Pengaturan › Absensi & denda › Format kerja.</p>
       </section>
@@ -338,7 +338,7 @@ export default function KalenderShift({ config, tukar, email, pengurus }: { conf
   const ciut = tampil.ciut;
 
   return (
-    <section className={cx(kartu, "px-2.5 pt-2", ciut ? "pb-2" : "pb-2.5")} aria-label="Jadwal kerja">
+    <section className={cx(kartu, "px-2.5 pt-2", ciut ? "pb-2" : "pb-2.5")} aria-label="Jadwal kerja" data-tur="jadwal-kerja">
       {/* Baris 1: judul (ketuk = buka/tutup) + Minggu/Bulan */}
       <div className="flex min-h-[34px] items-center gap-1.5">
         <button
@@ -349,7 +349,7 @@ export default function KalenderShift({ config, tukar, email, pengurus }: { conf
           className="hit-44 flex min-w-0 items-center gap-1.5 rounded-full py-1 pl-1.5 pr-1 transition-colors hover:bg-fill/60 active:bg-fill"
         >
           <span className="text-footnote font-semibold text-label">Jadwal kerja</span>
-          <Pill tone="tint">Beta</Pill>
+          {!config.rilis && <Pill tone="tint">Beta</Pill>}
           <ChevronDown className={cx("h-4 w-4 shrink-0 text-label-3 transition-transform duration-200", ciut && "-rotate-90")} aria-hidden />
         </button>
         {ciut && <span className="ml-auto pr-1.5 text-caption text-label-3">Hari ini</span>}
@@ -812,7 +812,9 @@ function KartuTukar({ t, config, tukar, saya, pengurus, nama, hariIni }: { t: Tu
       )}
       {bisaJawab && t.rekan !== saya && (
         <div className="mt-1.5 text-caption text-label-3">
-          Beta: owner bisa menyetujui atas nama {nama(t.rekan)}. Saat rilis penuh, tombol ini muncul di akun {nama(t.rekan)}.
+          {config.rilis
+            ? `Owner / super admin bisa menyetujui atas nama ${nama(t.rekan)}.`
+            : `Beta: owner bisa menyetujui atas nama ${nama(t.rekan)}. Saat rilis penuh, tombol ini muncul di akun ${nama(t.rekan)}.`}
         </div>
       )}
     </div>

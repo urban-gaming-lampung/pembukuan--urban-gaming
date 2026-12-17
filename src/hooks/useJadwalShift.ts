@@ -14,13 +14,13 @@ export function useJemputJadwal() {
  * Jadwal kerja 3 orang (beta). `aktif` = boleh memuat (saat beta: hanya owner / super admin),
  * jadi akun admin tidak membaca apa pun dan tampilannya tidak berubah.
  */
-export function useJadwalShift(aktif: boolean) {
+export function useJadwalShift(muat: boolean, pengurus = true) {
   const [config, setConfig] = useState<ConfigJadwal>(CONFIG_KOSONG);
   const [tukar, setTukar] = useState<TukarShift[]>([]);
   const [siap, setSiap] = useState(false);
 
   useEffect(() => {
-    if (!aktif) {
+    if (!muat) {
       setConfig(CONFIG_KOSONG);
       setSiap(false);
       return;
@@ -36,9 +36,11 @@ export function useJadwalShift(aktif: boolean) {
         setSiap(true);
       }
     );
-  }, [aktif]);
+  }, [muat]);
 
-  const pakaiTukar = aktif && config.format === "3";
+  // Berdampak di akun ini: owner / super admin sejak beta, admin lain setelah dirilis
+  const aktif = muat && config.format === "3" && (pengurus || config.rilis === true);
+  const pakaiTukar = aktif;
   useEffect(() => {
     if (!pakaiTukar) {
       setTukar([]);
@@ -52,7 +54,12 @@ export function useJadwalShift(aktif: boolean) {
     );
   }, [pakaiTukar]);
 
-  return { config, tukar, siap };
+  return { config, tukar, siap, aktif };
+}
+
+/** Rilis jadwal 3 orang ke semua admin (sekali pakai, owner / super admin). */
+export async function rilisJadwal(oleh: string) {
+  await setDoc(doc(db, "data", "jadwal_shift"), { rilis: true, rilisAt: Date.now(), rilisOleh: oleh.toLowerCase().trim() }, { merge: true });
 }
 
 export async function simpanConfigJadwal(cfg: ConfigJadwal, oleh: string) {

@@ -26,6 +26,7 @@ import {
   Info,
   LogOut,
   Gamepad2,
+  CalendarDays,
   Coffee,
   Wrench,
   Truck,
@@ -146,7 +147,7 @@ interface Props {
   history?: any[];
 }
 
-type TabKey = "challenge" | "laporan" | "tur" | "tampilan" | "notifikasi" | "whatsapp" | "ongkir" | "absensi" | "asisten" | "edit" | "backup" | "export" | "reset" | "info" | "profile" | "gaji" | "sop" | "keluar";
+type TabKey = "challenge" | "jadwal" | "laporan" | "tur" | "tampilan" | "notifikasi" | "whatsapp" | "ongkir" | "absensi" | "asisten" | "edit" | "backup" | "export" | "reset" | "info" | "profile" | "gaji" | "sop" | "keluar";
 
 /** Aksi Backup & Restore / Reset yang wajib dikonfirmasi password akun. */
 type AksiAman = "backup" | "restore" | "restoreDrive" | "reset";
@@ -576,7 +577,8 @@ const Pengaturan: React.FC<Props> = ({
       whatsapp: { key: "whatsapp", label: "WhatsApp", icon: <MessageCircle size={15} />, color: "green", kata: "wa aplikasi bisnis" },
       ongkir: { key: "ongkir", label: "Ongkir pengantar", icon: <Truck size={15} />, color: "orange", kata: "bagi hasil persen pegawai antar" },
       laporan: { key: "laporan", label: "Format laporan", icon: <FileText size={15} />, color: "indigo", kata: "laporan harian bulanan tutup buku wa" },
-      absensi: { key: "absensi", label: "Absensi & denda", icon: <Clock size={15} />, color: "purple", kata: "cutoff telat toleransi potongan gaji bolos format kerja shift jadwal 3 orang tukar libur" },
+      absensi: { key: "absensi", label: "Absensi & denda", icon: <Clock size={15} />, color: "purple", kata: "cutoff telat toleransi potongan gaji bolos" },
+      jadwal: { key: "jadwal", label: "Jadwal kerja", icon: <CalendarDays size={15} />, color: "teal", kata: "format kerja shift jadwal 3 orang tukar libur rilis full pagi sore" },
       edit: { key: "edit", label: "Edit rincian", icon: <FileText size={15} />, color: "blue", kata: "harga item kategori tabel tampilkan" },
       challenge: { key: "challenge", label: "Challenge", icon: <Gamepad2 size={15} />, color: "pink", kata: "game permainan hadiah bulan ini tampilkan sembunyikan on off" },
       asisten: { key: "asisten", label: "Asisten", icon: <Bot size={15} />, color: "cyan", kata: "pengingat bulanan" },
@@ -593,7 +595,7 @@ const Pengaturan: React.FC<Props> = ({
       keluar: { key: "keluar", label: "Keluar", icon: <LogOut size={15} />, color: "red", kata: "logout", bahaya: true, aksi: () => setConfirmLogoutOpen(true) },
     };
     return isOwner
-      ? [[M.tampilan, M.notifikasi, M.whatsapp], [M.ongkir, M.absensi, M.laporan, M.edit, M.challenge, M.asisten], [M.backup, M.export], [M.tur, M.sop, M.info], [M.reset, M.keluar]]
+      ? [[M.tampilan, M.notifikasi, M.whatsapp], [M.ongkir, M.absensi, M.jadwal, M.laporan, M.edit, M.challenge, M.asisten], [M.backup, M.export], [M.tur, M.sop, M.info], [M.reset, M.keluar]]
       : [[M.tampilan, M.notifikasi, M.whatsapp], [M.gaji], [M.tur, M.sop, M.info], [M.keluar]];
   }, [isOwner]);
   const judulTab = tab === "profile" ? "Akun" : grupMenu.flat().find((m) => m.key === tab)?.label || "Pengaturan";
@@ -1507,9 +1509,10 @@ const Pengaturan: React.FC<Props> = ({
 
       {tab === "challenge" && isOwner && <PengaturanChallenge />}
 
+      {tab === "jadwal" && isOwner && <PengaturanFormatKerja email={userEmail} />}
+
       {tab === "absensi" && (
         <>
-          {isOwner && <PengaturanFormatKerja email={userEmail} />}
           {isOwner && (
             <IOSGroup title="Siklus absensi" footer="Siklus 1 bulan absensi & potongan denda dihitung mulai tanggal ini.">
               <PickerRow<string>

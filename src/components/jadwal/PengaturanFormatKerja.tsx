@@ -1,13 +1,13 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Button, DateField, Footnote, ListGroup, Notice, PickerRow, SectionHeader, notify } from "../../ui";
+import { Button, DateField, Footnote, ListGroup, Notice, PickerRow, SectionHeader, konfirmasi, notify } from "../../ui";
 import { tanggalHariKerja } from "../../lib/dateLocal";
 import { configSiap, daftarOrang, jamKerjaRentang, namaDariEmail, seninDari, tambahHari, type ConfigJadwal } from "../../lib/jadwalShift";
-import { simpanConfigJadwal, useJadwalShift, usePegawaiAktif } from "../../hooks/useJadwalShift";
+import { rilisJadwal, simpanConfigJadwal, useJadwalShift, usePegawaiAktif } from "../../hooks/useJadwalShift";
 
 /**
- * Pengaturan › Absensi & denda › Format kerja (owner / super admin).
- * 2 orang = format lama (bawaan). 3 orang (beta) = jadwal Full/Pagi/Sore bergilir —
- * selama beta hanya berdampak ke akun owner & super admin.
+ * Pengaturan › Jadwal kerja (owner / super admin).
+ * 2 orang = format lama (bawaan). 3 orang = jadwal Full/Pagi/Sore bergilir — sebelum dirilis
+ * hanya berdampak ke akun owner & super admin; tombol Rilis (sekali pakai) membukanya untuk semua admin.
  */
 type Draf = { format: "2" | "3"; sore: string; g0: string; g1: string; mulai: string; nama: Record<string, string> };
 
@@ -32,6 +32,25 @@ export default function PengaturanFormatKerja({ email }: { email?: string | null
   const pegawai = usePegawaiAktif(true);
   const [draf, setDraf] = useState<Draf>(() => drafDari(config));
   const [sibuk, setSibuk] = useState(false);
+  const [sibukRilis, setSibukRilis] = useState(false);
+  const sudahRilis = config.rilis === true;
+  const bisaRilis = siap && !sudahRilis && config.format === "3" && configSiap(config);
+  const rilis = async () => {
+    const ok = await konfirmasi(
+      "Semua akun admin akan memakai jadwal kerja 3 orang: kalender di Pembukuan, shift absen otomatis sesuai jadwal, tukar shift & libur, notifikasi tukar, pilihan penjemput sesuai jadwal, dan tur fitur kalender. Tombol rilis hanya bisa dipakai sekali.",
+      { judul: "Rilis ke semua admin?", ya: "Rilis sekarang", batal: "Nanti" }
+    );
+    if (!ok) return;
+    setSibukRilis(true);
+    try {
+      await rilisJadwal(email || "");
+      notify("Jadwal kerja 3 orang dirilis ke semua admin.", "positive");
+    } catch (e: any) {
+      notify(e?.message || "Gagal merilis.", "negative");
+    } finally {
+      setSibukRilis(false);
+    }
+  };
   useEffect(() => {
     if (siap) setDraf(drafDari(config));
   }, [siap, config]);
@@ -73,7 +92,7 @@ export default function PengaturanFormatKerja({ email }: { email?: string | null
           ? { ...config, format: "2" }
           : { format: "3", sore: { email: draf.sore, nama: namaOf(draf.sore) }, gilir: [draf.g0, draf.g1].map((em) => ({ email: em, nama: namaOf(em) })), mulai: draf.mulai };
       await simpanConfigJadwal(data, email || "");
-      notify(draf.format === "3" ? "Format 3 orang (beta) aktif di akun owner & super admin." : "Format kerja kembali ke 2 orang.", "positive");
+      notify(draf.format === "3" ? (sudahRilis ? "Jadwal kerja 3 orang disimpan." : "Format 3 orang (beta) aktif di akun owner & super admin.") : "Format kerja kembali ke 2 orang.", "positive");
     } catch (e: any) {
       notify(e?.message || "Gagal menyimpan format kerja.", "negative");
     } finally {
@@ -91,13 +110,15 @@ export default function PengaturanFormatKerja({ email }: { email?: string | null
           onChange={(v) => set({ format: v })}
           options={[
             { key: "2", label: "2 orang", desc: "Bawaan · Pagi 10–20, Sore 15–24" },
-            { key: "3", label: "3 orang (beta)", desc: "Full, Pagi, Sore bergilir + tukar shift/libur" },
+            { key: "3", label: sudahRilis ? "3 orang" : "3 orang (beta)", desc: "Full, Pagi, Sore bergilir + tukar shift/libur" },
           ]}
         />
       </ListGroup>
       <Footnote className="mt-1.5">
         {draf.format === "3"
-          ? "Beta hanya berdampak ke akun owner & super admin: kalender jadwal di Pembukuan dan pilihan shift Full / Pagi / Sore. Akun admin tetap format 2 orang sampai rilis penuh."
+          ? sudahRilis
+            ? "Dipakai semua akun: kalender jadwal di Pembukuan dan shift Full / Pagi / Sore."
+            : "Beta hanya berdampak ke akun owner & super admin: kalender jadwal di Pembukuan dan pilihan shift Full / Pagi / Sore. Akun admin tetap format 2 orang sampai dirilis."
           : "Format yang dipakai semua akun saat ini."}
       </Footnote>
 
@@ -167,6 +188,26 @@ export default function PengaturanFormatKerja({ email }: { email?: string | null
           </Button>
         )}
       </div>
+
+      {/* Rilis ke semua admin — sekali pakai, hilang setelah dirilis */}
+      {bisaRilis && (
+        <>
+          <SectionHeader title="Rilis" className="pt-6" />
+          <div className="px-4 desk:px-0">
+            <Button variant="gray" size="lg" block loading={sibukRilis} disabled={berubah} onClick={rilis}>
+              Rilis ke semua admin
+            </Button>
+          </div>
+          <Footnote className="mt-1.5">
+            {berubah ? "Simpan perubahan dulu sebelum merilis." : "Setelah dirilis, semua admin memakai jadwal ini dan mendapat tur fitur kalender. Tombol ini hanya sekali pakai."}
+          </Footnote>
+        </>
+      )}
+      {sudahRilis && config.format === "3" && (
+        <Footnote className="mt-4">
+          Dirilis ke semua admin{config.rilisAt ? ` ${new Date(config.rilisAt).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}` : ""}.
+        </Footnote>
+      )}
     </div>
   );
 }

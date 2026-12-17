@@ -270,9 +270,9 @@ export default function App() {
   const [halLainnya, setHalLainnya] = useState<HalamanLainnya | null>(null);
   const [tabHistory, setTabHistory] = useState<Array<{ tab: TabUtama; lainnya: HalamanLainnya | null }>>([]);
   const requestPending = useRequestEditPending(isSuperAdminOrOwner);
-  // Format kerja 3 orang (beta): hanya dimuat & berdampak untuk owner / super admin — akun admin tidak berubah
-  const jadwalShift = useJadwalShift(isSuperAdminOrOwner);
-  const betaTiga = isSuperAdminOrOwner && jadwalShift.config.format === "3";
+  // Format kerja 3 orang: owner / super admin sejak beta; admin lain baru berdampak setelah owner merilis
+  const jadwalShift = useJadwalShift(!!user?.email, isSuperAdminOrOwner);
+  const betaTiga = jadwalShift.aktif;
   // Penjemput unit sewa sesuai jadwal & peran → dasar bagi ongkir antar/jemput (peringatan kembali & rincian sewa)
   useEffect(() => {
     pasangAturanJemput(betaTiga ? { config: jadwalShift.config, tukar: jadwalShift.tukar } : null);
@@ -815,7 +815,7 @@ export default function App() {
           
           {user?.email && (
             <Suspense fallback={null}>
-              <TurFitur email={user.email} pengurus={isSuperAdminOrOwner} pindahTab={pilihTab} />
+              <TurFitur email={user.email} pengurus={isSuperAdminOrOwner} pindahTab={pilihTab} jadwal={betaTiga} jadwalBaru={betaTiga && !isSuperAdminOrOwner && jadwalShift.config.rilis === true} />
             </Suspense>
           )}
           {settingsMounted && (

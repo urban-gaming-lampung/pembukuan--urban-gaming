@@ -51,6 +51,10 @@ export interface ConfigJadwal {
   peranDibalik?: string[];
   /** Ubah jadwal darurat oleh owner / super admin (sakit, pengganti): tanggal → email → shift. Mengalahkan jadwal dasar & tukar. */
   ubahJadwal?: Record<string, Record<string, KodeShift>>;
+  /** Sudah dirilis ke semua admin (tombol sekali pakai di Pengaturan › Jadwal kerja). Sebelum itu hanya owner / super admin. */
+  rilis?: boolean;
+  rilisAt?: number;
+  rilisOleh?: string;
   diubahAt?: number;
   diubahOleh?: string;
 }
