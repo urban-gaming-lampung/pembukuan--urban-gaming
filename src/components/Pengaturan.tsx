@@ -4,6 +4,7 @@ import { OngkirSayaCard } from "./OngkirBayar";
 import { isAndroid, setAplikasiWa, useAplikasiWa, type AplikasiWa } from "../lib/wa";
 import { gajiBersih } from "../lib/gajiBuku";
 import { KartuIkuKaryawan } from "./KesejahteraanGaji";
+import PengaturanFormatKerja from "./jadwal/PengaturanFormatKerja";
 import { KelolaNotifikasiPegawai, useNotifikasiHp } from "./common/NotifikasiHp";
 import { createPortal } from "react-dom";
 import { collection, addDoc, deleteDoc, onSnapshot, query, doc, updateDoc, where } from "firebase/firestore";
@@ -573,7 +574,7 @@ const Pengaturan: React.FC<Props> = ({
       whatsapp: { key: "whatsapp", label: "WhatsApp", icon: <MessageCircle size={15} />, color: "green", kata: "wa aplikasi bisnis" },
       ongkir: { key: "ongkir", label: "Ongkir pengantar", icon: <Truck size={15} />, color: "orange", kata: "bagi hasil persen pegawai antar" },
       laporan: { key: "laporan", label: "Format laporan", icon: <FileText size={15} />, color: "indigo", kata: "laporan harian bulanan tutup buku wa" },
-      absensi: { key: "absensi", label: "Absensi & denda", icon: <Clock size={15} />, color: "purple", kata: "cutoff telat toleransi potongan gaji bolos" },
+      absensi: { key: "absensi", label: "Absensi & denda", icon: <Clock size={15} />, color: "purple", kata: "cutoff telat toleransi potongan gaji bolos format kerja shift jadwal 3 orang tukar libur" },
       edit: { key: "edit", label: "Edit rincian", icon: <FileText size={15} />, color: "blue", kata: "harga item kategori tabel tampilkan" },
       asisten: { key: "asisten", label: "Asisten", icon: <Bot size={15} />, color: "cyan", kata: "pengingat bulanan" },
       gaji: { key: "gaji", label: "Gaji saya", icon: <Wallet size={15} />, color: "green", kata: "ongkir slip" },
@@ -1503,6 +1504,7 @@ const Pengaturan: React.FC<Props> = ({
 
       {tab === "absensi" && (
         <>
+          {isOwner && <PengaturanFormatKerja email={userEmail} />}
           {isOwner && (
             <IOSGroup title="Siklus absensi" footer="Siklus 1 bulan absensi & potongan denda dihitung mulai tanggal ini.">
               <PickerRow<string>

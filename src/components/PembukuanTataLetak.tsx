@@ -20,6 +20,8 @@ function ambilPermintaanRiwayat() {
 }
 
 export function PembukuanTataLetak(p: {
+  /** Kalender shift (format 3 orang beta) — di atas Input; kosong = tata letak lama */
+  jadwal?: React.ReactNode;
   input: React.ReactElement;
   challenge: React.ReactNode;
   catatan: React.ReactNode;
@@ -61,7 +63,14 @@ export function PembukuanTataLetak(p: {
   if (!mac) {
     return (
       <div className="space-y-5 sm:space-y-6 animate-in fade-in">
-        <div id="section-input">{p.input}</div>
+        {p.jadwal ? (
+          <div id="section-input" className="space-y-2">
+            {p.jadwal}
+            {p.input}
+          </div>
+        ) : (
+          <div id="section-input">{p.input}</div>
+        )}
         <div id="section-rincian" className="space-y-5 sm:space-y-6">
           {p.challenge}
           {p.catatan}
@@ -92,6 +101,7 @@ export function PembukuanTataLetak(p: {
       {panelKanan && (
         <InspectorIsi bawaan>
           <div id="section-input" className="space-y-3 p-3">
+            {p.jadwal}
             {React.cloneElement(p.input, { panel: true })}
             {p.ringkasan}
           </div>
@@ -100,7 +110,12 @@ export function PembukuanTataLetak(p: {
 
       {tampilan === "hari" ? (
         <>
-          {!panelKanan && <div id="section-input">{p.input}</div>}
+          {!panelKanan && (
+            <div id="section-input" className={p.jadwal ? "space-y-2" : undefined}>
+              {p.jadwal}
+              {p.input}
+            </div>
+          )}
           <div id="section-rincian" className="space-y-4">
             {p.tabel}
           </div>

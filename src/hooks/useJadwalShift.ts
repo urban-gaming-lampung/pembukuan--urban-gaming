@@ -1,0 +1,96 @@
+import { useEffect, useState } from "react";
+import { addDoc, collection, doc, onSnapshot, query, setDoc, updateDoc, where } from "firebase/firestore";
+import { db } from "../lib/firebase";
+import { tanggalHariKerja } from "../lib/dateLocal";
+import { CONFIG_KOSONG, namaDariEmail, tambahHari, type ConfigJadwal, type StatusTukar, type TukarShift } from "../lib/jadwalShift";
+
+/**
+ * Jadwal kerja 3 orang (beta). `aktif` = boleh memuat (saat beta: hanya owner / super admin),
+ * jadi akun admin tidak membaca apa pun dan tampilannya tidak berubah.
+ */
+export function useJadwalShift(aktif: boolean) {
+  const [config, setConfig] = useState<ConfigJadwal>(CONFIG_KOSONG);
+  const [tukar, setTukar] = useState<TukarShift[]>([]);
+  const [siap, setSiap] = useState(false);
+
+  useEffect(() => {
+    if (!aktif) {
+      setConfig(CONFIG_KOSONG);
+      setSiap(false);
+      return;
+    }
+    return onSnapshot(
+      doc(db, "data", "jadwal_shift"),
+      (s) => {
+        setConfig({ ...CONFIG_KOSONG, ...((s.data() as Partial<ConfigJadwal>) || {}) });
+        setSiap(true);
+      },
+      (e) => {
+        console.error("jadwal_shift:", e);
+        setSiap(true);
+      }
+    );
+  }, [aktif]);
+
+  const pakaiTukar = aktif && config.format === "3";
+  useEffect(() => {
+    if (!pakaiTukar) {
+      setTukar([]);
+      return;
+    }
+    const dari = tambahHari(tanggalHariKerja(), -70);
+    return onSnapshot(
+      query(collection(db, "tukar_shift"), where("tanggal", ">=", dari)),
+      (snap) => setTukar(snap.docs.map((d) => ({ ...(d.data() as Omit<TukarShift, "id">), id: d.id }))),
+      (e) => console.error("tukar_shift:", e)
+    );
+  }, [pakaiTukar]);
+
+  return { config, tukar, siap };
+}
+
+export async function simpanConfigJadwal(cfg: ConfigJadwal, oleh: string) {
+  const data = { ...cfg, diubahAt: Date.now(), diubahOleh: oleh.toLowerCase().trim() };
+  // JSON round-trip: buang key undefined (Firestore menolak undefined)
+  await setDoc(doc(db, "data", "jadwal_shift"), JSON.parse(JSON.stringify(data)));
+}
+
+export async function ajukanTukar(data: Omit<TukarShift, "id">) {
+  await addDoc(collection(db, "tukar_shift"), JSON.parse(JSON.stringify(data)));
+}
+
+export async function jawabTukar(id: string, status: Exclude<StatusTukar, "MENUNGGU">, oleh: string) {
+  await updateDoc(doc(db, "tukar_shift", id), { status, dijawabAt: Date.now(), dijawabOleh: oleh.toLowerCase().trim() });
+}
+
+export interface AkunPegawai {
+  email: string;
+  nama: string;
+  photoUrl?: string | null;
+  profileColor?: string;
+}
+
+/** Akun pegawai aktif (bukan owner / super admin / nonaktif) — untuk memilih susunan jadwal. */
+export function usePegawaiAktif(aktif: boolean) {
+  const [daftar, setDaftar] = useState<AkunPegawai[]>([]);
+  useEffect(() => {
+    if (!aktif) return;
+    return onSnapshot(
+      collection(db, "users"),
+      (snap) => {
+        const out: AkunPegawai[] = [];
+        snap.forEach((d) => {
+          const id = d.id.toLowerCase().trim();
+          const u = d.data() as any;
+          if (!id.includes("@") || id === "owner@gmail.com" || id.includes("fauzanazim56")) return;
+          if (u?.status === "nonaktif" || u?.role === "super admin") return;
+          out.push({ email: id, nama: namaDariEmail(id), photoUrl: u?.photoUrl ?? null, profileColor: u?.profileColor });
+        });
+        out.sort((a, b) => a.nama.localeCompare(b.nama, "id"));
+        setDaftar(out);
+      },
+      (e) => console.error("users (jadwal):", e)
+    );
+  }, [aktif]);
+  return daftar;
+}

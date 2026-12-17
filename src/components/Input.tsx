@@ -9,6 +9,7 @@ import { db, auth, storage } from "../lib/firebase";
 import { getAbsenCycleInfo, normalizeBulanTahun } from "../lib/absenPeriod";
 import { dariYmd, menitHariKerja, namaHari, toLocalYmd } from "../lib/dateLocal";
 import { rupiah } from "../lib/format";
+import { OPSI_SHIFT_TIGA } from "../lib/jadwalShift";
 import { RotateCcw } from "lucide-react";
 import { AlertDialog, Button, DateField, PilihField, TimeField, formatJam } from "../ui";
 
@@ -46,6 +47,10 @@ interface InputProps {
   isAbsenBlocked?: boolean;
   absenConfig?: { durasiWaktuPotongan: number; waktuToleransi: number; nominalDenda: number };
   isOwner?: boolean;
+  /** Format kerja 3 orang (beta, hanya owner / super admin): shift Full / Pagi 10–17 / Sore */
+  formatTiga?: boolean;
+  /** Teks shift absen sesuai jadwal hari ini untuk akun ini (format 3 orang) */
+  jadwalSaya?: string | null;
 }
 
 // --- ICONS (SF Symbols Style) ---
@@ -99,7 +104,9 @@ const Input: React.FC<InputProps> = ({
   onAbsenSubmit,
   isAbsenBlocked = false,
   absenConfig = { durasiWaktuPotongan: 15, waktuToleransi: 15, nominalDenda: 1500 },
-  isOwner = false
+  isOwner = false,
+  formatTiga = false,
+  jadwalSaya = null
 }) => {
   const [resetTarget, setResetTarget] = useState<
     "all" | "absenPagi" | "absenSiang" | "rukoBuka" | "rukoTutup" | null
@@ -118,6 +125,8 @@ const Input: React.FC<InputProps> = ({
   const isSudahWaktuPulang = (() => {
     if (shiftPegawai === "Libur" || shiftPegawai === "") return false;
     if (shiftPegawai.includes("Pagi")) {
+      // Format 3 orang: Pagi 10.00–17.00 (absen pulang mulai 16.00)
+      if (formatTiga) return currentHour >= 16 || currentHour <= 3;
       return currentHour >= 19 || currentHour <= 3;
     } else {
       return currentHour >= 23 || currentHour < 6;
@@ -384,7 +393,10 @@ const Input: React.FC<InputProps> = ({
                   setShiftPegawai(v);
                   if (v === "Libur") handleLiburLog();
                 }}
-                options={[
+                options={formatTiga ? [
+                  ...OPSI_SHIFT_TIGA.map((o) => ({ key: o.key, label: o.key === jadwalSaya ? `${o.label} · jadwal kamu` : o.label })),
+                  { key: "Libur", label: jadwalSaya === "Libur" ? "Libur · jadwal kamu" : "Libur" },
+                ] : [
                   { key: "Shift Pagi", label: "Pagi · 10.00–20.00" },
                   { key: "Shift Sore", label: "Sore · 15.00–24.00" },
                   { key: "Libur", label: "Libur" },

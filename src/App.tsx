@@ -33,6 +33,9 @@ const HalamanMonitoring = lazy(() => import("./components/HalamanMonitoring"));
 import HalamanLainnyaDaftar, { JUDUL_LAINNYA, KembaliLainnya, MENU_LAINNYA } from "./components/HalamanLainnya";
 import useRequestEditPending from "./hooks/useRequestEditPending";
 import useRekrutmenUnread from "./hooks/useRekrutmenUnread";
+import { useJadwalShift } from "./hooks/useJadwalShift";
+import { INFO_SHIFT, shiftOrang } from "./lib/jadwalShift";
+const KalenderShift = lazy(() => import("./components/jadwal/KalenderShift"));
 import { jumlahPerhatianBooking, sinkronDpBooking, useBookingSewa } from "./lib/bookingSewa";
 import type { HalamanLainnya, TabUtama } from "./lib/navigasi";
 import LiveCursors from "./components/LiveCursors";
@@ -266,6 +269,23 @@ export default function App() {
   const [halLainnya, setHalLainnya] = useState<HalamanLainnya | null>(null);
   const [tabHistory, setTabHistory] = useState<Array<{ tab: TabUtama; lainnya: HalamanLainnya | null }>>([]);
   const requestPending = useRequestEditPending(isSuperAdminOrOwner);
+  // Format kerja 3 orang (beta): hanya dimuat & berdampak untuk owner / super admin — akun admin tidak berubah
+  const jadwalShift = useJadwalShift(isSuperAdminOrOwner);
+  const betaTiga = isSuperAdminOrOwner && jadwalShift.config.format === "3";
+  const jadwalSaya = useMemo(() => {
+    if (!betaTiga || !user?.email) return null;
+    const k = shiftOrang(jadwalShift.config, tanggal, user.email, jadwalShift.tukar);
+    return k ? INFO_SHIFT[k].teksAbsen : null;
+  }, [betaTiga, jadwalShift.config, jadwalShift.tukar, tanggal, user?.email]);
+  const kalenderShift = useMemo(
+    () =>
+      betaTiga && user?.email ? (
+        <Suspense fallback={null}>
+          <KalenderShift config={jadwalShift.config} tukar={jadwalShift.tukar} email={user.email} pengurus={isSuperAdminOrOwner} />
+        </Suspense>
+      ) : undefined,
+    [betaTiga, jadwalShift.config, jadwalShift.tukar, user?.email, isSuperAdminOrOwner]
+  );
   const rekrutmenUnread = useRekrutmenUnread(isSuperAdminOrOwner);
   useEffect(() => {
     if (!isSuperAdminOrOwner) return;
@@ -627,6 +647,7 @@ export default function App() {
             ) : (
               <>
               <PembukuanTataLetak
+                jadwal={kalenderShift}
                 input={
               <Input
                 tanggal={tanggal} setTanggal={setTanggal} hari={hari} setHari={setHari}
@@ -636,6 +657,8 @@ export default function App() {
                 catatan={catatan} setCatatan={setCatatan}
                 absenConfig={absenConfig}
                 isOwner={isSuperAdminOrOwner}
+                formatTiga={betaTiga}
+                jadwalSaya={jadwalSaya}
                 setRukoBuka={(v, d) => setRukoBuka(v, d)}
                 rukoBukaDate={rukoBukaDate}
                 setRukoTutup={(v, d) => setRukoTutup(v, d)}

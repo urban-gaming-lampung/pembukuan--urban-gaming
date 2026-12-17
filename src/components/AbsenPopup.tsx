@@ -45,7 +45,8 @@ export function getEvidenceItems(jenis: "Masuk" | "Pulang" | null, shift?: strin
   if (jenis !== "Pulang") return items;
 
   const s = (shift || "").toLowerCase();
-  if (s.includes("pagi")) {
+  // "Shift Full" (format 3 orang beta) memegang toko dari pagi → evidence area pagi
+  if (s.includes("pagi") || s.includes("full")) {
     items.push(
       { key: "halaman_depan", label: "Kebersihan Halaman Depan", facing: "environment" },
       { key: "area_komputer", label: "Kebersihan Area Komputer", facing: "environment" },

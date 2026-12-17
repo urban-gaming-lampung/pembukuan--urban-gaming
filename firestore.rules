@@ -172,7 +172,13 @@ service cloud.firestore {
       allow read: if isUrbanStaff();
       // Rules digabung OR: dokumen yang punya aturan khusus (settings, game_config) WAJIB
       // dikecualikan di sini, kalau tidak aturan khususnya tidak berlaku.
-      allow write: if isUrbanStaff() && !(docId in ['settings', 'game_config']);
+      allow write: if isUrbanStaff() && !(docId in ['settings', 'game_config', 'jadwal_shift']);
+    }
+
+    // Format kerja & susunan jadwal 3 orang (beta) — diatur owner / super admin
+    match /data/jadwal_shift {
+      allow read: if isUrbanStaff();
+      allow write: if isSalaryAdmin();
     }
 
     match /data/settings {
@@ -349,6 +355,30 @@ service cloud.firestore {
       allow read: if isUrbanStaff();
       allow create: if isUrbanStaff() && request.resource.data.status == 'MENUNGGU';
       allow update, delete: if isSalaryAdmin();
+    }
+
+    // Tukar shift / tukar libur (jadwal 3 orang). Diajukan atas nama sendiri (owner / super admin boleh
+    // atas nama pegawai), disetujui / ditolak rekan yang ditukar, dibatalkan pemohon. Tidak dihapus.
+    match /tukar_shift/{tukarId} {
+      function hanyaJawab() {
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'dijawabAt', 'dijawabOleh']);
+      }
+      allow read: if isUrbanStaff();
+      allow create: if isUrbanStaff()
+        && request.resource.data.status == 'MENUNGGU'
+        && request.resource.data.jenis in ['SHIFT', 'LIBUR']
+        && request.resource.data.pemohon is string
+        && request.resource.data.rekan is string
+        && request.resource.data.pemohon != request.resource.data.rekan
+        && request.resource.data.tanggal is string
+        && request.resource.data.tanggal.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && (isOwnEmail(request.resource.data.pemohon) || isSalaryAdmin());
+      allow update: if isSalaryAdmin()
+        || (isUrbanStaff() && resource.data.status == 'MENUNGGU' && hanyaJawab()
+            && isOwnEmail(resource.data.rekan) && request.resource.data.status in ['DISETUJUI', 'DITOLAK'])
+        || (isUrbanStaff() && resource.data.status == 'MENUNGGU' && hanyaJawab()
+            && isOwnEmail(resource.data.pemohon) && request.resource.data.status == 'DIBATALKAN');
+      allow delete: if false;
     }
 
     // Booking sewa PS (Monitoring › Booking): semua staf boleh baca / tambah / ubah /

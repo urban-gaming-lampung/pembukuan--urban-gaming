@@ -35,7 +35,7 @@ const labelHari = (key: string) => {
   return d && !isNaN(d.getTime()) ? `${hari}, ${d.toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" })}` : key;
 };
 /** "Shift Pagi" -> "Pagi · " (kosong bila tidak ada) */
-const shiftPendek = (shift: any) => { const s = String(shift || "").toLowerCase(); return s.includes("sore") ? "Sore · " : s.includes("pagi") ? "Pagi · " : ""; };
+const shiftPendek = (shift: any) => { const s = String(shift || "").toLowerCase(); return s.includes("sore") ? "Sore · " : s.includes("pagi") ? "Pagi · " : s.includes("full") ? "Full · " : ""; };
 /** Jumlah denda otomatis aktif (telat masuk / tidak absen pulang) di satu bulan gaji. */
 const rinciDenda = (r: any) => {
   const auto = (r?.gajiPengurangan || []).filter((x: any) => x._isAutoSistem && !x.isDibatalkan);
