@@ -32,6 +32,7 @@ import { pad, rupiah, toInt } from "../lib/format";
 import { PdfExporterHandle } from "../components/PdfExporter";
 import { getAbsenCycleInfo, normalizeBulanTahun, normalizeDateStr, isLogForDate } from "../lib/absenPeriod";
 import { dariYmd, jamDiniHari, menitHariKerja, namaHari, tanggalHariKerja, toLocalYmd } from "../lib/dateLocal";
+import { akunPengurusAbsen, rekapAbsenHari } from "../lib/absenHari";
 import { sinkronIku } from "../lib/kesejahteraan";
 import { segarkanPush } from "../lib/pushNotif";
 import { buildSewaTable, effectiveSewaPrices, effectiveJasaPrices, cleanPriceList } from "../lib/priceLists";
@@ -640,26 +641,25 @@ export default function useAppController() {
     return () => unsub();
   }, [logWindowStart, user?.uid]);
 
+  // Rekap absen tanggal pembukuan untuk panel "Masuk hari ini" & bukti foto (owner / super admin).
+  // SSOT yang sama dengan sinkron di bawah; log yang sudah tutup buku ikut ditampilkan.
+  const rekapAbsenTampil = useMemo(
+    () => rekapAbsenHari(allLogAbsensi, tanggal, { emailSaya: user?.email?.toLowerCase().trim() || "", peranSaya: userRole, termasukSelesai: true }),
+    [allLogAbsensi, tanggal, user?.email, userRole]
+  );
+
   // Sync absenPagi, absenSiang, shiftPegawai, and initial rukoBuka/Tutup with log_absensi SSOT (Identical to TabPegawai)
   useEffect(() => {
     if (!tanggal || editingId) return;
 
     const currentUserEmail = user?.email?.toLowerCase().trim() || "";
-    // Owner / super admin / akun tes. JANGAN pakai includes("admin"): pegawai yang emailnya
-    // mengandung "admin" ikut tersaring.
-    const isSuperAdminOrOwner = (em: string) => {
-      if (!em) return false;
-      const lower = em.toLowerCase().trim();
-      return lower === "owner@gmail.com"
-        || lower.includes("superadmin")
-        || lower.includes("fauzanazim56")
-        || (lower === currentUserEmail && userRole === "super admin");
-    };
+    const isSuperAdminOrOwner = (em: string) => akunPengurusAbsen(em, currentUserEmail, userRole);
 
-    const logsForToday = allLogAbsensi.filter((l: any) => isLogForDate(l, tanggal) && l.status !== "deleted" && l.status !== "completed");
+    // SSOT rekap absen hari ini (src/lib/absenHari.ts) — sama dengan panel "Masuk hari ini"
+    const rekap = rekapAbsenHari(allLogAbsensi, tanggal, { emailSaya: currentUserEmail, peranSaya: userRole });
 
     // If no active logs exist today (e.g. fresh day or owner reset logs), reset all attendance states
-    if (logsForToday.length === 0) {
+    if (rekap.logs.length === 0) {
       setAbsenPagi("");
       setAbsenSiang("");
       _setRukoBuka("");
@@ -669,46 +669,12 @@ export default function useAppController() {
       return;
     }
 
-    // Check if there are real employee logs vs owner test logs
-    const hasEmployeeLogs = logsForToday.some((l: any) => l.email && !isSuperAdminOrOwner(l.email));
-
-    // Aggregate logs per employee (SSOT identical to TabPegawai)
-    const empMap = new Map<string, { email: string; masuk?: any; pulang?: any; libur?: any; shift?: string }>();
-
-    logsForToday.forEach((l: any) => {
-      const em = l.email ? l.email.toLowerCase().trim() : "";
-      if (!em) return;
-      if (hasEmployeeLogs && isSuperAdminOrOwner(em)) return; // Filter out owner test logs when real employee logs exist
-
-      if (!empMap.has(em)) {
-        empMap.set(em, { email: em });
-      }
-      const entry = empMap.get(em)!;
-      if (l.jenisAbsen === "Masuk") {
-        entry.masuk = l;
-        if (l.shift) entry.shift = l.shift;
-      } else if (l.jenisAbsen === "Pulang") {
-        entry.pulang = l;
-        if (!entry.shift && l.shift) entry.shift = l.shift;
-      } else if (l.jenisAbsen === "Libur") {
-        entry.libur = l;
-        entry.shift = "Libur";
-      }
-    });
-
-    const entries = Array.from(empMap.values());
-
-    // 1. Urutkan semua Absen Masuk hari ini secara kronologis: PALING PAGI ada di index 0
-    const allMasukLogs = logsForToday
-      .filter((l: any) => l.jenisAbsen === "Masuk" && l.waktu)
-      .sort((a: any, b: any) => menitHariKerja(a.waktu) - menitHariKerja(b.waktu));
-    const earliestMasukLog = allMasukLogs[0];
-
-    // 2. Urutkan semua Absen Pulang hari ini secara kronologis: PALING MALAM / DINI HARI (toleransi s.d 03:00) ada di index 0
-    const allPulangLogs = logsForToday
-      .filter((l: any) => l.jenisAbsen === "Pulang" && l.waktu)
-      .sort((a: any, b: any) => menitHariKerja(b.waktu) - menitHariKerja(a.waktu));
-    const latestPulangLog = allPulangLogs[0];
+    // Per pegawai (log tes owner disaring bila ada log pegawai sungguhan)
+    const entries = rekap.entri;
+    const empMap = new Map(entries.map((e) => [e.email, e] as const));
+    // Absen masuk PALING PAGI & absen pulang PALING MALAM / DINI HARI (toleransi s.d 03:00)
+    const earliestMasukLog = rekap.masukPertama;
+    const latestPulangLog = rekap.pulangTerakhir;
 
     if (currentUserEmail && !isSuperAdminOrOwner(currentUserEmail)) {
       // CURRENT USER IS AN EMPLOYEE (e.g. galang@gmail.com, fauzan@gmail.com)
@@ -2755,6 +2721,7 @@ export default function useAppController() {
     setAbsenSiang,
     shiftPegawai,
     setShiftPegawai,
+    rekapAbsenTampil,
     openSettings,
     setOpenSettings,
     openPOS,

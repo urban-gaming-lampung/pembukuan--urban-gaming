@@ -85,6 +85,7 @@ export default function App() {
     setIsExportingPDF,
     isMobileTable,
     user,
+    rekapAbsenTampil,
     authLoading,
     isSuperAdminOrOwner,
     userProfilePic,
@@ -277,6 +278,13 @@ export default function App() {
     const k = shiftOrang(jadwalShift.config, tanggal, user.email, jadwalShift.tukar);
     return k ? INFO_SHIFT[k].teksAbsen : null;
   }, [betaTiga, jadwalShift.config, jadwalShift.tukar, tanggal, user?.email]);
+  // Nama tampil pegawai (dari susunan jadwal bila ada) untuk panel absen owner
+  const namaPegawai = useMemo(() => {
+    const peta = new Map<string, string>();
+    const c = jadwalShift.config;
+    [c.sore, ...(c.gilir || [])].forEach((p) => p?.email && p.nama && peta.set(p.email.toLowerCase().trim(), p.nama));
+    return (em: string) => peta.get(String(em || "").toLowerCase().trim()) || "";
+  }, [jadwalShift.config]);
   const kalenderShift = useMemo(
     () =>
       betaTiga && user?.email ? (
@@ -659,6 +667,8 @@ export default function App() {
                 isOwner={isSuperAdminOrOwner}
                 formatTiga={betaTiga}
                 jadwalSaya={jadwalSaya}
+                rekapAbsen={isSuperAdminOrOwner ? rekapAbsenTampil : null}
+                namaPegawai={namaPegawai}
                 setRukoBuka={(v, d) => setRukoBuka(v, d)}
                 rukoBukaDate={rukoBukaDate}
                 setRukoTutup={(v, d) => setRukoTutup(v, d)}

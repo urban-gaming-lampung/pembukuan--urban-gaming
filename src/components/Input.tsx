@@ -9,7 +9,9 @@ import { db, auth, storage } from "../lib/firebase";
 import { getAbsenCycleInfo, normalizeBulanTahun } from "../lib/absenPeriod";
 import { dariYmd, menitHariKerja, namaHari, tanggalHariKerja, toLocalYmd } from "../lib/dateLocal";
 import { rupiah } from "../lib/format";
-import { OPSI_SHIFT_TIGA } from "../lib/jadwalShift";
+import { OPSI_SHIFT_TIGA, namaDariEmail } from "../lib/jadwalShift";
+import type { RekapAbsenHari } from "../lib/absenHari";
+import { BuktiAbsenSheet, MasukHariIni } from "./AbsenHariIni";
 import { RotateCcw } from "lucide-react";
 import { AlertDialog, Button, DateField, PilihField, TimeField, formatJam } from "../ui";
 
@@ -51,6 +53,10 @@ interface InputProps {
   formatTiga?: boolean;
   /** Teks shift absen sesuai jadwal hari ini untuk akun ini (format 3 orang) */
   jadwalSaya?: string | null;
+  /** Owner / super admin: rekap absen tanggal ini (SSOT log_absensi) — daftar masuk hari ini & bukti foto */
+  rekapAbsen?: RekapAbsenHari | null;
+  /** Nama tampil pegawai dari email (opsional) */
+  namaPegawai?: (email: string) => string;
 }
 
 // --- ICONS (SF Symbols Style) ---
@@ -106,8 +112,14 @@ const Input: React.FC<InputProps> = ({
   absenConfig = { durasiWaktuPotongan: 15, waktuToleransi: 15, nominalDenda: 1500 },
   isOwner = false,
   formatTiga = false,
-  jadwalSaya = null
+  jadwalSaya = null,
+  rekapAbsen = null,
+  namaPegawai
 }) => {
+  const [buktiBuka, setBuktiBuka] = useState<{ log: any; jenis: "Masuk" | "Pulang"; nama: string } | null>(null);
+  const lihatBukti = (log: any, jenis: "Masuk" | "Pulang") =>
+    log && setBuktiBuka({ log, jenis, nama: namaPegawai?.(String(log.email || "")) || namaDariEmail(log.email) });
+  const bisaBukti = isOwner && !!rekapAbsen;
   const [resetTarget, setResetTarget] = useState<
     "all" | "absenPagi" | "absenSiang" | "rukoBuka" | "rukoTutup" | null
   >(null);
@@ -434,6 +446,9 @@ const Input: React.FC<InputProps> = ({
           </div>
         </div>
 
+        {/* --- Owner / super admin: siapa yang masuk hari ini + bukti foto absen --- */}
+        {bisaBukti && rekapAbsen && <MasukHariIni rekap={rekapAbsen} nama={namaPegawai} className={`${tileBase} !py-3`} />}
+
         {/* --- SECTION 2: GRID TIME INPUTS (2 COLUMNS MOBILE + PC) --- */}
         <div data-tur="absen" className="grid grid-cols-2 gap-1.5">
           {/* Absen Masuk */}
@@ -455,9 +470,15 @@ const Input: React.FC<InputProps> = ({
             </label>
             {absenPagi ? (
               <div className="flex flex-col mt-2 mb-0.5">
+                {bisaBukti && rekapAbsen?.masukPertama ? (
+                  <button type="button" onClick={() => lihatBukti(rekapAbsen.masukPertama, "Masuk")} className="w-fit text-left text-callout sm:text-headline font-bold tracking-tight text-positive tabular-nums underline decoration-positive/30 decoration-dotted underline-offset-4 active:opacity-60" aria-label="Lihat bukti absen masuk">
+                    {absenPagi}
+                  </button>
+                ) : (
                 <span className="text-callout sm:text-headline font-bold tracking-tight text-positive tabular-nums">
                   {absenPagi}
                 </span>
+                )}
                 <span className="text-caption2 text-label-3 font-medium leading-tight mt-0.5">
                   Sistem mendeteksi potong gaji jika telat
                 </span>
@@ -548,9 +569,15 @@ const Input: React.FC<InputProps> = ({
             </label>
             {absenSiang ? (
               <div className="flex flex-col mt-2 mb-0.5">
+                {bisaBukti && rekapAbsen?.pulangTerakhir ? (
+                  <button type="button" onClick={() => lihatBukti(rekapAbsen.pulangTerakhir, "Pulang")} className="w-fit text-left text-callout sm:text-headline font-bold tracking-tight text-positive tabular-nums underline decoration-positive/30 decoration-dotted underline-offset-4 active:opacity-60" aria-label="Lihat bukti absen pulang">
+                    {absenSiang}
+                  </button>
+                ) : (
                 <span className="text-callout sm:text-headline font-bold tracking-tight text-positive tabular-nums">
                   {absenSiang}
                 </span>
+                )}
                 <span className="text-caption2 text-label-3 font-medium leading-tight mt-0.5">
                   Sistem mendeteksi potong gaji jika telat
                 </span>
@@ -751,6 +778,8 @@ const Input: React.FC<InputProps> = ({
           },
         ]}
       />
+
+      {bisaBukti && <BuktiAbsenSheet buka={buktiBuka} onClose={() => setBuktiBuka(null)} />}
 
       {/* Absen Popup (Realtime Location) */}
       {popupAbsen !== null && (
