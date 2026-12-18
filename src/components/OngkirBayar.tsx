@@ -60,6 +60,21 @@ const statusHari = (h: RingkasanOngkir["hari"][number]): { teks: string; tone?: 
 const hariPanjang = (s: string) =>
   new Date(`${s}T12:00:00`).toLocaleDateString("id-ID", { weekday: "short", day: "numeric", month: "short" });
 
+/** Semua tanggal YYYY-MM-DD dari `dari` s/d `sampai` (dibatasi hari ini). */
+const deretTanggal = (dari: string, sampai: string) => {
+  const hariIni = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
+  const akhir = sampai > hariIni ? hariIni : sampai;
+  const out: string[] = [];
+  const d = new Date(`${dari}T12:00:00Z`);
+  for (let i = 0; i < 400; i++) {
+    const t = d.toISOString().slice(0, 10);
+    if (t > akhir) break;
+    out.push(t);
+    d.setUTCDate(d.getUTCDate() + 1);
+  }
+  return out;
+};
+
 const tglJam = (ms: number) =>
   new Date(ms).toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" });
 
@@ -81,6 +96,13 @@ export function OngkirPegawaiSheet(props: {
   const bayarBaru = rincianBayar(ring);
   const lewatGaji = ring.hari.reduce((a, h) => a + (h.dilacak ? h.lewatGaji : 0), 0);
   const adaBelumDilacak = ring.hari.some((h) => !h.dilacak);
+  const barisHari = useMemo(() => {
+    const peta = new Map(ring.hari.map((h) => [h.tanggal, h]));
+    const awal = ring.hari[0]?.tanggal && ring.hari[0].tanggal < dari ? ring.hari[0].tanggal : dari;
+    const deret = deretTanggal(awal, sampai);
+    ring.hari.forEach((h) => !deret.includes(h.tanggal) && deret.push(h.tanggal));
+    return deret.sort().map((t) => ({ tanggal: t, h: peta.get(t) }));
+  }, [ring.hari, dari, sampai]);
   const urutRiwayat = useMemo(() => [...riwayat].sort((a, b) => b.dibayarAt - a.dibayarAt), [riwayat]);
 
   const tandai = async () => {
@@ -170,7 +192,9 @@ export function OngkirPegawaiSheet(props: {
         ) : (
           <Card flush>
             <LineList>
-              {ring.hari.map((h) => {
+              {barisHari.map(({ tanggal, h }) => {
+                if (!h)
+                  return <LineItem key={tanggal} label={hariPanjang(tanggal)} note="Tidak ada ongkir" value={rupiah(0)} muted />;
                 const st = statusHari(h);
                 return (
                   <LineItem
